@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { loadAll, useApp } from '../store/store';
 import { loadUsage } from '../store/usage';
 import { attachFxCanvas } from '../fx/effects';
+import { loadBattleSaves, useBattleSaves } from '../store/battleSave';
 import { UsageToast } from './UsageToast';
 import { SettingsPage } from './SettingsPage';
 import { BattlePage } from './BattlePage';
@@ -37,6 +38,7 @@ export function App() {
   useEffect(() => {
     void loadAll();
     void loadUsage();
+    void loadBattleSaves();
   }, []);
   useEffect(() => {
     location.hash = page;
@@ -85,8 +87,14 @@ export function App() {
 
 function Home({ go }: { go: (p: Page) => void }) {
   const app = useApp();
+  const { auto } = useBattleSaves();
   return (
     <div className="page home">
+      {auto && (
+        <button className="primary resume-banner" onClick={() => go('battle')}>
+          ▶ 하던 대전 이어하기 <small>턴 {auto.turn} · {auto.players[0]} vs {auto.players[1]}</small>
+        </button>
+      )}
       <h1>내 사진이 카드가 된다</h1>
       <p>사진이나 그림을 올리면 카드가 되고, 그 카드로 덱을 짜서 1:1 턴제 배틀을 합니다. 모든 카드는 같은 예산 공식을 거치므로 이기는 건 좋은 사진이 아니라 좋은 덱과 판단입니다.</p>
       <div className="home-steps">

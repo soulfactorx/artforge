@@ -6,6 +6,8 @@ import { pickLine, type LineEvent } from '../ai/personas';
 import { AiOpponentSetup, loadAiChoice, resolveAi, type AiChoice, type ResolvedAi } from './AiOpponentSetup';
 import type { Page } from './App';
 import { DebugPanel } from './DebugPanel';
+import { SavedBattles } from './SavedBattles';
+import { autosave, flushAutosave, saveSlot, type BattleSnapshot } from '../store/battleSave';
 import { captureRects, playBattleFx, type Rects } from '../fx/battleFx';
 import { backgroundCss, BG_PRESETS } from './backgrounds';
 import { updateSettings } from '../store/settings';
@@ -68,6 +70,9 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
     { name: 'AI', choice: { kind: 'deck', deckId: SAMPLE_DECKS.filter((d) => d.presetId === 'standard')[Math.floor(Math.random() * 7)].id } },
   ]);
   const [game, setGame] = useState<GameState | null>(null);
+  // 이어하기·불러오기로 시작한 대전: 되돌리기 기록과 되돌리기 허용 여부를 저장한 그대로
+  const [session, setSession] = useState<{ allowUndo: boolean; history: GameState[]; turnStarts: GameState[] } | null>(null);
+  const [resumeNote, setResumeNote] = useState('');
   const rules = presets.find((p) => p.id === presetId)!.rules;
 
   const resolveSeat = (s: Seat, salt: number): { setup?: PlayerSetup; errors: string[] } => {
@@ -100,7 +105,35 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
     if (overridePreset && presets.some((p) => p.id === overridePreset)) setPresetId(overridePreset);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overridePreset]);
-  if (game) return <Board initial={game} mode={mode} ai={mode === 'ai' ? ai ?? undefined : undefined} allowUndo={allowUndo} onExit={() => setGame(null)} />;
+  if (game)
+    return (
+      <Board
+        initial={game}
+        mode={mode}
+        ai={mode === 'ai' ? ai ?? undefined : undefined}
+        allowUndo={session ? session.allowUndo : allowUndo}
+        resume={session ?? undefined}
+        note={resumeNote}
+        onExit={() => {
+          setGame(null);
+          setSession(null);
+          setResumeNote('');
+        }}
+      />
+    );
+
+  const resumeFrom = (snap: BattleSnapshot) => {
+    setMode(snap.mode);
+    let note = '';
+    if (snap.mode === 'ai' && snap.ai) {
+      const model = snap.ai.modelId ? app.models.find((m) => m.id === snap.ai!.modelId) ?? null : null;
+      if (snap.ai.modelId && !model) note = '저장할 때 쓰던 AI 모델이 이 기기에 없어 기본 AI로 이어 갑니다.';
+      setAi({ persona: snap.ai.persona, profile: snap.ai.profile, model });
+    } else setAi(null);
+    setSession({ allowUndo: snap.allowUndo, history: snap.history, turnStarts: snap.turnStarts });
+    setResumeNote(note);
+    setGame(snap.state);
+  };
 
   const seatEditor = (i: 0 | 1, r: { errors: string[] }) => (
     <div className="box seat">
@@ -153,6 +186,7 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   return (
     <div className="page">
       <h2>대전</h2>
+      <SavedBattles onResume={resumeFrom} />
       <div className="row">
         <div className="mode-switch">
           <button className={mode === 'ai' ? 'on' : ''} onClick={() => setMode('ai')}>AI 대전 <small>성격·난이도 선택</small></button>
@@ -222,7 +256,12 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
           const b = { ...r1.setup!, isAI: mode === 'ai' };
           let foe = b;
           if (mode === 'ai') {
-            const resolved = resolveAi(aiChoice, app.models, allPlayers(app));
+            // 랜덤 상대는 지금 규칙에 맞는 덱을 가진(또는 덱이 없는) 플레이어 중에서 고릅니다
+            const pool =
+              aiChoice.personaId === 'random' && aiChoice.useDeck
+                ? allPlayers(app).filter((p) => !p.deckId || !allDecks(app).some((d) => d.id === p.deckId) || resolveSeat({ name: '', choice: { kind: 'deck', deckId: p.deckId } }, 29).errors.length === 0)
+                : allPlayers(app);
+            const resolved = resolveAi(aiChoice, app.models, pool.length ? pool : allPlayers(app));
             const ownDeck = aiChoice.useDeck && resolved.persona.deckId && allDecks(app).some((d) => d.id === resolved.persona.deckId);
             if (ownDeck) {
               const r = resolveSeat({ name: seats[1].name, choice: { kind: 'deck', deckId: resolved.persona.deckId! } }, 29);
@@ -236,6 +275,8 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
             foe.name = `${resolved.persona.emoji} ${resolved.persona.name}`;
           }
           setStartError('');
+          setSession(null);
+          setResumeNote('');
           setGame(createGame(rules, a, foe, seedFrom(String(Date.now()))));
         }}
       >
@@ -263,7 +304,23 @@ type Sel =
 
 const key = (t: TargetRef) => (t.kind === 'leader' ? `L${t.player}` : `U${t.uid}`);
 
-function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; mode: 'ai' | 'hotseat'; ai?: ResolvedAi; allowUndo?: boolean; onExit: () => void }) {
+function Board({
+  initial,
+  mode,
+  ai,
+  allowUndo,
+  resume,
+  note,
+  onExit,
+}: {
+  initial: GameState;
+  mode: 'ai' | 'hotseat';
+  ai?: ResolvedAi;
+  allowUndo?: boolean;
+  resume?: { history: GameState[]; turnStarts: GameState[] };
+  note?: string;
+  onExit: () => void;
+}) {
   const [s, setS] = useState(initial);
   const [sel, setSel] = useState<Sel>(null);
   const [err, setErr] = useState('');
@@ -392,8 +449,44 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
   }, [s]);
 
   // ───── 되돌리기: 행동 직전 상태를 통째로 저장해 두었다가 돌아갑니다(난수 상태도 함께라 다시 굴려지지 않음)
-  const history = useRef<GameState[]>([]);
-  const turnStarts = useRef<GameState[]>([]);
+  const history = useRef<GameState[]>(resume?.history ?? []);
+  const turnStarts = useRef<GameState[]>(resume?.turnStarts ?? []);
+
+  // ───── 저장: 행동마다 자동 저장(튕기거나 나가도 이어하기), 수동 저장 슬롯
+  const snap = (): BattleSnapshot => ({
+    mode,
+    state: s,
+    history: history.current,
+    turnStarts: turnStarts.current,
+    ai: ai ? { persona: ai.persona, profile: ai.profile, modelId: ai.model?.id ?? null } : null,
+    allowUndo: !!allowUndo,
+  });
+  const snapRef = useRef(snap);
+  snapRef.current = snap;
+  useEffect(() => {
+    autosave(snap());
+  }, [s]);
+  useEffect(() => {
+    const flush = () => flushAutosave(snapRef.current());
+    const onVis = () => document.visibilityState === 'hidden' && flush();
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVis);
+      flush();
+    };
+  }, []);
+  const [saveMsg, setSaveMsg] = useState(note ?? '');
+  useEffect(() => {
+    if (!saveMsg) return;
+    const t = setTimeout(() => setSaveMsg(''), 4000);
+    return () => clearTimeout(t);
+  }, [saveMsg]);
+  const saveNow = () =>
+    void saveSlot(snap())
+      .then((m) => setSaveMsg(`저장했어요: ${m.name}`))
+      .catch(() => setSaveMsg('저장하지 못했어요(저장 공간을 확인해 주세요)'));
   useEffect(() => {
     if (!allowUndo || s.winner !== null || !human(s.current)) return;
     const last = turnStarts.current[turnStarts.current.length - 1];
@@ -789,9 +882,11 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
                 </div>
               )}
               <div className="row">
+                <button disabled={s.winner !== null} onClick={() => { saveNow(); setMenu(false); }}>💾 저장</button>
                 <button onClick={() => setMenu(false)}>계속하기</button>
                 <button className="danger" onClick={onExit}>대전 나가기</button>
               </div>
+              <p className="muted small">나가거나 앱이 꺼져도 자동 저장돼서 대전 화면의 “이어하기”로 돌아올 수 있어요.</p>
             </div>
           </div>
         )}
@@ -825,6 +920,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
           </div>
           {overlaysM}
           {winnerModal}
+      {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
         </div>
       );
     return (
@@ -848,6 +944,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
         {handM}
         {overlaysM}
         {winnerModal}
+      {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
       </div>
     );
   }
@@ -922,9 +1019,13 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
             <div key={i}>{l}</div>
           ))}
         </div>
-        <button onClick={onExit}>나가기</button>
+        <div className="row">
+          <button disabled={s.winner !== null} onClick={saveNow}>💾 저장</button>
+          <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">나가기</button>
+        </div>
       </div>
       {winnerModal}
+      {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
     </div>
   );
 }

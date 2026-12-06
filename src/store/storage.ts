@@ -19,6 +19,8 @@ const LABEL: Record<string, string> = {
   usage: '토큰 사용 기록',
   cardFx: '카드별 이펙트·사운드',
   backgrounds: '내 배경 그림',
+  'battle.auto': '진행 중인 대전(이어하기)',
+  'battle.saves': '저장한 대전',
 };
 
 function sizeOf(v: unknown): number {

@@ -366,3 +366,9 @@ footer a { color: var(--muted); }
 @keyframes floatUp { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.6); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.25); } 100% { opacity: 0; transform: translate(-50%, -180%) scale(1); } }
 .unit.flash .card { animation: hitFlash 0.25s; }
 @keyframes hitFlash { 0% { filter: brightness(2.2) saturate(0.3); } 100% { filter: none; } }
+.save-toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; background: #1f2a1f; border: 1px solid #5c9a5c; color: #d8f5d8; padding: 8px 14px; border-radius: 10px; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.4); max-width: 90vw; }
+.saved-battles .save-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.07); }
+.saved-battles .save-row:first-of-type { border-top: 0; }
+.saved-battles .save-row .grow { flex: 1; min-width: 180px; }
+.saved-battles .resume { border-color: #f0b84a; }
+.resume-banner { display: block; width: 100%; margin-bottom: 12px; text-align: left; } .resume-banner small { opacity: .8; margin-left: 8px; }
