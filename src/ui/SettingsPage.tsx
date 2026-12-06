@@ -4,6 +4,9 @@ import { fmtBytes, storageReport, type StorageItem } from '../store/storage';
 import { updateSettings, useSettings } from '../store/settings';
 import type { Page } from './App';
 import { useRef } from 'react';
+import { SetBackupBox } from './SetBackupBox';
+import { burst, EFFECT_IDS, EFFECT_LABEL } from '../fx/effects';
+import { playSound, SOUND_IDS, SOUND_LABEL } from '../fx/sound';
 import { actions, useApp } from '../store/store';
 import { newId } from '../engine/designer';
 import { backgroundCss, BG_PRESETS, fileToBackground } from './backgrounds';
@@ -14,6 +17,7 @@ export function SettingsPage({ go }: { go: (p: Page) => void }) {
     <div className="page settings">
       <h2>설정</h2>
       <BackgroundBox />
+      <FxBox />
       <div className="box">
         <h3>알림·개발</h3>
         <label className="check">
@@ -25,10 +29,65 @@ export function SettingsPage({ go }: { go: (p: Page) => void }) {
         </p>
         <label className="check">
           <input type="checkbox" checked={st.debug} onChange={(e) => updateSettings({ debug: e.target.checked })} />
-          디버그 모드 <small>(대전 화면에 상태·AI 판단 점수·치트 도구를 보여 줍니다. 랭크전 기록 대상이 아닌 연습용)</small>
+          디버그 모드 <small>(대전 화면에 상태·AI 판단 점수·치트 도구를 보여 줍니다. 연습·점검용)</small>
         </label>
       </div>
+      <SetBackupBox />
       <StorageBox />
+    </div>
+  );
+}
+
+function FxBox() {
+  const st = useSettings();
+  const at = (e: React.MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top - 20 };
+  };
+  return (
+    <div className="box">
+      <h3>효과·사운드</h3>
+      <div className="row wrap">
+        <label className="check">
+          <input type="checkbox" checked={st.effects} onChange={(e) => updateSettings({ effects: e.target.checked })} />
+          배틀 이펙트
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={st.screenShake} onChange={(e) => updateSettings({ screenShake: e.target.checked })} />
+          화면 흔들림
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={st.sound} onChange={(e) => updateSettings({ sound: e.target.checked })} />
+          효과음
+        </label>
+      </div>
+      <label>
+        이펙트 세기 {Math.round(st.fxIntensity * 100)}%
+        <input type="range" min={0.5} max={1.5} step={0.1} value={st.fxIntensity} onChange={(e) => updateSettings({ fxIntensity: Number(e.target.value) })} />
+      </label>
+      <label>
+        음량 {Math.round(st.volume * 100)}%
+        <input type="range" min={0} max={1} step={0.05} value={st.volume} onChange={(e) => updateSettings({ volume: Number(e.target.value) })} />
+      </label>
+      <p className="small">이펙트 미리보기</p>
+      <div className="row wrap fx-tests">
+        {EFFECT_IDS.filter((id) => id !== 'none').map((id) => (
+          <button key={id} className="small" onClick={(e) => { const p = at(e); burst(id, p.x, p.y, '#ffd27a', st.fxIntensity); }}>
+            {EFFECT_LABEL[id]}
+          </button>
+        ))}
+      </div>
+      <p className="small">효과음 미리보기</p>
+      <div className="row wrap fx-tests">
+        {SOUND_IDS.filter((id) => id !== 'none').map((id) => (
+          <button key={id} className="small" onClick={() => playSound(id, st.volume)}>
+            🔊 {SOUND_LABEL[id]}
+          </button>
+        ))}
+      </div>
+      <p className="muted small">
+        기본값은 카드 종류에 따라 정해져요: 캐릭터는 베기, 소환수는 할퀴기, 토큰은 충격, 장비는 반짝임과 금속음, 주문은 속성(불·물·숲·빛·어둠·강철·무)에 맞춘 효과. 카드마다 바꾸려면 컬렉션에서 카드를 눌러 “이펙트·사운드”를 고르세요. 효과음은 녹음 파일 없이 브라우저에서 바로 합성합니다.
+      </p>
     </div>
   );
 }

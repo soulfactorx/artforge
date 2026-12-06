@@ -6,6 +6,7 @@ import { LEADER_SKILL_OPTIONS, SAMPLE_CARDS } from '../data/samples';
 import { actions, useApp } from '../store/store';
 import { CardView } from './CardView';
 import { CardEditor } from './CardEditor';
+import { CardFxBox } from './CardFxBox';
 import { CardFilter } from './CardFilter';
 import { EMPTY_FILTER, filterCards, type CardFilterState } from './cardFilter';
 
@@ -95,6 +96,7 @@ function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
                 </button>
               </div>
             )}
+            <CardFxBox card={card} />
             <div className="row">
               {mine && (
                 <button className="primary" onClick={() => setEditing(true)}>

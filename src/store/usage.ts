@@ -103,6 +103,7 @@ export const hourKey = (ts: number) => `${pad(new Date(ts).getHours())}시`;
 
 export function usageCsv(list: UsageEntry[]): string {
   const head = 'time,purpose,model_label,provider,model,input_tokens,output_tokens,ms,ok,error';
-  const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  // 스프레드시트 수식으로 해석되지 않도록 =,+,-,@ 로 시작하면 앞에 ' 를 붙입니다
+  const q = (s: string) => `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"`;
   return [head, ...list.map((e) => [new Date(e.ts).toISOString(), e.purpose, q(e.modelLabel), e.provider, q(e.model), e.input, e.output, e.ms, e.ok, q(e.error ?? '')].join(','))].join('\n');
 }

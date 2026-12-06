@@ -116,6 +116,7 @@ export const actions = {
     update({
       cards: state.cards.filter((c) => c.id !== id),
       decks: state.decks.map((d) => ({ ...d, cardIds: d.cardIds.filter((x) => x !== id) })),
+      ...(state.cardFx[id] ? { cardFx: Object.fromEntries(Object.entries(state.cardFx).filter(([k]) => k !== id)) } : {}),
     });
   },
   saveDeck(deck: Deck) {
@@ -166,6 +167,24 @@ export const actions = {
       leaders: b.leader && !state.leaders.some((l) => l.id === b.leader!.id) ? [...state.leaders, b.leader] : state.leaders,
       decks: b.deck ? [b.deck, ...state.decks] : state.decks,
       players: [b.player, ...state.players],
+    });
+  },
+  /** 전체 세트 가져오기. replace면 지금 내 데이터(카드·덱·규칙·리더·플레이어·배경·카드 이펙트)를 파일 내용으로 바꿉니다 */
+  importSet(r: Pick<AppState, 'cards' | 'decks' | 'presets' | 'leaders' | 'players' | 'backgrounds' | 'cardFx'>, replace: boolean) {
+    if (replace) {
+      const keep = new Set(r.cards.map((c) => c.id));
+      if (idb) for (const c of state.cards) if (!keep.has(c.id)) void del(`src:${c.id}`, idb);
+      update({ cards: r.cards, decks: r.decks, presets: r.presets, leaders: r.leaders, players: r.players, backgrounds: r.backgrounds, cardFx: r.cardFx });
+      return;
+    }
+    update({
+      cards: [...r.cards, ...state.cards],
+      decks: [...r.decks, ...state.decks],
+      presets: [...state.presets, ...r.presets],
+      leaders: [...state.leaders, ...r.leaders],
+      players: [...r.players, ...state.players],
+      backgrounds: [...state.backgrounds, ...r.backgrounds],
+      cardFx: { ...state.cardFx, ...r.cardFx },
     });
   },
   addBackground(b: CustomBackground) {

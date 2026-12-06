@@ -6,6 +6,7 @@ import { pickLine, type LineEvent } from '../ai/personas';
 import { AiOpponentSetup, loadAiChoice, resolveAi, type AiChoice, type ResolvedAi } from './AiOpponentSetup';
 import type { Page } from './App';
 import { DebugPanel } from './DebugPanel';
+import { captureRects, playBattleFx, type Rects } from '../fx/battleFx';
 import { backgroundCss, BG_PRESETS } from './backgrounds';
 import { updateSettings } from '../store/settings';
 import { useSettings } from '../store/settings';
@@ -300,6 +301,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
     try {
       const next = applyAction(s, a);
       lastAction.current = a;
+      fxAction.current = { from: s, action: a };
       if (allowUndo) history.current.push(s);
       setS(next);
       setSel(null);
@@ -326,6 +328,32 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
   useEffect(() => {
     if (ai) say(pickLine(ai.persona, 'greet', Math.random()));
   }, []);
+
+  // ───── 타격감: 상태가 바뀔 때마다 이펙트·사운드
+  const boardRef = useRef<HTMLDivElement>(null);
+  const fxPrev = useRef<GameState>(initial);
+  const fxAction = useRef<{ from: GameState; action: GameAction } | null>(null);
+  const fxSkip = useRef(false);
+  const fxRects = useRef<Rects>(new Map());
+  const fxSettings = useRef(settings);
+  fxSettings.current = settings;
+  const cardFxRef = useRef(app.cardFx);
+  cardFxRef.current = app.cardFx;
+  useEffect(() => {
+    const prev = fxPrev.current;
+    fxPrev.current = s;
+    if (prev !== s && !fxSkip.current) {
+      const fa = fxAction.current;
+      try {
+        playBattleFx(prev, s, fa && fa.from === prev ? fa.action : undefined, { root: boardRef.current, rects: fxRects.current, settings: fxSettings.current, cardFx: cardFxRef.current, me });
+      } catch (e) {
+        console.warn('fx', e);
+      }
+    }
+    fxSkip.current = false;
+    fxRects.current = new Map();
+    captureRects(boardRef.current, fxRects.current);
+  }, [s, mobile, land]);
 
   // 방금 일어난 일에 성격대로 반응(모델이 이미 말했으면 생략)
   useEffect(() => {
@@ -381,6 +409,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
   const canUndoTurn = !!allowUndo && myTurn && !!prevTurnStart;
   const restore = (target: GameState) => {
     aiState.current.spoke = true; // 되돌린 변화에는 대사로 반응하지 않음
+    fxSkip.current = true; // 되돌리기는 연출 없이
     turnStarts.current = turnStarts.current.filter((t) => t.turn <= target.turn);
     setSel(null);
     setErr('');
@@ -412,9 +441,11 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
       try {
         next = applyAction(s, action);
       } catch {
-        next = applyAction(s, aiNextAction(s, ai?.profile));
+        action = aiNextAction(s, ai?.profile);
+        next = applyAction(s, action);
       }
       lastAction.current = action;
+      fxAction.current = { from: s, action };
       if (line) {
         st.spoke = true;
         say(line);
@@ -560,7 +591,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
           if (side === s.current && u.summonedTurn === s.turn && !u.keywords.includes('charge') && !u.keywords.includes('rush')) badges.push('💤');
           const ready = side === me && myTurn && canAttack(s, u);
           return (
-            <div key={i} className={`unit ${ready ? 'ready' : ''}`} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
+            <div key={i} data-uid={u.uid} className={`unit ${ready ? 'ready' : ''}`} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
               <CardView
                 card={{ ...u.card, keywords: u.keywords }}
                 size="sm"
@@ -584,6 +615,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
     const tgt = targets.has(`L${side}`);
     return (
       <div
+        data-leader={side}
         className={`leader ${tgt ? 'highlight' : ''} ${s.current === side ? 'active' : ''}`}
         style={{ ['--el' as string]: ELEMENT_COLOR[P.leader.element] }}
         onClick={() => clickTarget({ kind: 'leader', player: side })}
@@ -767,7 +799,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
     );
     if (land)
       return (
-        <div className="battle-m land" style={bgStyle}>
+        <div className="battle-m land" style={bgStyle} ref={boardRef}>
           <div className="col-lead">
             {renderLeader(foe)}
         {s.mutators.includes('revealHand') && (
@@ -796,7 +828,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
         </div>
       );
     return (
-      <div className="battle-m" style={bgStyle}>
+      <div className="battle-m" style={bgStyle} ref={boardRef}>
         {renderLeader(foe)}
         {s.mutators.includes('revealHand') && (
           <div className="foe-hand-m">
@@ -821,7 +853,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
   }
 
   return (
-    <div className="battle" style={bgStyle}>
+    <div className="battle" style={bgStyle} ref={boardRef}>
       <div className="battle-main">
         {renderLeader(foe)}
         {s.mutators.includes('revealHand') ? (

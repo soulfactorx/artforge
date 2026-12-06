@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadAll, useApp } from '../store/store';
 import { loadUsage } from '../store/usage';
+import { attachFxCanvas } from '../fx/effects';
 import { UsageToast } from './UsageToast';
 import { SettingsPage } from './SettingsPage';
 import { BattlePage } from './BattlePage';
@@ -73,6 +74,7 @@ export function App() {
         {page === 'settings' && <SettingsPage go={setPage} />}
       </main>
       <UsageToast />
+      <canvas className="fx-canvas" ref={attachFxCanvas} aria-hidden="true" />
       <footer>
         아트포지 v{__APP_VERSION__} ({__BUILD_SHA__}) · AGPL-3.0 오픈소스 ·{' '}
         <a href="https://github.com/soulfactorx/artforge" target="_blank" rel="noreferrer">소스 코드</a> · 모든 데이터는 이 기기에만 저장됩니다.

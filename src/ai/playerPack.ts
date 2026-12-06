@@ -24,7 +24,7 @@ export const MAX_PACK_BYTES = 20 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 1_200_000; // 약 900KB
 const MAX_CARDS = 60;
 
-const KEYWORDS: Keyword[] = ['guard', 'charge', 'rush', 'ranged', 'barrier', 'lifesteal', 'stealth', 'growth'];
+export const KEYWORDS: Keyword[] = ['guard', 'charge', 'rush', 'ranged', 'barrier', 'lifesteal', 'stealth', 'growth'];
 const TRIGGERS: Trigger[] = ['play', 'death', 'turnStart', 'turnEnd'];
 const ACTIONS: Action[] = ['damage', 'heal', 'draw', 'buff', 'debuff', 'summon', 'freeze', 'grantBarrier', 'bounce', 'destroy', 'gainEther', 'armor'];
 const TARGETS: TargetKind[] = [
@@ -56,7 +56,7 @@ export interface PlayerPack {
 // ───────── 내보내기
 
 /** 내보낼 때는 카드의 생성 근거(파일 이름·카메라·촬영 시각 등이 들어 있음)를 빼고 그림과 능력치만 담습니다 */
-function exportCard(c: Card): Card {
+export function exportCard(c: Card): Card {
   return {
     id: c.id,
     name: c.name,
@@ -101,9 +101,9 @@ export function buildPack(player: Persona, deck: Deck | null, cardById: Map<stri
 
 // ───────── 가져오기 검증
 
-class PackError extends Error {}
+export class PackError extends Error {}
 
-function obj(v: unknown, what: string): Record<string, unknown> {
+export function obj(v: unknown, what: string): Record<string, unknown> {
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new PackError(`${what}: 형식이 올바르지 않습니다`);
   return v as Record<string, unknown>;
 }
@@ -120,22 +120,22 @@ export function cleanText(v: unknown, max: number, what: string, required = true
   return [...t].slice(0, max).join('');
 }
 
-function int(v: unknown, min: number, max: number, what: string): number {
+export function int(v: unknown, min: number, max: number, what: string): number {
   if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) throw new PackError(`${what}: ${min}~${max} 사이의 정수여야 합니다`);
   return v;
 }
 
-function oneOf<T extends string>(v: unknown, list: readonly T[], what: string): T {
+export function oneOf<T extends string>(v: unknown, list: readonly T[], what: string): T {
   if (typeof v !== 'string' || !list.includes(v as T)) throw new PackError(`${what}: 허용되지 않는 값(${String(v).slice(0, 20)})`);
   return v as T;
 }
 
-function id(v: unknown, what: string): string {
+export function id(v: unknown, what: string): string {
   if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(v)) throw new PackError(`${what}: id 형식이 올바르지 않습니다`);
   return v;
 }
 
-function image(v: unknown, what: string) {
+export function image(v: unknown, what: string) {
   if (v === undefined || v === null) return undefined;
   const o = obj(v, what);
   const thumb = o.thumb;
@@ -163,7 +163,7 @@ function effect(v: unknown, what: string): Effect {
   return e;
 }
 
-function list(v: unknown, max: number, what: string): unknown[] {
+export function list(v: unknown, max: number, what: string): unknown[] {
   if (!Array.isArray(v)) throw new PackError(`${what}: 목록이 아닙니다`);
   if (v.length > max) throw new PackError(`${what}: 최대 ${max}개까지입니다`);
   return v;
@@ -197,7 +197,7 @@ export function validateCard(v: unknown, i: number): Card {
   return card;
 }
 
-function validateLeader(v: unknown): LeaderDef {
+export function validateLeader(v: unknown): LeaderDef {
   const o = obj(v, '리더');
   return {
     id: id(o.id, '리더'),
@@ -210,7 +210,7 @@ function validateLeader(v: unknown): LeaderDef {
   };
 }
 
-function validatePlayer(v: unknown): PlayerPack['player'] {
+export function validatePlayer(v: unknown): PlayerPack['player'] {
   const o = obj(v, '플레이어');
   const linesIn = obj(o.lines ?? {}, '대사');
   const lines = {} as Record<LineEvent, string[]>;
@@ -245,7 +245,7 @@ export interface ImportContext {
   newId: (prefix: string) => string;
 }
 
-const sameCard = (a: Card, b: Card) =>
+export const sameCard = (a: Card, b: Card) =>
   a.name === b.name && a.category === b.category && a.cost === b.cost && a.attack === b.attack && a.health === b.health && a.image?.hash === b.image?.hash;
 
 /** 파일 내용(문자열)을 검사해 저장할 수 있는 형태로 바꿉니다. 문제가 있으면 이유와 함께 예외 */
