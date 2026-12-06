@@ -17,6 +17,7 @@ import {
   type TargetRef,
 } from './game';
 import type { Card, Effect } from './types';
+import { DEFAULT_PROFILE, profileNextAction, type AiProfile } from './aiBrain';
 
 function unitValue(s: GameState, t: TargetRef): number {
   if (t.kind === 'leader') return 0;
@@ -110,17 +111,26 @@ function chooseSkill(s: GameState): GameAction | null {
   return { type: 'skill' };
 }
 
-/** 다음 한 수. 둘 게 없으면 턴 종료 */
-export function aiNextAction(s: GameState): GameAction {
+/** 예전 규칙형 AI(빠름). 성격 AI가 실패할 때 대신 둡니다 */
+export function classicNextAction(s: GameState): GameAction {
   return choosePlay(s) ?? chooseSkill(s) ?? chooseAttack(s) ?? { type: 'endTurn' };
 }
 
+/** 다음 한 수. 둘 게 없으면 턴 종료 */
+export function aiNextAction(s: GameState, profile?: AiProfile): GameAction {
+  try {
+    return profileNextAction(s, profile ?? DEFAULT_PROFILE);
+  } catch {
+    return classicNextAction(s);
+  }
+}
+
 /** 턴 전체를 진행(테스트·시뮬레이션용) */
-export function aiPlayTurn(s: GameState, maxSteps = 60): GameState {
+export function aiPlayTurn(s: GameState, maxSteps = 60, profile?: AiProfile): GameState {
   const me = s.current;
   let cur = s;
   for (let i = 0; i < maxSteps && cur.winner === null && cur.current === me; i++) {
-    cur = applyAction(cur, aiNextAction(cur));
+    cur = applyAction(cur, aiNextAction(cur, profile));
   }
   if (cur.winner === null && cur.current === me) cur = applyAction(cur, { type: 'endTurn' });
   return cur;

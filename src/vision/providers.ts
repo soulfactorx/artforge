@@ -218,3 +218,83 @@ export function testImage(): VisionImage {
   ctx.fill();
   return { base64: c.toDataURL('image/jpeg', 0.9).split(',')[1], mediaType: 'image/jpeg' };
 }
+
+// ───────── 글만 주고받는 JSON 호출(AI 대전 상대용). 같은 등록 모델을 그대로 씁니다.
+
+export interface TextJsonRequest {
+  system: string;
+  user: string;
+  schema: Record<string, unknown>;
+  maxTokens?: number;
+}
+
+export async function chatJson(cfg: VisionModelConfig, req: TextJsonRequest, signal?: AbortSignal): Promise<string> {
+  if (!cfg.model.trim()) throw new Error('모델 이름이 비어 있습니다');
+  if (cfg.provider === 'anthropic') {
+    const { default: Anthropic } = await import('@anthropic-ai/sdk');
+    const client = new Anthropic({ apiKey: cfg.apiKey, baseURL: cfg.baseUrl || undefined, dangerouslyAllowBrowser: true });
+    const response = await client.messages.create(
+      {
+        model: cfg.model,
+        max_tokens: req.maxTokens ?? 2000,
+        system: req.system,
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: req.schema } },
+        messages: [{ role: 'user', content: req.user }],
+      },
+      { signal },
+    );
+    if (response.stop_reason === 'refusal') throw new Error('모델이 응답을 거절했습니다');
+    const text = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
+    if (!text) throw new Error(`빈 응답 (stop_reason: ${response.stop_reason})`);
+    return text;
+  }
+  if (cfg.provider === 'openai') {
+    const headers: Record<string, string> = {};
+    if (cfg.apiKey) headers.authorization = `Bearer ${cfg.apiKey}`;
+    const body: Record<string, unknown> = {
+      model: cfg.model,
+      messages: [
+        { role: 'system', content: req.system },
+        { role: 'user', content: req.user },
+      ],
+    };
+    if (cfg.jsonMode) body.response_format = { type: 'json_object' };
+    const data = await postJson(`${trimSlash(cfg.baseUrl)}/chat/completions`, body, headers, signal);
+    const text = data?.choices?.[0]?.message?.content;
+    if (typeof text !== 'string') throw new Error('응답에 choices[0].message.content가 없습니다');
+    return text;
+  }
+  if (cfg.provider === 'gemini') {
+    const data = await postJson(
+      `${trimSlash(cfg.baseUrl)}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,
+      {
+        systemInstruction: { parts: [{ text: req.system }] },
+        contents: [{ role: 'user', parts: [{ text: req.user }] }],
+        generationConfig: { responseMimeType: 'application/json' },
+      },
+      { 'x-goog-api-key': cfg.apiKey },
+      signal,
+    );
+    const parts = data?.candidates?.[0]?.content?.parts;
+    const text = Array.isArray(parts) ? parts.map((p: { text?: string }) => p.text ?? '').join('') : '';
+    if (!text) throw new Error('Gemini 응답에 텍스트가 없습니다');
+    return text;
+  }
+  const data = await postJson(
+    `${trimSlash(cfg.baseUrl)}/api/chat`,
+    {
+      model: cfg.model,
+      stream: false,
+      format: req.schema,
+      messages: [
+        { role: 'system', content: req.system },
+        { role: 'user', content: req.user },
+      ],
+    },
+    {},
+    signal,
+  );
+  const text = data?.message?.content;
+  if (typeof text !== 'string') throw new Error('Ollama 응답에 message.content가 없습니다');
+  return text;
+}

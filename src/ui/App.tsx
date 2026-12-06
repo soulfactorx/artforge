@@ -57,7 +57,7 @@ export function App() {
         {page === 'forge' && <ForgePage go={setPage} />}
         {page === 'collection' && <CollectionPage />}
         {page === 'decks' && <DeckPage />}
-        {page === 'battle' && <BattlePage />}
+        {page === 'battle' && <BattlePage go={setPage} />}
         {page === 'rules' && <RulesPage />}
         {page === 'models' && <ModelsPage />}
         {page === 'guide' && <GuidePage />}

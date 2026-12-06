@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aiNextAction } from '../engine/ai';
+import { llmNextAction } from '../ai/llmOpponent';
+import { DIFFICULTY_INFO, STYLE_INFO } from '../engine/aiBrain';
+import { pickLine, type LineEvent } from '../ai/personas';
+import { AiOpponentSetup, loadAiChoice, resolveAi, type AiChoice, type ResolvedAi } from './AiOpponentSetup';
+import type { Page } from './App';
 import { isUnit } from '../engine/budget';
 import { autoComplete, validateDeck } from '../engine/deck';
 import { needsChoice } from '../engine/designer';
@@ -41,8 +46,11 @@ interface Seat {
   choice: DeckChoice;
 }
 
-export function BattlePage() {
+export function BattlePage({ go }: { go: (p: Page) => void }) {
   const app = useApp();
+  const [aiChoice, setAiChoice] = useState<AiChoice>(loadAiChoice);
+  const [ai, setAi] = useState<ResolvedAi | null>(null);
+  const [allowUndo, setAllowUndo] = useState(() => localStorage.getItem('artforge.undo.v1') === '1');
   const presets = allPresets(app);
   const leaders = allLeaders(app);
   const [mode, setMode] = useState<'ai' | 'hotseat'>('ai');
@@ -75,7 +83,7 @@ export function BattlePage() {
   const r0 = resolveSeat(seats[0], 11);
   const r1 = resolveSeat(seats[1], 29);
 
-  if (game) return <Board initial={game} mode={mode} onExit={() => setGame(null)} />;
+  if (game) return <Board initial={game} mode={mode} ai={mode === 'ai' ? ai ?? undefined : undefined} allowUndo={allowUndo} onExit={() => setGame(null)} />;
 
   const seatEditor = (i: 0 | 1, r: { errors: string[] }) => (
     <div className="box seat">
@@ -128,7 +136,7 @@ export function BattlePage() {
       <h2>대전</h2>
       <div className="row">
         <div className="mode-switch">
-          <button className={mode === 'ai' ? 'on' : ''} onClick={() => setMode('ai')}>AI 대전 <small>난이도 1</small></button>
+          <button className={mode === 'ai' ? 'on' : ''} onClick={() => setMode('ai')}>AI 대전 <small>성격·난이도 선택</small></button>
           <button className={mode === 'hotseat' ? 'on' : ''} onClick={() => setMode('hotseat')}>핫시트 2인 <small>한 기기에서 번갈아</small></button>
         </div>
         <label>
@@ -140,8 +148,20 @@ export function BattlePage() {
           </select>
         </label>
       </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={allowUndo}
+          onChange={(e) => {
+            setAllowUndo(e.target.checked);
+            localStorage.setItem('artforge.undo.v1', e.target.checked ? '1' : '0');
+          }}
+        />
+        되돌리기 허용 <small>(연습용: 방금 한 수 또는 지난 턴으로. 드로우·무작위 결과는 그대로 다시 나옵니다)</small>
+      </label>
       <p className="muted">{presets.find((p) => p.id === presetId)!.description}</p>
       <p className="small">{ruleSummary(rules)}</p>
+      {mode === 'ai' && <AiOpponentSetup value={aiChoice} onChange={setAiChoice} models={app.models} goModels={() => go('models')} />}
       <div className="seats">
         {seatEditor(0, r0)}
         <div className="vs">VS</div>
@@ -153,6 +173,11 @@ export function BattlePage() {
         onClick={() => {
           const a = { ...r0.setup!, isAI: false };
           const b = { ...r1.setup!, isAI: mode === 'ai' };
+          if (mode === 'ai') {
+            const resolved = resolveAi(aiChoice, app.models);
+            setAi(resolved);
+            b.name = `${resolved.persona.emoji} ${resolved.persona.name}`;
+          }
           setGame(createGame(rules, a, b, seedFrom(String(Date.now()))));
         }}
       >
@@ -180,7 +205,7 @@ type Sel =
 
 const key = (t: TargetRef) => (t.kind === 'leader' ? `L${t.player}` : `U${t.uid}`);
 
-function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'hotseat'; onExit: () => void }) {
+function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; mode: 'ai' | 'hotseat'; ai?: ResolvedAi; allowUndo?: boolean; onExit: () => void }) {
   const [s, setS] = useState(initial);
   const [sel, setSel] = useState<Sel>(null);
   const [err, setErr] = useState('');
@@ -207,6 +232,8 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
   const act = (a: GameAction) => {
     try {
       const next = applyAction(s, a);
+      lastAction.current = a;
+      if (allowUndo) history.current.push(s);
       setS(next);
       setSel(null);
       setErr('');
@@ -216,11 +243,151 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
     }
   };
 
-  // AI 차례 진행
+  // ───── AI 상대: 대사와 차례 진행
+  const [bubble, setBubble] = useState<{ text: string; n: number } | null>(null);
+  const [thinking, setThinking] = useState(false);
+  const [aiNotice, setAiNotice] = useState('');
+  const aiState = useRef({ turn: -1, calls: 0, failures: 0, useModel: !!ai?.model, spoke: false, lowSaid: false });
+  const lastAction = useRef<GameAction | null>(null);
+  const prevState = useRef<GameState>(initial);
+  const say = (text: string) => setBubble((b) => ({ text, n: (b?.n ?? 0) + 1 }));
+  useEffect(() => {
+    if (!bubble) return;
+    const t = setTimeout(() => setBubble(null), 3800);
+    return () => clearTimeout(t);
+  }, [bubble]);
+  useEffect(() => {
+    if (ai) say(pickLine(ai.persona, 'greet', Math.random()));
+  }, []);
+
+  // 방금 일어난 일에 성격대로 반응(모델이 이미 말했으면 생략)
+  useEffect(() => {
+    const prev = prevState.current;
+    prevState.current = s;
+    if (!ai || prev === s) return;
+    const st = aiState.current;
+    if (st.spoke) {
+      st.spoke = false;
+      return;
+    }
+    const aiId = s.players.findIndex((p) => p.isAI) as PlayerId;
+    if (aiId < 0) return;
+    const A = s.players[aiId];
+    const a = lastAction.current;
+    const actor = prev.current;
+    const roll = Math.random();
+    let ev: LineEvent | null = null;
+    let chance = 1;
+    if (s.winner !== null) ev = s.winner === aiId ? 'win' : 'lose';
+    else if (A.hp <= 10 && !st.lowSaid) {
+      ev = 'low';
+      st.lowSaid = true;
+    } else if (actor !== aiId) {
+      if (prev.players[aiId].hp + prev.players[aiId].armor - (A.hp + A.armor) >= 4) [ev, chance] = ['hurt', 0.7];
+    } else if (a?.type === 'play') {
+      const hc = prev.players[aiId].hand.find((h) => h.iid === a.iid);
+      if (hc && hc.card.cost >= 6) ev = 'big';
+      else [ev, chance] = ['play', 0.25];
+    } else if (a?.type === 'attack') {
+      if (a.target.kind === 'leader') [ev, chance] = ['face', 0.35];
+      else if (!findUnit(s, a.target.uid)) [ev, chance] = ['kill', 0.45];
+    } else if (a?.type === 'skill') [ev, chance] = ['skill', 0.5];
+    else if (a?.type === 'endTurn') [ev, chance] = ['endTurn', 0.2];
+    if (ev && roll < chance) say(pickLine(ai.persona, ev, Math.random()));
+  }, [s]);
+
+  // ───── 되돌리기: 행동 직전 상태를 통째로 저장해 두었다가 돌아갑니다(난수 상태도 함께라 다시 굴려지지 않음)
+  const history = useRef<GameState[]>([]);
+  const turnStarts = useRef<GameState[]>([]);
+  useEffect(() => {
+    if (!allowUndo || s.winner !== null || !human(s.current)) return;
+    const last = turnStarts.current[turnStarts.current.length - 1];
+    if (!last || last.turn !== s.turn) turnStarts.current.push(s);
+  }, [s]);
+  const canUndoAction = !!allowUndo && myTurn && history.current.length > 0 && history.current[history.current.length - 1].turn === s.turn;
+  const prevTurnStart = (() => {
+    const list = turnStarts.current.filter((x) => x.current === s.current || mode === 'ai');
+    // 지금 턴의 시작이 아닌, 그 전 내 턴의 시작
+    const earlier = list.filter((x) => x.turn < s.turn);
+    return earlier[earlier.length - 1];
+  })();
+  const canUndoTurn = !!allowUndo && myTurn && !!prevTurnStart;
+  const restore = (target: GameState) => {
+    aiState.current.spoke = true; // 되돌린 변화에는 대사로 반응하지 않음
+    turnStarts.current = turnStarts.current.filter((t) => t.turn <= target.turn);
+    setSel(null);
+    setErr('');
+    setS(target);
+  };
+  const undoAction = () => {
+    if (!canUndoAction) return;
+    restore(history.current.pop()!);
+  };
+  const undoTurn = () => {
+    if (!canUndoTurn) return;
+    history.current = history.current.filter((h) => h.turn < prevTurnStart!.turn);
+    restore(prevTurnStart!);
+  };
+
+  // AI 차례 진행: 등록한 모델이면 모델에게 묻고, 실패하면 기본 AI로
   useEffect(() => {
     if (s.winner !== null || human(s.current)) return;
-    const t = setTimeout(() => setS(applyAction(s, aiNextAction(s))), 650);
-    return () => clearTimeout(t);
+    let cancelled = false;
+    const ctrl = new AbortController();
+    const st = aiState.current;
+    if (st.turn !== s.turn) {
+      st.turn = s.turn;
+      st.calls = 0;
+    }
+    const finish = (action: GameAction, line: string) => {
+      if (cancelled) return;
+      let next: GameState;
+      try {
+        next = applyAction(s, action);
+      } catch {
+        next = applyAction(s, aiNextAction(s, ai?.profile));
+      }
+      lastAction.current = action;
+      if (line) {
+        st.spoke = true;
+        say(line);
+      }
+      setS(next);
+    };
+    if (ai?.model && st.useModel && st.calls < 12) {
+      st.calls += 1;
+      setThinking(true);
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      llmNextAction(ai.model, s, ai.persona, ai.profile, ctrl.signal)
+        .then((r) => {
+          st.failures = 0;
+          setAiNotice('');
+          finish(r.action, r.line);
+        })
+        .catch((e: Error) => {
+          if (cancelled) return;
+          st.failures += 1;
+          if (st.failures >= 3) st.useModel = false;
+          setAiNotice(
+            `AI 모델 응답 실패: ${ctrl.signal.aborted ? '30초 안에 답이 없음' : e.message.slice(0, 120)} → 기본 AI가 대신 둡니다${st.useModel ? '' : '(남은 대전은 기본 AI)'}`,
+          );
+          finish(aiNextAction(s, ai.profile), '');
+        })
+        .finally(() => {
+          clearTimeout(timer);
+          if (!cancelled) setThinking(false);
+        });
+    } else {
+      const t = setTimeout(() => finish(aiNextAction(s, ai?.profile), ''), 650);
+      return () => {
+        cancelled = true;
+        clearTimeout(t);
+      };
+    }
+    return () => {
+      cancelled = true;
+      ctrl.abort();
+    };
   }, [s]);
 
   // 턴 타이머
@@ -354,6 +521,11 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
         style={{ ['--el' as string]: ELEMENT_COLOR[P.leader.element] }}
         onClick={() => clickTarget({ kind: 'leader', player: side })}
       >
+        {P.isAI && (thinking || bubble) && (
+          <div key={bubble?.n ?? 'think'} className={`speech ${thinking && !bubble ? 'thinking' : ''}`}>
+            {bubble ? bubble.text : '💭 생각 중…'}
+          </div>
+        )}
         <div className="leader-art">{P.leader.image ? <img src={P.leader.image.thumb} alt="" /> : P.leader.emoji ?? '👤'}</div>
         <div className="leader-info">
           <b>{P.name}</b> <small>{P.leader.name}</small>
@@ -433,6 +605,8 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
             <div className="mid-info">
               {err ? (
                 <span className="error">{err}</span>
+              ) : aiNotice && !myTurn ? (
+                <span className="notice" onClick={() => setMenu(true)}>{aiNotice}</span>
               ) : pendingHint ? (
                 <span className="hint">{pendingHint}</span>
               ) : (
@@ -444,6 +618,9 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
             </div>
             {selectedCard && <button onClick={() => setPeek(selectedCard)} aria-label="카드 자세히">ⓘ</button>}
             {sel && <button onClick={() => setSel(null)}>취소</button>}
+            {allowUndo && (
+              <button disabled={!canUndoAction} onClick={undoAction} aria-label="한 수 되돌리기">↶</button>
+            )}
             <button onClick={() => setMenu(true)} aria-label="메뉴">☰{s.mutators.length > 0 ? ` ${s.mutators.length}` : ''}</button>
             <button className="primary end-turn" disabled={!myTurn} onClick={() => act({ type: 'endTurn' })}>
               턴 종료
@@ -489,6 +666,12 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
                   </ul>
                 </>
               )}
+              {aiNotice && <p className="notice small">{aiNotice}</p>}
+              {ai && (
+                <p className="small">
+                  상대: {ai.persona.emoji} {ai.persona.name} · {STYLE_INFO[ai.profile.style].name} · {DIFFICULTY_INFO[ai.profile.difficulty].name} · {ai.model ? `AI 모델 ${ai.model.label}` : '기본 AI'}
+                </p>
+              )}
               <h4>리더 스킬</h4>
               <p className="small">{P.leader.skillName} ({s.rules.skillCost} 에테르): {effectText(P.leader.skill, { bare: true })}</p>
               <h4>기록</h4>
@@ -498,6 +681,12 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
                 ))}
               </div>
               <p className="muted small">팁: 카드를 길게 누르거나 고른 뒤 ⓘ를 누르면 카드 설명을 크게 볼 수 있어요.</p>
+              {allowUndo && (
+                <div className="row">
+                  <button disabled={!canUndoAction} onClick={() => { undoAction(); setMenu(false); }}>↶ 한 수 되돌리기</button>
+                  <button disabled={!canUndoTurn} onClick={() => { undoTurn(); setMenu(false); }}>⏮ 지난 턴으로</button>
+                </div>
+              )}
               <div className="row">
                 <button onClick={() => setMenu(false)}>계속하기</button>
                 <button className="danger" onClick={onExit}>대전 나가기</button>
@@ -590,6 +779,7 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
           {pendingHint && <span className="hint">{pendingHint}</span>}
           {sel && <button onClick={() => setSel(null)}>취소</button>}
           {err && <span className="error">{err}</span>}
+          {aiNotice && <span className="notice small">{aiNotice}</span>}
         </div>
         {renderRow(me, 'front')}
         {renderRow(me, 'back')}
@@ -611,6 +801,18 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
         <button className="primary big" disabled={!myTurn} onClick={() => act({ type: 'endTurn' })}>
           턴 종료
         </button>
+        {allowUndo && (
+          <div className="row">
+            <button disabled={!canUndoAction} onClick={undoAction}>↶ 한 수 되돌리기</button>
+            <button disabled={!canUndoTurn} onClick={undoTurn}>⏮ 지난 턴으로</button>
+          </div>
+        )}
+        {ai && (
+          <div className="small muted">
+            상대: {ai.persona.emoji} {ai.persona.name}<br />
+            {STYLE_INFO[ai.profile.style].name} · {DIFFICULTY_INFO[ai.profile.difficulty].name} · {ai.model ? `AI 모델 ${ai.model.label}` : '기본 AI'}
+          </div>
+        )}
         <div className="log" ref={logRef}>
           {s.log.map((l, i) => (
             <div key={i}>{l}</div>
