@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { loadAll, useApp } from '../store/store';
+import { loadUsage } from '../store/usage';
+import { UsageToast } from './UsageToast';
+import { SettingsPage } from './SettingsPage';
 import { BattlePage } from './BattlePage';
 import { CollectionPage } from './CollectionPage';
 import { DeckPage } from './DeckPage';
@@ -11,7 +14,7 @@ import { ModelsPage } from './ModelsPage';
 import { RulesPage } from './RulesPage';
 import { InstallButton } from './InstallButton';
 
-export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'rules' | 'models' | 'guide' | 'howto' | 'players';
+export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'rules' | 'models' | 'guide' | 'howto' | 'players' | 'settings';
 
 const NAV: { id: Page; label: string }[] = [
   { id: 'home', label: '홈' },
@@ -24,6 +27,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: 'rules', label: '규칙' },
   { id: 'models', label: 'AI 모델' },
   { id: 'guide', label: '공식 안내' },
+  { id: 'settings', label: '설정' },
 ];
 
 export function App() {
@@ -31,6 +35,7 @@ export function App() {
   const [page, setPage] = useState<Page>(() => (location.hash.slice(1) as Page) || 'home');
   useEffect(() => {
     void loadAll();
+    void loadUsage();
   }, []);
   useEffect(() => {
     location.hash = page;
@@ -65,7 +70,9 @@ export function App() {
         {page === 'guide' && <GuidePage />}
         {page === 'howto' && <HowToPage go={setPage} />}
         {page === 'players' && <PlayersPage go={setPage} />}
+        {page === 'settings' && <SettingsPage go={setPage} />}
       </main>
+      <UsageToast />
       <footer>
         아트포지 v{__APP_VERSION__} ({__BUILD_SHA__}) · AGPL-3.0 오픈소스 ·{' '}
         <a href="https://github.com/soulfactorx/artforge" target="_blank" rel="noreferrer">소스 코드</a> · 모든 데이터는 이 기기에만 저장됩니다.

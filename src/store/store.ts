@@ -6,6 +6,19 @@ import type { Card, Deck, LeaderDef, RulePreset } from '../engine/types';
 import type { VisionModelConfig } from '../vision/providers';
 import type { Persona } from '../ai/personas';
 
+export interface CustomBackground {
+  id: string;
+  name: string;
+  /** JPEG data URL(긴 변 1920px 이하) */
+  dataUrl: string;
+}
+
+/** 카드별 이펙트·사운드(없으면 카드 종류·속성에 따른 기본값) */
+export interface CardFx {
+  effect?: string;
+  sound?: string;
+}
+
 const idb = typeof indexedDB !== 'undefined' ? createStore('artforge', 'kv') : undefined;
 
 export interface AppState {
@@ -16,11 +29,13 @@ export interface AppState {
   leaders: LeaderDef[];
   /** 내가 만들거나 가져온 플레이어(AI 상대) */
   players: Persona[];
+  backgrounds: CustomBackground[];
+  cardFx: Record<string, CardFx>;
   models: VisionModelConfig[];
   activeModelId: string | null;
 }
 
-let state: AppState = { loaded: false, cards: [], decks: [], presets: [], leaders: [], players: [], models: [], activeModelId: null };
+let state: AppState = { loaded: false, cards: [], decks: [], presets: [], leaders: [], players: [], backgrounds: [], cardFx: {}, models: [], activeModelId: null };
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -45,8 +60,8 @@ const MODELS_KEY = 'artforge.models.v1';
 const ACTIVE_KEY = 'artforge.activeModel.v1';
 
 export async function loadAll() {
-  const [cards, decks, presets, leaders, players] = idb
-    ? await Promise.all([get('cards', idb), get('decks', idb), get('presets', idb), get('leaders', idb), get('players', idb)])
+  const [cards, decks, presets, leaders, players, backgrounds, cardFx] = idb
+    ? await Promise.all([get('cards', idb), get('decks', idb), get('presets', idb), get('leaders', idb), get('players', idb), get('backgrounds', idb), get('cardFx', idb)])
     : [];
   let models: VisionModelConfig[] = [];
   try {
@@ -61,6 +76,8 @@ export async function loadAll() {
     presets: presets ?? [],
     leaders: leaders ?? [],
     players: players ?? [],
+    backgrounds: backgrounds ?? [],
+    cardFx: cardFx ?? {},
     models,
     activeModelId: localStorage.getItem(ACTIVE_KEY),
   };
@@ -76,6 +93,8 @@ function update(patch: Partial<AppState>) {
     if (patch.presets) void set('presets', state.presets, idb);
     if (patch.leaders) void set('leaders', state.leaders, idb);
     if (patch.players) void set('players', state.players, idb);
+    if (patch.backgrounds) void set('backgrounds', state.backgrounds, idb);
+    if (patch.cardFx) void set('cardFx', state.cardFx, idb);
   }
   if (patch.models) localStorage.setItem(MODELS_KEY, JSON.stringify(state.models));
   if (patch.activeModelId !== undefined) {
@@ -148,6 +167,18 @@ export const actions = {
       decks: b.deck ? [b.deck, ...state.decks] : state.decks,
       players: [b.player, ...state.players],
     });
+  },
+  addBackground(b: CustomBackground) {
+    update({ backgrounds: [...state.backgrounds, b] });
+  },
+  deleteBackground(id: string) {
+    update({ backgrounds: state.backgrounds.filter((b) => b.id !== id) });
+  },
+  setCardFx(cardId: string, fx: CardFx | null) {
+    const cardFx = { ...state.cardFx };
+    if (!fx || (!fx.effect && !fx.sound)) delete cardFx[cardId];
+    else cardFx[cardId] = fx;
+    update({ cardFx });
   },
   saveModel(m: VisionModelConfig) {
     const i = state.models.findIndex((x) => x.id === m.id);

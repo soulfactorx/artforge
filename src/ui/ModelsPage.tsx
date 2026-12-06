@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { UsagePanel } from './UsagePanel';
 import { newId } from '../engine/designer';
 import { actions, useApp } from '../store/store';
 import { analyzeWithVision, PROVIDERS, testImage, type ProviderKind, type VisionModelConfig } from '../vision/providers';
@@ -18,7 +19,7 @@ export function ModelsPage() {
     setBusy(true);
     setTest(null);
     try {
-      const r = await analyzeWithVision(cfg, testImage());
+      const r = await analyzeWithVision(cfg, testImage(), undefined, 'test');
       setTest({ id: cfg.id, ok: true, text: JSON.stringify(r, null, 2) });
     } catch (e) {
       setTest({ id: cfg.id, ok: false, text: (e as Error).message });
@@ -140,6 +141,7 @@ export function ModelsPage() {
         <p><b>Ollama 브라우저 허용 예</b></p>
         <pre>{'# macOS / Linux\nOLLAMA_ORIGINS="*" ollama serve\n# Windows (PowerShell)\n$env:OLLAMA_ORIGINS="*"; ollama serve\n\nollama pull qwen2.5vl'}</pre>
       </div>
+      <UsagePanel />
     </div>
   );
 }

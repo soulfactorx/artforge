@@ -5,6 +5,11 @@ import { DIFFICULTY_INFO, STYLE_INFO } from '../engine/aiBrain';
 import { pickLine, type LineEvent } from '../ai/personas';
 import { AiOpponentSetup, loadAiChoice, resolveAi, type AiChoice, type ResolvedAi } from './AiOpponentSetup';
 import type { Page } from './App';
+import { DebugPanel } from './DebugPanel';
+import { backgroundCss, BG_PRESETS } from './backgrounds';
+import { updateSettings } from '../store/settings';
+import { useSettings } from '../store/settings';
+import { useUsage } from '../store/usage';
 import { isUnit } from '../engine/budget';
 import { autoComplete, validateDeck } from '../engine/deck';
 import { needsChoice } from '../engine/designer';
@@ -51,6 +56,7 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   const [aiChoice, setAiChoice] = useState<AiChoice>(loadAiChoice);
   const [ai, setAi] = useState<ResolvedAi | null>(null);
   const [startError, setStartError] = useState('');
+  const settingsTop = useSettings();
   const [allowUndo, setAllowUndo] = useState(() => localStorage.getItem('artforge.undo.v1') === '1');
   const presets = allPresets(app);
   const leaders = allLeaders(app);
@@ -84,11 +90,17 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   const r0 = resolveSeat(seats[0], 11);
   const r1 = resolveSeat(seats[1], 29);
 
-  if (game) return <Board initial={game} mode={mode} ai={mode === 'ai' ? ai ?? undefined : undefined} allowUndo={allowUndo} onExit={() => setGame(null)} />;
-
   const pickedPlayer = aiChoice.personaId === 'random' ? null : allPlayers(app).find((p) => p.id === aiChoice.personaId);
   const overrideDeck =
     mode === 'ai' && aiChoice.useDeck && pickedPlayer?.deckId ? allDecks(app).find((d) => d.id === pickedPlayer.deckId) : undefined;
+  // 기억된 상대(새로고침 후 등)도 자기 덱에 맞는 규칙으로 맞춰 줍니다
+  const overridePreset = overrideDeck?.presetId;
+  useEffect(() => {
+    if (overridePreset && presets.some((p) => p.id === overridePreset)) setPresetId(overridePreset);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overridePreset]);
+  if (game) return <Board initial={game} mode={mode} ai={mode === 'ai' ? ai ?? undefined : undefined} allowUndo={allowUndo} onExit={() => setGame(null)} />;
+
   const seatEditor = (i: 0 | 1, r: { errors: string[] }) => (
     <div className="box seat">
       {i === 1 && overrideDeck && <p className="notice small">{pickedPlayer!.name}은(는) 자기 덱 “{overrideDeck.name}”을 씁니다. 아래 덱은 “플레이어의 덱 사용”을 끄면 씁니다.</p>}
@@ -154,6 +166,17 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
           </select>
         </label>
       </div>
+      <label>
+        배경
+        <select value={settingsTop.background} onChange={(e) => updateSettings({ background: e.target.value })}>
+          {BG_PRESETS.map((b) => (
+            <option key={b.id} value={b.id}>{b.name}</option>
+          ))}
+          {app.backgrounds.map((b) => (
+            <option key={b.id} value={`custom:${b.id}`}>내 그림: {b.name}</option>
+          ))}
+        </select>
+      </label>
       <label className="check">
         <input
           type="checkbox"
@@ -249,6 +272,16 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
   const mobile = useMedia('(max-width: 800px), (max-height: 520px)');
   const land = useMedia('(orientation: landscape) and (max-height: 520px)');
   const [peek, setPeek] = useState<Card | null>(null);
+  const settings = useSettings();
+  const gameStart = useRef(Date.now());
+  const { entries: usageEntries } = useUsage();
+  const gameTokens = useMemo(() => {
+    const list = usageEntries.filter((e) => e.ts >= gameStart.current && e.purpose === 'battle');
+    return { calls: list.length, input: list.reduce((a, e) => a + e.input, 0), output: list.reduce((a, e) => a + e.output, 0) };
+  }, [usageEntries]);
+  const app = useApp();
+  const bgStyle = { background: `linear-gradient(rgba(0,0,0,${settings.bgDim}), rgba(0,0,0,${settings.bgDim})), ${backgroundCss(settings.background, app.backgrounds)}` };
+  const tokenLine = ai?.model ? `이번 대전 AI 모델: ${gameTokens.calls}회 호출 · 입력 ${gameTokens.input.toLocaleString()} · 출력 ${gameTokens.output.toLocaleString()} 토큰` : '';
   const [menu, setMenu] = useState(false);
 
   // 모바일 대전 중에는 상단 메뉴·바닥글을 숨기고 화면 전체를 씁니다
@@ -706,6 +739,8 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
                   상대: {ai.persona.emoji} {ai.persona.name} · {STYLE_INFO[ai.profile.style].name} · {DIFFICULTY_INFO[ai.profile.difficulty].name} · {ai.model ? `AI 모델 ${ai.model.label}` : '기본 AI'}
                 </p>
               )}
+              {tokenLine && <p className="small">🔢 {tokenLine}</p>}
+              {settings.debug && <DebugPanel s={s} me={me} profile={ai?.profile} setS={setS} onAiStep={(a) => { act(a); setMenu(false); }} />}
               <h4>리더 스킬</h4>
               <p className="small">{P.leader.skillName} ({s.rules.skillCost} 에테르): {effectText(P.leader.skill, { bare: true })}</p>
               <h4>기록</h4>
@@ -732,7 +767,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
     );
     if (land)
       return (
-        <div className="battle-m land">
+        <div className="battle-m land" style={bgStyle}>
           <div className="col-lead">
             {renderLeader(foe)}
         {s.mutators.includes('revealHand') && (
@@ -761,7 +796,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
         </div>
       );
     return (
-      <div className="battle-m">
+      <div className="battle-m" style={bgStyle}>
         {renderLeader(foe)}
         {s.mutators.includes('revealHand') && (
           <div className="foe-hand-m">
@@ -786,7 +821,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
   }
 
   return (
-    <div className="battle">
+    <div className="battle" style={bgStyle}>
       <div className="battle-main">
         {renderLeader(foe)}
         {s.mutators.includes('revealHand') ? (
@@ -832,7 +867,7 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
         </div>
       </div>
       <div className="battle-side">
-        <button className="primary big" disabled={!myTurn} onClick={() => act({ type: 'endTurn' })}>
+        <button className="primary big end-turn" disabled={!myTurn} onClick={() => act({ type: 'endTurn' })}>
           턴 종료
         </button>
         {allowUndo && (
@@ -845,8 +880,11 @@ function Board({ initial, mode, ai, allowUndo, onExit }: { initial: GameState; m
           <div className="small muted">
             상대: {ai.persona.emoji} {ai.persona.name}<br />
             {STYLE_INFO[ai.profile.style].name} · {DIFFICULTY_INFO[ai.profile.difficulty].name} · {ai.model ? `AI 모델 ${ai.model.label}` : '기본 AI'}
+            {tokenLine && <><br />🔢 {tokenLine}</>}
           </div>
         )}
+        {settings.debug && <DebugPanel s={s} me={me} profile={ai?.profile} setS={setS} onAiStep={(a) => act(a)} />}
+
         <div className="log" ref={logRef}>
           {s.log.map((l, i) => (
             <div key={i}>{l}</div>
