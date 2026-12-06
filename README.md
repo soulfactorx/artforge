@@ -7,6 +7,8 @@
 - **원하는 비전 모델을 플러그인처럼 등록**: Anthropic Claude, OpenAI 호환 API(OpenAI, OpenRouter, LM Studio, vLLM 등), Google Gemini, 로컬 Ollama. AI는 이미지 해석만 하고 수치는 항상 규칙 엔진이 정합니다.
 - **웹 우선, 멀티플랫폼 확장**: TypeScript + React + Vite 정적 웹앱. 같은 빌드를 Capacitor(iOS/Android)와 Tauri(Windows/macOS/Linux)로 감쌀 수 있게 만들었습니다.
 
+**바로 플레이:** https://soulfactorx.github.io/artforge/ (설치 없이 브라우저에서. 휴대폰·PC에서 '홈 화면에 추가' 또는 '앱 설치'로 PWA 앱처럼 쓸 수 있고, 한 번 연 뒤에는 오프라인에서도 동작합니다.)
+
 ## 빠른 시작
 
 ```bash
@@ -87,6 +89,12 @@ src/
   ui/         React 화면
 tests/        Vitest
 ```
+
+## 배포 (GitHub Pages + PWA)
+
+`main`에 푸시하면 [`.github/workflows/pages.yml`](.github/workflows/pages.yml)이 테스트 → 빌드(`BASE_PATH=/저장소이름/`) → GitHub Pages 배포를 합니다. 포크했다면 저장소 Settings → Pages → Source를 **GitHub Actions**로 바꾸면 됩니다.
+
+PWA는 [vite-plugin-pwa](https://vite-pwa-org.netlify.app/)로 매니페스트와 서비스워커를 만들며, 새 버전이 배포되면 자동으로 갱신됩니다. 비전 모델 API 호출은 캐시하지 않습니다.
 
 ## 모바일·데스크톱으로 확장하기
 
