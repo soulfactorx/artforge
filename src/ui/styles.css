@@ -252,3 +252,64 @@ footer a { color: var(--muted); }
 .howto section { scroll-margin-top: 70px; }
 .howto ol, .howto ul { line-height: 1.6; }
 .rule-editor { scroll-margin-top: 70px; }
+
+/* ───── 모바일 대전: 스크롤 없이 한 화면 */
+@media (max-width: 800px), (max-height: 520px) {
+  body.in-battle header, body.in-battle footer { display: none; }
+}
+.battle-m {
+  --uh: clamp(54px, calc((100dvh - 172px) / 5), 132px);
+  --uw: calc(var(--uh) * 2 / 3);
+  height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; gap: 3px;
+  padding: calc(4px + env(safe-area-inset-top)) 6px calc(4px + env(safe-area-inset-bottom));
+}
+.battle-m .leader { min-width: 0; width: 100%; padding: 3px 6px; gap: 6px; border-radius: 10px; flex: none; }
+.battle-m .leader-art { width: 30px; height: 30px; font-size: 1.3em; flex: none; }
+.battle-m .leader-info { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; font-size: 0.82em; min-width: 0; }
+.battle-m .leader-info small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40vw; }
+.battle-m .leader-stats { margin: 0; gap: 7px; font-size: 1em; }
+.battle-m .skill { max-width: none; white-space: nowrap; padding: 5px 8px; font-size: 0.8em; flex: none; }
+.foe-hand-m { display: flex; gap: 4px; overflow-x: auto; flex: none; font-size: 0.8em; white-space: nowrap; }
+.field-m { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
+.battle-m .board-row { min-height: var(--uh); gap: 4px; justify-content: center; }
+.battle-m .row-label { font-size: 0.6em; width: 10px; }
+.battle-m .slot, .battle-m .card-sm { width: var(--uw); height: var(--uh); font-size: calc(var(--uh) * 0.082); }
+.battle-m .slot { font-size: 0.75em; }
+.battle-m .card-sm .card-type { display: none; }
+.battle-m .card-sm .card-info { padding-top: 1.4em; }
+.battle-m .card-badges { font-size: 1.1em; }
+.battle-m .card.clickable:hover { transform: none; }
+.midline-m { display: flex; align-items: center; gap: 4px; height: 34px; flex: none; }
+.midline-m .mid-info { flex: 1; min-width: 0; font-size: 0.8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.midline-m .warn { color: var(--danger); font-weight: 700; }
+.midline-m .hint { color: var(--accent); }
+.midline-m button { padding: 5px 9px; font-size: 0.85em; flex: none; }
+.midline-m .end-turn { padding: 6px 12px; font-size: 0.9em; }
+.hand-m { display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; flex: none; height: calc(var(--uh) + 8px); padding: 3px 2px; align-items: flex-start; }
+.hand-m > div { flex: none; }
+.peek { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.menu-m { max-width: 420px; }
+.menu-m .log { max-height: 38vh; }
+
+/* 가로 화면: 왼쪽 리더 · 가운데 전장 · 오른쪽 조작과 손패 */
+.battle-m.land {
+  --uh: clamp(48px, calc((100dvh - 34px) / 4), 128px);
+  flex-direction: row; gap: 6px;
+  padding: calc(4px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
+}
+.land .col-lead { width: clamp(130px, 22vw, 210px); flex: none; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+.land .col-lead .flex1 { flex: 1; }
+.land .leader { flex-direction: column; align-items: stretch; gap: 3px; padding: 4px 6px; }
+.land .leader-art { display: none; }
+.land .leader-info { flex-direction: column; align-items: flex-start; gap: 2px; }
+.land .leader-info small { max-width: 100%; }
+.land .leader-stats { flex-wrap: wrap; gap: 2px 8px; }
+.land .skill { white-space: normal; text-align: left; }
+.land .foe-hand-m { flex-wrap: wrap; overflow-y: auto; max-height: 30vh; }
+.land .field-m { flex: none; justify-content: center; }
+.land .field-gap { height: 4px; border-top: 1px dashed var(--line); margin: 1px 0; }
+.land .col-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.land .midline-m { flex-wrap: wrap; height: auto; }
+.land .midline-m .mid-info { flex-basis: 100%; }
+.land .midline-m .end-turn { margin-left: auto; }
+.land .hand-m { flex: 1; height: auto; flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; align-content: flex-start; }

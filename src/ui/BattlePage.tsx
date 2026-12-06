@@ -187,6 +187,16 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
   const [handoff, setHandoff] = useState(mode === 'hotseat');
   const [left, setLeft] = useState(s.rules.turnSeconds);
   const logRef = useRef<HTMLDivElement>(null);
+  const mobile = useMedia('(max-width: 800px), (max-height: 520px)');
+  const land = useMedia('(orientation: landscape) and (max-height: 520px)');
+  const [peek, setPeek] = useState<Card | null>(null);
+  const [menu, setMenu] = useState(false);
+
+  // 모바일 대전 중에는 상단 메뉴·바닥글을 숨기고 화면 전체를 씁니다
+  useEffect(() => {
+    document.body.classList.add('in-battle');
+    return () => document.body.classList.remove('in-battle');
+  }, []);
 
   const human = (p: PlayerId) => !s.players[p].isAI;
   // 시점: 핫시트면 지금 차례인 사람, AI 대전이면 0번(사람)
@@ -229,7 +239,7 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
 
   useEffect(() => {
     logRef.current?.scrollTo(0, logRef.current.scrollHeight);
-  }, [s.log.length]);
+  }, [s.log.length, menu]);
 
   // 하이라이트 계산
   const { targets, slots } = useMemo(() => {
@@ -314,7 +324,7 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
           if (side === s.current && u.summonedTurn === s.turn && !u.keywords.includes('charge') && !u.keywords.includes('rush')) badges.push('💤');
           const ready = side === me && myTurn && canAttack(s, u);
           return (
-            <div key={i} className={`unit ${ready ? 'ready' : ''}`}>
+            <div key={i} className={`unit ${ready ? 'ready' : ''}`} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
               <CardView
                 card={{ ...u.card, keywords: u.keywords }}
                 size="sm"
@@ -364,8 +374,14 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
               else act({ type: 'skill' });
             }}
           >
-            {P.leader.skillName} ({s.rules.skillCost})<br />
-            <small>{effectText(P.leader.skill, { bare: true })}</small>
+            {mobile ? (
+              <>⚡ {P.leader.skillName} <b>{s.rules.skillCost}</b></>
+            ) : (
+              <>
+                {P.leader.skillName} ({s.rules.skillCost})<br />
+                <small>{effectText(P.leader.skill, { bare: true })}</small>
+              </>
+            )}
           </button>
         )}
       </div>
@@ -397,6 +413,152 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
         : sel?.kind === 'skill'
           ? '스킬 대상을 고르세요'
           : '';
+
+  const selectedCard =
+    sel?.kind === 'hand' ? P.hand.find((h) => h.iid === sel.iid)?.card : sel?.kind === 'unit' ? findUnit(s, sel.uid)?.unit.card : undefined;
+  const winnerModal = s.winner !== null && (
+    <div className="modal-bg">
+      <div className="modal center">
+        <h2>{s.winner === 'draw' ? '무승부!' : `${s.players[s.winner].name} 승리!`}</h2>
+        <button className="primary big" onClick={onExit}>대전 화면으로</button>
+      </div>
+    </div>
+  );
+
+  if (mobile) {
+    const midM = (
+          <div className="midline-m">
+            <div className="mid-info">
+              {err ? (
+                <span className="error">{err}</span>
+              ) : pendingHint ? (
+                <span className="hint">{pendingHint}</span>
+              ) : (
+                <span>
+                  턴 {Math.ceil(s.turn / 2)} · {s.players[s.current].name}
+                  {s.rules.turnSeconds > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}> ⏱{left}</span>}
+                </span>
+              )}
+            </div>
+            {selectedCard && <button onClick={() => setPeek(selectedCard)} aria-label="카드 자세히">ⓘ</button>}
+            {sel && <button onClick={() => setSel(null)}>취소</button>}
+            <button onClick={() => setMenu(true)} aria-label="메뉴">☰{s.mutators.length > 0 ? ` ${s.mutators.length}` : ''}</button>
+            <button className="primary end-turn" disabled={!myTurn} onClick={() => act({ type: 'endTurn' })}>
+              턴 종료
+            </button>
+          </div>
+    );
+    const handM = (
+        <div className="hand-m">
+          {P.hand.length === 0 && <span className="muted small">손패 없음</span>}
+          {P.hand.map((h) => (
+            <div key={h.iid} onContextMenu={(e) => { e.preventDefault(); setPeek(h.card); }}>
+              <CardView
+                card={{ ...h.card, cost: effectiveCost(s, h.card, me) }}
+                size="sm"
+                dim={!myTurn || !canPlay(s, h)}
+                selected={sel?.kind === 'hand' && sel.iid === h.iid}
+                onClick={() => clickHand(h.iid)}
+              />
+            </div>
+          ))}
+        </div>
+    );
+    const overlaysM = (
+      <>
+        {peek && (
+          <div className="modal-bg" onClick={() => setPeek(null)}>
+            <div className="peek">
+              <CardView card={peek} size="lg" />
+              <small className="muted">아무 곳이나 누르면 닫힙니다</small>
+            </div>
+          </div>
+        )}
+        {menu && (
+          <div className="modal-bg" onClick={() => setMenu(false)}>
+            <div className="modal menu-m" onClick={(e) => e.stopPropagation()}>
+              {s.mutators.length > 0 && (
+                <>
+                  <h4>변이 규칙</h4>
+                  <ul className="notes">
+                    {s.mutators.map((m) => (
+                      <li key={m}><b>{MUTATORS[m].name}</b>: {MUTATORS[m].rule}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <h4>리더 스킬</h4>
+              <p className="small">{P.leader.skillName} ({s.rules.skillCost} 에테르): {effectText(P.leader.skill, { bare: true })}</p>
+              <h4>기록</h4>
+              <div className="log" ref={logRef}>
+                {s.log.map((l, i) => (
+                  <div key={i}>{l}</div>
+                ))}
+              </div>
+              <p className="muted small">팁: 카드를 길게 누르거나 고른 뒤 ⓘ를 누르면 카드 설명을 크게 볼 수 있어요.</p>
+              <div className="row">
+                <button onClick={() => setMenu(false)}>계속하기</button>
+                <button className="danger" onClick={onExit}>대전 나가기</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+    if (land)
+      return (
+        <div className="battle-m land">
+          <div className="col-lead">
+            {renderLeader(foe)}
+        {s.mutators.includes('revealHand') && (
+          <div className="foe-hand-m">
+            {F.hand.map((h) => (
+              <span key={h.iid} className="tag" onClick={() => setPeek(h.card)}>{effectiveCost(s, h.card, foe)} {h.card.name}</span>
+            ))}
+          </div>
+        )}
+            <div className="flex1" />
+            {renderLeader(me)}
+          </div>
+          <div className="field-m">
+            {renderRow(foe, 'back')}
+            {renderRow(foe, 'front')}
+            <div className="field-gap" />
+            {renderRow(me, 'front')}
+            {renderRow(me, 'back')}
+          </div>
+          <div className="col-side">
+            {midM}
+            {handM}
+          </div>
+          {overlaysM}
+          {winnerModal}
+        </div>
+      );
+    return (
+      <div className="battle-m">
+        {renderLeader(foe)}
+        {s.mutators.includes('revealHand') && (
+          <div className="foe-hand-m">
+            {F.hand.map((h) => (
+              <span key={h.iid} className="tag" onClick={() => setPeek(h.card)}>{effectiveCost(s, h.card, foe)} {h.card.name}</span>
+            ))}
+          </div>
+        )}
+        <div className="field-m">
+          {renderRow(foe, 'back')}
+          {renderRow(foe, 'front')}
+          {midM}
+          {renderRow(me, 'front')}
+          {renderRow(me, 'back')}
+        </div>
+        {renderLeader(me)}
+        {handM}
+        {overlaysM}
+        {winnerModal}
+      </div>
+    );
+  }
 
   return (
     <div className="battle">
@@ -454,15 +616,19 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
         </div>
         <button onClick={onExit}>나가기</button>
       </div>
-      {s.winner !== null && (
-        <div className="modal-bg">
-          <div className="modal center">
-            <h2>{s.winner === 'draw' ? '무승부!' : `${s.players[s.winner].name} 승리!`}</h2>
-            <button className="primary big" onClick={onExit}>대전 화면으로</button>
-          </div>
-        </div>
-      )}
+      {winnerModal}
     </div>
   );
+}
+
+function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const f = () => setOn(m.matches);
+    m.addEventListener('change', f);
+    return () => m.removeEventListener('change', f);
+  }, [query]);
+  return on;
 }
 
