@@ -4,6 +4,7 @@ import { createStore, del, get, set } from 'idb-keyval';
 import { useSyncExternalStore } from 'react';
 import type { Card, Deck, LeaderDef, RulePreset } from '../engine/types';
 import type { VisionModelConfig } from '../vision/providers';
+import type { Persona } from '../ai/personas';
 
 const idb = typeof indexedDB !== 'undefined' ? createStore('artforge', 'kv') : undefined;
 
@@ -13,11 +14,13 @@ export interface AppState {
   decks: Deck[];
   presets: RulePreset[];
   leaders: LeaderDef[];
+  /** 내가 만들거나 가져온 플레이어(AI 상대) */
+  players: Persona[];
   models: VisionModelConfig[];
   activeModelId: string | null;
 }
 
-let state: AppState = { loaded: false, cards: [], decks: [], presets: [], leaders: [], models: [], activeModelId: null };
+let state: AppState = { loaded: false, cards: [], decks: [], presets: [], leaders: [], players: [], models: [], activeModelId: null };
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -42,8 +45,8 @@ const MODELS_KEY = 'artforge.models.v1';
 const ACTIVE_KEY = 'artforge.activeModel.v1';
 
 export async function loadAll() {
-  const [cards, decks, presets, leaders] = idb
-    ? await Promise.all([get('cards', idb), get('decks', idb), get('presets', idb), get('leaders', idb)])
+  const [cards, decks, presets, leaders, players] = idb
+    ? await Promise.all([get('cards', idb), get('decks', idb), get('presets', idb), get('leaders', idb), get('players', idb)])
     : [];
   let models: VisionModelConfig[] = [];
   try {
@@ -57,6 +60,7 @@ export async function loadAll() {
     decks: decks ?? [],
     presets: presets ?? [],
     leaders: leaders ?? [],
+    players: players ?? [],
     models,
     activeModelId: localStorage.getItem(ACTIVE_KEY),
   };
@@ -71,6 +75,7 @@ function update(patch: Partial<AppState>) {
     if (patch.decks) void set('decks', state.decks, idb);
     if (patch.presets) void set('presets', state.presets, idb);
     if (patch.leaders) void set('leaders', state.leaders, idb);
+    if (patch.players) void set('players', state.players, idb);
   }
   if (patch.models) localStorage.setItem(MODELS_KEY, JSON.stringify(state.models));
   if (patch.activeModelId !== undefined) {
@@ -123,6 +128,26 @@ export const actions = {
   },
   deleteLeader(id: string) {
     update({ leaders: state.leaders.filter((l) => l.id !== id) });
+  },
+  savePlayer(p: Persona) {
+    const i = state.players.findIndex((x) => x.id === p.id);
+    const players = [...state.players];
+    if (i >= 0) players[i] = p;
+    else players.unshift(p);
+    update({ players });
+  },
+  deletePlayer(id: string) {
+    update({ players: state.players.filter((p) => p.id !== id) });
+  },
+  /** 가져오기: 카드·리더·덱·플레이어를 한 번에 저장 */
+  importBundle(b: { cards: Card[]; leader: LeaderDef | null; deck: Deck | null; player: Persona }) {
+    const known = new Set(state.cards.map((c) => c.id));
+    update({
+      cards: [...b.cards.filter((c) => !known.has(c.id)), ...state.cards],
+      leaders: b.leader && !state.leaders.some((l) => l.id === b.leader!.id) ? [...state.leaders, b.leader] : state.leaders,
+      decks: b.deck ? [b.deck, ...state.decks] : state.decks,
+      players: [b.player, ...state.players],
+    });
   },
   saveModel(m: VisionModelConfig) {
     const i = state.models.findIndex((x) => x.id === m.id);

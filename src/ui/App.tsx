@@ -6,11 +6,12 @@ import { DeckPage } from './DeckPage';
 import { ForgePage } from './ForgePage';
 import { GuidePage } from './GuidePage';
 import { HowToPage } from './HowToPage';
+import { PlayersPage } from './PlayersPage';
 import { ModelsPage } from './ModelsPage';
 import { RulesPage } from './RulesPage';
 import { InstallButton } from './InstallButton';
 
-export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'rules' | 'models' | 'guide' | 'howto';
+export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'rules' | 'models' | 'guide' | 'howto' | 'players';
 
 const NAV: { id: Page; label: string }[] = [
   { id: 'home', label: '홈' },
@@ -19,6 +20,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: 'collection', label: '컬렉션' },
   { id: 'decks', label: '덱' },
   { id: 'battle', label: '대전' },
+  { id: 'players', label: '플레이어' },
   { id: 'rules', label: '규칙' },
   { id: 'models', label: 'AI 모델' },
   { id: 'guide', label: '공식 안내' },
@@ -62,6 +64,7 @@ export function App() {
         {page === 'models' && <ModelsPage />}
         {page === 'guide' && <GuidePage />}
         {page === 'howto' && <HowToPage go={setPage} />}
+        {page === 'players' && <PlayersPage go={setPage} />}
       </main>
       <footer>
         아트포지 v{__APP_VERSION__} ({__BUILD_SHA__}) · AGPL-3.0 오픈소스 ·{' '}

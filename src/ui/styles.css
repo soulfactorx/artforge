@@ -331,3 +331,10 @@ footer a { color: var(--muted); }
 @keyframes pop { from { transform: translateX(-50%) scale(0.85); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
 .land .speech { left: 6px; transform: none; animation: none; max-width: 60vw; }
 .land .speech::before { left: 20px; }
+.player-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.player-row { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; flex-wrap: wrap; }
+.player-row .persona-emoji { font-size: 1.8em; }
+.player-body { flex: 1; min-width: 200px; }
+.player-editor { scroll-margin-top: 70px; }
+.lines-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 12px; }
+.lines-grid textarea { resize: vertical; }

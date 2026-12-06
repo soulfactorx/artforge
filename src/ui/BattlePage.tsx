@@ -34,7 +34,7 @@ import type { Card, Element } from '../engine/types';
 import { SAMPLE_CARDS, SAMPLE_LEADERS } from '../data/samples';
 import { useApp } from '../store/store';
 import { CardView } from './CardView';
-import { allCards, allDecks, allLeaders, allPresets, cardMap } from './lookup';
+import { allCards, allDecks, allLeaders, allPlayers, allPresets, cardMap } from './lookup';
 import { SAMPLE_DECKS } from '../data/sampleDecks';
 import { MUTATORS } from '../data/mutators';
 import { ruleSummary } from './RulesPage';
@@ -50,6 +50,7 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   const app = useApp();
   const [aiChoice, setAiChoice] = useState<AiChoice>(loadAiChoice);
   const [ai, setAi] = useState<ResolvedAi | null>(null);
+  const [startError, setStartError] = useState('');
   const [allowUndo, setAllowUndo] = useState(() => localStorage.getItem('artforge.undo.v1') === '1');
   const presets = allPresets(app);
   const leaders = allLeaders(app);
@@ -85,8 +86,13 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
 
   if (game) return <Board initial={game} mode={mode} ai={mode === 'ai' ? ai ?? undefined : undefined} allowUndo={allowUndo} onExit={() => setGame(null)} />;
 
+  const pickedPlayer = aiChoice.personaId === 'random' ? null : allPlayers(app).find((p) => p.id === aiChoice.personaId);
+  const overrideDeck =
+    mode === 'ai' && aiChoice.useDeck && pickedPlayer?.deckId ? allDecks(app).find((d) => d.id === pickedPlayer.deckId) : undefined;
   const seatEditor = (i: 0 | 1, r: { errors: string[] }) => (
     <div className="box seat">
+      {i === 1 && overrideDeck && <p className="notice small">{pickedPlayer!.name}은(는) 자기 덱 “{overrideDeck.name}”을 씁니다. 아래 덱은 “플레이어의 덱 사용”을 끄면 씁니다.</p>}
+      {i === 1 && mode === 'ai' && aiChoice.useDeck && aiChoice.personaId === 'random' && <p className="muted small">랜덤 상대는 자기 덱이 있으면 그 덱을 씁니다.</p>}
       <label>
         이름
         <input value={seats[i].name} onChange={(e) => setSeats(i === 0 ? [{ ...seats[0], name: e.target.value }, seats[1]] : [seats[0], { ...seats[1], name: e.target.value }])} />
@@ -161,7 +167,24 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
       </label>
       <p className="muted">{presets.find((p) => p.id === presetId)!.description}</p>
       <p className="small">{ruleSummary(rules)}</p>
-      {mode === 'ai' && <AiOpponentSetup value={aiChoice} onChange={setAiChoice} models={app.models} goModels={() => go('models')} />}
+      {mode === 'ai' && (
+        <AiOpponentSetup
+          value={aiChoice}
+          onChange={(c) => {
+            // 플레이어 덱에 어울리는 규칙이 있으면 같이 맞춰 줍니다
+            const pl = allPlayers(app).find((p) => p.id === c.personaId);
+            const d = c.useDeck && pl?.deckId ? allDecks(app).find((x) => x.id === pl.deckId) : undefined;
+            if (d?.presetId && presets.some((p) => p.id === d.presetId)) setPresetId(d.presetId);
+            setAiChoice(c);
+          }}
+          models={app.models}
+          players={allPlayers(app)}
+          deckName={(id) => allDecks(app).find((d) => d.id === id)?.name}
+          goModels={() => go('models')}
+          goPlayers={() => go('players')}
+        />
+      )}
+      {startError && <p className="error">{startError}</p>}
       <div className="seats">
         {seatEditor(0, r0)}
         <div className="vs">VS</div>
@@ -173,12 +196,23 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
         onClick={() => {
           const a = { ...r0.setup!, isAI: false };
           const b = { ...r1.setup!, isAI: mode === 'ai' };
+          let foe = b;
           if (mode === 'ai') {
-            const resolved = resolveAi(aiChoice, app.models);
+            const resolved = resolveAi(aiChoice, app.models, allPlayers(app));
+            const ownDeck = aiChoice.useDeck && resolved.persona.deckId && allDecks(app).some((d) => d.id === resolved.persona.deckId);
+            if (ownDeck) {
+              const r = resolveSeat({ name: seats[1].name, choice: { kind: 'deck', deckId: resolved.persona.deckId! } }, 29);
+              if (!r.setup || r.errors.length) {
+                setStartError(`${resolved.persona.name}의 덱이 지금 규칙에 맞지 않습니다: ${r.errors.join(', ')} · 다른 규칙을 고르거나 "플레이어의 덱 사용"을 끄세요.`);
+                return;
+              }
+              foe = { ...r.setup, isAI: true };
+            }
             setAi(resolved);
-            b.name = `${resolved.persona.emoji} ${resolved.persona.name}`;
+            foe.name = `${resolved.persona.emoji} ${resolved.persona.name}`;
           }
-          setGame(createGame(rules, a, b, seedFrom(String(Date.now()))));
+          setStartError('');
+          setGame(createGame(rules, a, foe, seedFrom(String(Date.now()))));
         }}
       >
         대전 시작

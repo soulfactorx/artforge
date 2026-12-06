@@ -13,11 +13,33 @@ export interface Persona {
   /** 말투 설명(AI 모델에게 그대로 전달) */
   tone: string;
   lines: Record<LineEvent, string[]>;
+  /** 이 플레이어가 쓰는 덱(내 덱 또는 샘플 덱 id). 없으면 대전 설정에서 고른 덱 */
+  deckId?: string;
+  /** 앱에 들어 있는 기본 플레이어(프리셋) */
+  builtin?: boolean;
+  createdAt?: number;
 }
+
+export const LINE_EVENTS: LineEvent[] = ['greet', 'play', 'big', 'kill', 'face', 'skill', 'hurt', 'low', 'endTurn', 'win', 'lose'];
+export const LINE_EVENT_LABEL: Record<LineEvent, string> = {
+  greet: '대전 시작 인사',
+  play: '카드를 낼 때',
+  big: '비싼 카드(6코스트 이상)를 낼 때',
+  kill: '상대 유닛을 쓰러뜨릴 때',
+  face: '상대 리더를 공격할 때',
+  skill: '리더 스킬을 쓸 때',
+  hurt: '크게 맞았을 때',
+  low: '체력이 10 이하가 됐을 때',
+  endTurn: '턴을 넘길 때',
+  win: '이겼을 때',
+  lose: '졌을 때',
+};
 
 export const PERSONAS: Persona[] = [
   {
     id: 'hothead',
+    builtin: true,
+    deckId: 'sampledeck_fire_rush',
     name: '열혈 꼬마 대장',
     emoji: '🔥',
     style: 'aggro',
@@ -39,6 +61,8 @@ export const PERSONAS: Persona[] = [
   },
   {
     id: 'gardener',
+    builtin: true,
+    deckId: 'sampledeck_forest_growth',
     name: '느긋한 정원사 할머니',
     emoji: '🌿',
     style: 'control',
@@ -60,6 +84,8 @@ export const PERSONAS: Persona[] = [
   },
   {
     id: 'magician',
+    builtin: true,
+    deckId: 'sampledeck_shadow_night',
     name: '수다쟁이 마술사',
     emoji: '🎩',
     style: 'combo',
@@ -81,6 +107,8 @@ export const PERSONAS: Persona[] = [
   },
   {
     id: 'gambler',
+    builtin: true,
+    deckId: 'sampledeck_cat_album',
     name: '도박사 고양이',
     emoji: '🎲',
     style: 'gambler',
@@ -102,6 +130,8 @@ export const PERSONAS: Persona[] = [
   },
   {
     id: 'professor',
+    builtin: true,
+    deckId: 'sampledeck_steel_fort',
     name: '냉철한 체스 선생',
     emoji: '♟️',
     style: 'balanced',
@@ -123,6 +153,8 @@ export const PERSONAS: Persona[] = [
   },
   {
     id: 'rookie',
+    builtin: true,
+    deckId: 'sampledeck_toy_box',
     name: '수줍은 신입',
     emoji: '🐣',
     style: 'balanced',
@@ -144,6 +176,8 @@ export const PERSONAS: Persona[] = [
   },
   {
     id: 'knight',
+    builtin: true,
+    deckId: 'sampledeck_light_guard',
     name: '허세 기사',
     emoji: '🛡️',
     style: 'control',
@@ -165,6 +199,8 @@ export const PERSONAS: Persona[] = [
   },
   {
     id: 'sleepy',
+    builtin: true,
+    deckId: 'sampledeck_ocean',
     name: '잠꾸러기 곰',
     emoji: '🐻',
     style: 'control',
@@ -186,11 +222,12 @@ export const PERSONAS: Persona[] = [
   },
 ];
 
-export function personaById(id: string): Persona {
-  return PERSONAS.find((p) => p.id === id) ?? PERSONAS[0];
+export function personaById(id: string, extra: Persona[] = []): Persona {
+  return [...PERSONAS, ...extra].find((p) => p.id === id) ?? PERSONAS[0];
 }
 
 export function pickLine(p: Persona, ev: LineEvent, roll: number): string {
-  const list = p.lines[ev];
+  const list = p.lines[ev] ?? [];
+  if (!list.length) return '';
   return list[Math.floor(roll * list.length) % list.length];
 }
