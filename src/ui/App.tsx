@@ -7,6 +7,7 @@ import { ForgePage } from './ForgePage';
 import { GuidePage } from './GuidePage';
 import { ModelsPage } from './ModelsPage';
 import { RulesPage } from './RulesPage';
+import { InstallButton } from './InstallButton';
 
 export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'rules' | 'models' | 'guide';
 
@@ -38,6 +39,7 @@ export function App() {
       <header>
         <div className="logo" onClick={() => setPage('home')}>
           🃏 아트포지 <small>ArtForge</small>
+          <span className="version" title={`빌드 ${__BUILD_SHA__} · ${__BUILD_DATE__}`}>v{__APP_VERSION__}</span>
         </div>
         <nav>
           {NAV.map((n) => (
@@ -46,6 +48,7 @@ export function App() {
             </button>
           ))}
         </nav>
+        <InstallButton />
       </header>
       <main>
         {page === 'home' && <Home go={setPage} />}
@@ -58,7 +61,8 @@ export function App() {
         {page === 'guide' && <GuidePage />}
       </main>
       <footer>
-        아트포지는 AGPL-3.0 오픈소스입니다. 모든 데이터는 이 기기에만 저장됩니다.
+        아트포지 v{__APP_VERSION__} ({__BUILD_SHA__}) · AGPL-3.0 오픈소스 ·{' '}
+        <a href="https://github.com/soulfactorx/artforge" target="_blank" rel="noreferrer">소스 코드</a> · 모든 데이터는 이 기기에만 저장됩니다.
       </footer>
     </div>
   );
