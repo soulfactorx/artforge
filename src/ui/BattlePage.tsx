@@ -11,6 +11,7 @@ import {
   canUseSkill,
   choiceTargets,
   createGame,
+  effectiveCost,
   findUnit,
   playableSlots,
   playTargets,
@@ -28,7 +29,10 @@ import type { Card, Element } from '../engine/types';
 import { SAMPLE_CARDS, SAMPLE_LEADERS } from '../data/samples';
 import { useApp } from '../store/store';
 import { CardView } from './CardView';
-import { allCards, allLeaders, allPresets, cardMap } from './lookup';
+import { allCards, allDecks, allLeaders, allPresets, cardMap } from './lookup';
+import { SAMPLE_DECKS } from '../data/sampleDecks';
+import { MUTATORS } from '../data/mutators';
+import { ruleSummary } from './RulesPage';
 
 type DeckChoice = { kind: 'deck'; deckId: string } | { kind: 'sample'; leaderId: string };
 
@@ -45,7 +49,7 @@ export function BattlePage() {
   const [presetId, setPresetId] = useState(presets[0].id);
   const [seats, setSeats] = useState<[Seat, Seat]>([
     { name: '나', choice: app.decks[0] ? { kind: 'deck', deckId: app.decks[0].id } : { kind: 'sample', leaderId: SAMPLE_LEADERS[0].id } },
-    { name: 'AI', choice: { kind: 'sample', leaderId: SAMPLE_LEADERS[Math.floor(Math.random() * 6)].id } },
+    { name: 'AI', choice: { kind: 'deck', deckId: SAMPLE_DECKS.filter((d) => d.presetId === 'standard')[Math.floor(Math.random() * 7)].id } },
   ]);
   const [game, setGame] = useState<GameState | null>(null);
   const rules = presets.find((p) => p.id === presetId)!.rules;
@@ -59,7 +63,7 @@ export function BattlePage() {
       return { setup: { name: s.name, leader, deck }, errors: validateDeck(deck, leader, second, rules).errors };
     }
     const choice = s.choice;
-    const deck = app.decks.find((d) => d.id === choice.deckId);
+    const deck = allDecks(app).find((d) => d.id === choice.deckId);
     if (!deck) return { errors: ['덱을 찾을 수 없습니다'] };
     const leader = leaders.find((l) => l.id === deck.leaderId) ?? SAMPLE_LEADERS[0];
     const map = cardMap(app);
@@ -89,6 +93,9 @@ export function BattlePage() {
             const next: [Seat, Seat] = [...seats] as [Seat, Seat];
             next[i] = { ...seats[i], choice };
             setSeats(next);
+            // 샘플 덱에는 어울리는 규칙이 있으니 같이 맞춰 줍니다
+            const picked = k === 'deck' ? allDecks(app).find((d) => d.id === id) : undefined;
+            if (picked?.presetId && presets.some((p) => p.id === picked.presetId)) setPresetId(picked.presetId);
           }}
         >
           <optgroup label="내 덱">
@@ -96,7 +103,14 @@ export function BattlePage() {
               <option key={d.id} value={`deck:${d.id}`}>{d.name}</option>
             ))}
           </optgroup>
-          <optgroup label="샘플 덱 (리더별 자동 구성)">
+          <optgroup label="샘플 덱">
+            {SAMPLE_DECKS.map((d) => (
+              <option key={d.id} value={`deck:${d.id}`}>
+                {d.name} ({presets.find((p) => p.id === d.presetId)?.name ?? ''})
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="리더별 자동 구성 (현재 규칙에 맞춰)">
             {leaders.map((l) => (
               <option key={l.id} value={`sample:${l.id}`}>{l.name} ({ELEMENT_LABEL[l.element]})</option>
             ))}
@@ -127,6 +141,7 @@ export function BattlePage() {
         </label>
       </div>
       <p className="muted">{presets.find((p) => p.id === presetId)!.description}</p>
+      <p className="small">{ruleSummary(rules)}</p>
       <div className="seats">
         {seatEditor(0, r0)}
         <div className="vs">VS</div>
@@ -251,7 +266,7 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
   const clickHand = (iid: string) => {
     if (!myTurn) return;
     const hc = s.players[me].hand.find((h) => h.iid === iid)!;
-    if (!canPlay(s, hc)) return setErr(hc.card.cost > s.players[me].ether ? '에테르가 부족합니다' : '지금은 낼 수 없습니다');
+    if (!canPlay(s, hc)) return setErr(effectiveCost(s, hc.card, me) > s.players[me].ether ? '에테르가 부족합니다' : '지금은 낼 수 없습니다');
     if (sel?.kind === 'hand' && sel.iid === iid) return setSel(null);
     const c = hc.card;
     if (!isUnit(c.category) && c.category !== 'equipment' && playTargets(s, c).length === 0) {
@@ -387,12 +402,27 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
     <div className="battle">
       <div className="battle-main">
         {renderLeader(foe)}
-        <div className="foe-hand">{F.hand.map((h) => <span key={h.iid} className="card-back" />)}</div>
+        {s.mutators.includes('revealHand') ? (
+          <div className="foe-hand revealed">
+            {F.hand.map((h) => (
+              <CardView key={h.iid} card={{ ...h.card, cost: effectiveCost(s, h.card, foe) }} size="sm" />
+            ))}
+          </div>
+        ) : (
+          <div className="foe-hand">{F.hand.map((h) => <span key={h.iid} className="card-back" />)}</div>
+        )}
         {renderRow(foe, 'back')}
         {renderRow(foe, 'front')}
         <div className="midline">
           <span>턴 {Math.ceil(s.turn / 2)} · {s.players[s.current].name} 차례</span>
           {s.rules.turnSeconds > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}>⏱ {left}s</span>}
+          {s.mutators.length > 0 && (
+            <span className="mutators">
+              {s.mutators.map((m) => (
+                <span key={m} className="tag" title={MUTATORS[m].rule}>{MUTATORS[m].name}</span>
+              ))}
+            </span>
+          )}
           {pendingHint && <span className="hint">{pendingHint}</span>}
           {sel && <button onClick={() => setSel(null)}>취소</button>}
           {err && <span className="error">{err}</span>}
@@ -404,7 +434,7 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
           {P.hand.map((h) => (
             <CardView
               key={h.iid}
-              card={h.card}
+              card={{ ...h.card, cost: effectiveCost(s, h.card, me) }}
               size="md"
               dim={!myTurn || !canPlay(s, h)}
               selected={sel?.kind === 'hand' && sel.iid === h.iid}

@@ -4,8 +4,9 @@ import { isUnit } from './budget';
 import { needsChoice } from './designer';
 import { ELEMENT_LABEL } from './labels';
 import { nextRandom } from './rng';
-import type { Card, Effect, Keyword, LeaderDef, Rules, TargetKind } from './types';
+import type { Card, Effect, Keyword, LeaderDef, MutatorId, Rules, TargetKind } from './types';
 import { DAWN_STONE } from '../data/samples';
+import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
 
 export type PlayerId = 0 | 1;
 export type Row = 'front' | 'back';
@@ -61,6 +62,8 @@ export interface GameState {
   seq: number;
   winner: PlayerId | 'draw' | null;
   log: string[];
+  /** 지금 켜져 있는 변이 규칙 */
+  mutators: MutatorId[];
 }
 
 export type TargetRef = { kind: 'leader'; player: PlayerId } | { kind: 'unit'; uid: string };
@@ -115,6 +118,12 @@ function log(s: GameState, msg: string) {
 
 const has = (u: Unit, k: Keyword) => u.keywords.includes(k);
 
+function capHealth(s: GameState, u: Unit) {
+  if (!s.mutators.includes('smallGiants')) return;
+  u.maxHealth = Math.min(5, u.maxHealth);
+  u.health = Math.min(u.maxHealth, u.health);
+}
+
 // ───────────────────────── 시작
 
 export function createGame(rules: Rules, a: PlayerSetup, b: PlayerSetup, seed: number): GameState {
@@ -127,6 +136,7 @@ export function createGame(rules: Rules, a: PlayerSetup, b: PlayerSetup, seed: n
     seq: 0,
     winner: null,
     log: [],
+    mutators: [...(rules.mutators ?? [])],
   };
   const mk = (id: PlayerId, setup: PlayerSetup): PlayerState => ({
     id,
@@ -184,9 +194,19 @@ function draw(s: GameState, p: PlayerState) {
 function startTurn(s: GameState) {
   s.turn += 1;
   const p = s.players[s.current];
+  const chaos = s.rules.chaosEvery ?? 0;
+  if (chaos > 0 && s.turn > 1 && (s.turn - 1) % (chaos * 2) === 0) {
+    const left = MUTATOR_IDS.filter((m) => !s.mutators.includes(m));
+    if (left.length) {
+      const m = left[Math.floor(rand(s) * left.length)];
+      s.mutators.push(m);
+      log(s, `변이 규칙 추가: ${MUTATORS[m].name} (${MUTATORS[m].rule})`);
+    }
+  }
   p.maxEther = Math.min(s.rules.maxEther, p.maxEther + s.rules.etherPerTurn);
-  p.ether = p.maxEther;
-  for (let i = 0; i < s.rules.drawPerTurn; i++) draw(s, p);
+  p.ether = p.maxEther + (s.mutators.includes('abundance') ? 1 : 0);
+  const draws = s.rules.drawPerTurn + (s.mutators.includes('doubleDraw') ? 1 : 0);
+  for (let i = 0; i < draws; i++) draw(s, p);
   for (const u of units(p)) u.attacksUsed = 0;
   for (const u of units(p)) for (const e of u.card.effects) if (e.trigger === 'turnStart') resolveEffect(s, p.id, e, u);
   checkWinner(s);
@@ -200,6 +220,7 @@ function endTurn(s: GameState) {
       u.attack += 1;
       u.health += 1;
       u.maxHealth += 1;
+      capHealth(s, u);
     }
     for (const e of u.card.effects) if (e.trigger === 'turnEnd') resolveEffect(s, p.id, e, u);
   }
@@ -265,13 +286,21 @@ function emptySlots(p: PlayerState): { row: Row; index: number }[] {
 }
 
 function makeUnit(s: GameState, owner: PlayerId, card: Card): Unit {
+  let attack = card.attack;
+  let health = card.health;
+  if (s.mutators.includes('swap')) [attack, health] = [health, Math.max(1, attack)];
+  if (s.mutators.includes('glassCannon')) {
+    attack += 1;
+    health = Math.max(1, health - 1);
+  }
+  if (s.mutators.includes('smallGiants')) health = Math.min(5, health);
   return {
     uid: uid(s, 'u'),
     owner,
     card,
-    attack: card.attack,
-    health: card.health,
-    maxHealth: card.health,
+    attack,
+    health,
+    maxHealth: health,
     keywords: [...card.keywords],
     barrier: card.keywords.includes('barrier'),
     frozenUntil: 0,
@@ -398,6 +427,7 @@ function applyOnce(s: GameState, me: PlayerId, e: Effect, mine: PlayerState, foe
         h.unit.attack += e.amount;
         h.unit.health += e.amount2 ?? 0;
         h.unit.maxHealth += e.amount2 ?? 0;
+        capHealth(s, h.unit);
         log(s, `${name(h)} +${e.amount}/+${e.amount2 ?? 0}`);
       }
       break;
@@ -525,6 +555,14 @@ export function attackTargets(s: GameState, u: Unit): TargetRef[] {
 
 // ───────────────────────── 카드 사용
 
+/** 규칙(카테고리 보정)과 변이 규칙(마지막 빛)을 반영한 실제 코스트 */
+export function effectiveCost(s: GameState, card: Card, player: PlayerId = s.current): number {
+  if (card.source === 'token') return card.cost;
+  let c = card.cost + (s.rules.costMod?.[card.category] ?? 0);
+  if (s.mutators.includes('lastLight') && s.players[player].hp <= 10) c -= 1;
+  return Math.max(card.category === 'spell' && card.cost > 0 ? 1 : 0, c);
+}
+
 export function playableSlots(s: GameState, card: Card): { row: Row; index: number }[] {
   if (!isUnit(card.category)) return [];
   return emptySlots(s.players[s.current]);
@@ -541,7 +579,7 @@ export function playTargets(s: GameState, card: Card): TargetRef[] {
 
 export function canPlay(s: GameState, hc: HandCard): boolean {
   const p = s.players[s.current];
-  if (s.winner !== null || hc.card.cost > p.ether) return false;
+  if (s.winner !== null || effectiveCost(s, hc.card) > p.ether) return false;
   if (isUnit(hc.card.category)) return playableSlots(s, hc.card).length > 0;
   if (hc.card.category === 'equipment') return units(p).length > 0;
   // 대상 지정 마법은 대상이 있어야 함
@@ -582,7 +620,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
       if (isUnit(card.category)) {
         const slot = action.slot ?? playableSlots(s, card)[0];
         if (!slot || p[slot.row][slot.index]) throw new IllegalAction('빈 칸이 아님');
-        p.ether -= card.cost;
+        p.ether -= effectiveCost(s, card);
         p.hand.splice(idx, 1);
         const u = makeUnit(s, me, card);
         p[slot.row][slot.index] = u;
@@ -593,11 +631,12 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
         const t = action.target && targets.some((x) => sameTarget(x, action.target!)) ? action.target : targets[0];
         if (!t || t.kind !== 'unit') throw new IllegalAction('장착할 유닛이 필요');
         const f = findUnit(s, t.uid)!;
-        p.ether -= card.cost;
+        p.ether -= effectiveCost(s, card);
         p.hand.splice(idx, 1);
         f.unit.attack += card.attack;
         f.unit.health += card.health;
         f.unit.maxHealth += card.health;
+        capHealth(s, f.unit);
         for (const k of card.keywords) {
           if (!f.unit.keywords.includes(k)) f.unit.keywords.push(k);
           if (k === 'barrier') f.unit.barrier = true;
@@ -605,7 +644,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
         p.graveyard.push(card);
         log(s, `${p.name}: ${f.unit.card.name}에게 ${card.name} 장착`);
       } else {
-        p.ether -= card.cost;
+        p.ether -= effectiveCost(s, card);
         p.hand.splice(idx, 1);
         log(s, `${p.name}: ${card.name} 사용`);
         for (const e of card.effects) resolveEffect(s, me, e, undefined, action.target);

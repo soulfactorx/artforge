@@ -6,6 +6,7 @@ import { ELEMENTS, type Card, type Deck, type Element } from '../engine/types';
 import { actions, useApp } from '../store/store';
 import { CardView } from './CardView';
 import { allCards, allLeaders, allPresets, cardMap } from './lookup';
+import { SAMPLE_DECKS } from '../data/sampleDecks';
 
 export function DeckPage() {
   const app = useApp();
@@ -44,7 +45,8 @@ export function DeckPage() {
         </button>
       </div>
       {importErr && <p className="notice">{importErr}</p>}
-      {app.decks.length === 0 && <p className="muted">덱이 없습니다. 새 덱을 만들고 '자동 완성'을 누르면 바로 대전할 수 있어요.</p>}
+      <h3>내 덱</h3>
+      {app.decks.length === 0 && <p className="muted">덱이 없습니다. 아래 샘플 덱을 복사하거나, 새 덱을 만들고 '자동 완성'을 누르면 바로 대전할 수 있어요.</p>}
       <div className="deck-list">
         {app.decks.map((d) => {
           const leader = leaders.find((l) => l.id === d.leaderId);
@@ -60,6 +62,32 @@ export function DeckPage() {
           );
         })}
       </div>
+      <h3>샘플 덱 <small>{SAMPLE_DECKS.length}종 · 복사하면 내 덱으로 자유롭게 고칠 수 있어요</small></h3>
+      <div className="deck-list">
+        {SAMPLE_DECKS.map((d) => {
+          const leader = leaders.find((l) => l.id === d.leaderId);
+          const preset = allPresets(app).find((p) => p.id === d.presetId);
+          return (
+            <div key={d.id} className="deck-row sample">
+              <span className="deck-leader">{leader?.emoji ?? '👤'}</span>
+              <div className="deck-row-body">
+                <b>{d.name}</b> <span className="tag">{preset?.name ?? '스탠다드'}</span>
+                <div className="muted">
+                  {leader?.name} · {leader ? ELEMENT_LABEL[leader.element] : ''}
+                  {d.secondary ? ` + ${ELEMENT_LABEL[d.secondary]}` : ''} · {d.cardIds.length}장 — {d.description}
+                </div>
+              </div>
+              <button
+                onClick={() =>
+                  setEditing({ id: newId('deck'), name: `${d.name} (내 덱)`, leaderId: d.leaderId, secondary: d.secondary, cardIds: [...d.cardIds], presetId: d.presetId, updatedAt: Date.now() })
+                }
+              >
+                복사해서 편집
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -68,7 +96,7 @@ function DeckEditor({ initial, onClose }: { initial: Deck; onClose: () => void }
   const app = useApp();
   const [deck, setDeck] = useState<Deck>(initial);
   const presets = allPresets(app);
-  const [presetId, setPresetId] = useState(presets[0].id);
+  const [presetId, setPresetId] = useState(presets.some((p) => p.id === initial.presetId) ? initial.presetId! : presets[0].id);
   const [codeShown, setCodeShown] = useState(false);
   const rules = presets.find((p) => p.id === presetId)!.rules;
   const leaders = allLeaders(app);
@@ -77,7 +105,11 @@ function DeckEditor({ initial, onClose }: { initial: Deck; onClose: () => void }
   const cards = deck.cardIds.map((id) => map.get(id)).filter((c): c is Card => !!c);
   const report = validateDeck(cards, leader, deck.secondary, rules);
   const allowed = rules.enforceElements ? allowedElements(leader, deck.secondary) : ELEMENTS;
-  const pool = useMemo(() => allCards(app).filter((c) => allowed.includes(c.element)), [app, allowed]);
+  const banned = rules.bannedCategories ?? [];
+  const pool = useMemo(
+    () => allCards(app).filter((c) => allowed.includes(c.element) && !banned.includes(c.category)).sort((a, b) => a.cost - b.cost),
+    [app, allowed, banned],
+  );
   const counts = new Map<string, number>();
   for (const id of deck.cardIds) counts.set(id, (counts.get(id) ?? 0) + 1);
 
@@ -138,7 +170,13 @@ function DeckEditor({ initial, onClose }: { initial: Deck; onClose: () => void }
         </label>
         <label>
           검사 규칙
-          <select value={presetId} onChange={(e) => setPresetId(e.target.value)}>
+          <select
+            value={presetId}
+            onChange={(e) => {
+              setPresetId(e.target.value);
+              setDeck({ ...deck, presetId: e.target.value });
+            }}
+          >
             {presets.map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
             ))}
@@ -154,7 +192,7 @@ function DeckEditor({ initial, onClose }: { initial: Deck; onClose: () => void }
 
       <div className="deck-editor">
         <div className="deck-pool">
-          <h3>카드 풀 <small>({allowed.map((e) => ELEMENT_LABEL[e]).join(', ')})</small></h3>
+          <h3>카드 풀 <small>({allowed.map((e) => ELEMENT_LABEL[e]).join(', ')}) · {pool.length}장 · 눌러서 넣기</small></h3>
           <div className="grid small">
             {pool.map((c) => (
               <CardView key={c.id} card={c} size="sm" onClick={() => add(c)} dim={(counts.get(c.id) ?? 0) >= (c.rarity === 'legendary' ? 1 : rules.copies)} badges={counts.get(c.id) ? [`×${counts.get(c.id)}`] : undefined} />

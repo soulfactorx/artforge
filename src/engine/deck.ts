@@ -57,6 +57,12 @@ export function validateDeck(cards: Card[], leader: LeaderDef, secondary: Elemen
     const bad = cards.filter((c) => !allowed.includes(c.element));
     if (bad.length) errors.push(`리더 속성과 맞지 않는 카드 ${bad.length}장: ${[...new Set(bad.map((c) => c.name))].slice(0, 3).join(', ')}`);
   }
+  const banned = rules.bannedCategories ?? [];
+  const bannedCards = cards.filter((c) => banned.includes(c.category));
+  if (bannedCards.length) errors.push(`이 규칙에서 금지된 카테고리 카드 ${bannedCards.length}장: ${[...new Set(bannedCards.map((c) => c.name))].slice(0, 3).join(', ')}`);
+  if (rules.maxUnits && cards.filter((c) => isUnit(c.category)).length > rules.maxUnits) {
+    errors.push(`이 규칙에서 유닛은 최대 ${rules.maxUnits}장입니다`);
+  }
   const groups = sameCardGroup(cards);
   const counts = new Map<string, number>();
   for (const c of cards) counts.set(groups.get(c.id)!, (counts.get(groups.get(c.id)!) ?? 0) + 1);
@@ -72,7 +78,7 @@ export function validateDeck(cards: Card[], leader: LeaderDef, secondary: Elemen
   for (const c of cards) curve[Math.min(10, c.cost)] += 1;
   const unitCount = cards.filter((c) => isUnit(c.category)).length;
   const cheapUnits = cards.filter((c) => isUnit(c.category) && c.cost <= 2).length;
-  if (unitCount < Math.round(rules.deckSize * 0.4)) warnings.push(`유닛이 ${unitCount}장으로 적습니다`);
+  if (!rules.maxUnits && unitCount < Math.round(rules.deckSize * 0.4)) warnings.push(`유닛이 ${unitCount}장으로 적습니다`);
   if (cheapUnits < Math.round(rules.deckSize * 0.2)) warnings.push(`2코스트 이하 유닛이 ${cheapUnits}장으로 적습니다`);
   const tags = new Map<string, number>();
   for (const c of cards) for (const t of c.tags) tags.set(t, (tags.get(t) ?? 0) + 1);
@@ -85,10 +91,13 @@ export function autoComplete(current: Card[], pool: Card[], leader: LeaderDef, s
   const rng = new Rng(seed);
   const allowed = rules.enforceElements ? allowedElements(leader, secondary) : null;
   const deck = [...current];
-  const candidates = rng.shuffle(pool.filter((c) => !allowed || allowed.includes(c.element)));
+  const banned = rules.bannedCategories ?? [];
+  const candidates = rng.shuffle(pool.filter((c) => (!allowed || allowed.includes(c.element)) && !banned.includes(c.category)));
+  const unitRoom = () => !rules.maxUnits || deck.filter((x) => isUnit(x.category)).length < rules.maxUnits;
   // 원하는 곡선: 저코스트 위주
   const target = (cost: number) => (cost <= 1 ? 4 : cost <= 2 ? 6 : cost <= 3 ? 6 : cost <= 4 ? 5 : cost <= 5 ? 4 : 2) * (rules.deckSize / 30);
   const fits = (c: Card) => {
+    if (isUnit(c.category) && !unitRoom()) return false;
     const g = sameCardGroup([...deck, c]);
     const key = g.get(c.id)!;
     const n = [...deck, c].filter((x) => g.get(x.id) === key).length;

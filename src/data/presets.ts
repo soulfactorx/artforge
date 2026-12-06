@@ -20,22 +20,37 @@ export const STANDARD_RULES: Rules = {
   enforceElements: true,
 };
 
+const P = (id: string, name: string, description: string, over: Partial<Rules>): RulePreset => ({
+  id,
+  name,
+  description,
+  rules: { ...STANDARD_RULES, ...over },
+  builtin: true,
+});
+
 export const BUILTIN_PRESETS: RulePreset[] = [
-  { id: 'standard', name: '스탠다드', description: '기본 규칙. 학습과 랭크전 기준.', rules: STANDARD_RULES, builtin: true },
-  {
-    id: 'speed',
-    name: '스피드 배틀',
-    description: '체력 20, 덱 20, 시작 에테르 3, 턴 45초. 5분 안팎 한 판.',
-    rules: { ...STANDARD_RULES, leaderHp: 20, deckSize: 20, startEther: 3, turnSeconds: 45 },
-    builtin: true,
-  },
-  {
-    id: 'album',
-    name: '앨범 대전',
-    description: '한 앨범의 이미지 15장 × 2장, 동료 효과 2배. 내 사진 테마 덱끼리 대결.',
-    rules: { ...STANDARD_RULES, tagSynergy: 2, enforceElements: false },
-    builtin: true,
-  },
+  P('standard', '스탠다드', '기본 규칙. 학습과 랭크전 기준.', {}),
+  P('beginner', '입문 연습', '체력 40, 시작 에테르 2, 시간 제한 없음. 규칙을 천천히 익히기 좋아요.', { leaderHp: 40, startEther: 2, turnSeconds: 0 }),
+  P('speed', '스피드 배틀', '체력 20, 덱 20, 시작 에테르 3, 턴 45초. 5분 안팎 한 판.', { leaderHp: 20, deckSize: 20, startEther: 3, turnSeconds: 45 }),
+  P('suddenDeath', '서든 데스', '체력 15, 덱 20, 시작 에테르 2. 한 번의 실수가 승부를 가릅니다.', { leaderHp: 15, deckSize: 20, startEther: 2, turnSeconds: 45 }),
+  P('album', '앨범 대전', '속성 제한 없음, 동료 효과 2배. 내 사진 테마 덱끼리 대결.', { tagSynergy: 2, enforceElements: false }),
+  P('highlander', '하이랜더', '덱 40장, 모든 카드 1장씩, 속성 제한 없음, 리더 스킬 1 에테르. 매판 다른 전개.', {
+    deckSize: 40, copies: 1, enforceElements: false, skillCost: 1,
+  }),
+  P('monsterPark', '몬스터 파크', '캐릭터 금지, 전열 4칸, 마법 코스트 +1. 소환수끼리 몸으로 부딪히는 보드전.', {
+    bannedCategories: ['character'], frontSlots: 4, costMod: { spell: 1 },
+  }),
+  P('magicSchool', '마법 학교', '유닛 최대 10장, 마법 코스트 −1(최소 1), 손패 12장. 콤보와 연쇄 위주.', {
+    maxUnits: 10, costMod: { spell: -1 }, handLimit: 12,
+  }),
+  P('giants', '거인의 땅', '체력 40, 시작 에테르 5, 최대 12. 고코스트 카드가 빨리 나오는 화려한 판.', { leaderHp: 40, startEther: 5, maxEther: 12 }),
+  P('chaos', '혼돈의 아레나', '3라운드마다 변이 규칙이 하나씩 무작위로 추가됩니다. 예상 못한 역전.', { chaosEvery: 3 }),
+  P('smallGiants', '작은 거인들', '모든 유닛 체력 최대 5. 큰 몸집보다 효과와 숫자 싸움.', { mutators: ['smallGiants'] }),
+  P('upsideDown', '뒤바뀜 세상', '유닛의 공격력과 체력이 서로 바뀝니다. 탱커가 딜러가 되는 판.', { mutators: ['swap'] }),
+  P('drawFest', '드로우 축제', '턴마다 2장 드로우, 손패 12장, 상대 손패 공개.', { mutators: ['doubleDraw', 'revealHand'], handLimit: 12 }),
+  P('lastLight', '마지막 빛', '체력 25, 리더 체력 10 이하면 모든 카드 코스트 −1. 막판 역전이 쉬워요.', { leaderHp: 25, mutators: ['lastLight'] }),
+  P('glass', '유리 대포', '유닛 공격력 +1·체력 −1, 시작 에테르 2. 빠르고 공격적인 판.', { mutators: ['glassCannon'], startEther: 2 }),
+  P('bounty', '풍요의 샘', '매 턴 에테르 +1. 한 턴에 여러 장을 쏟아붓는 판.', { mutators: ['abundance'] }),
 ];
 
 /** 8.1 룰 편집기 숫자 항목과 범위 */
@@ -53,13 +68,24 @@ export const RULE_FIELDS: { key: keyof Rules; label: string; min: number; max: n
   { key: 'backSlots', label: '후열 칸 (0 = 단일 열)', min: 0, max: 5 },
   { key: 'turnSeconds', label: '턴 제한 시간(초, 0=무제한)', min: 0, max: 300 },
   { key: 'tagSynergy', label: '동료 효과 배율', min: 0, max: 3 },
+  { key: 'handLimit', label: '손패 한도', min: 5, max: 15 },
+  { key: 'skillCost', label: '리더 스킬 비용', min: 0, max: 4 },
+  { key: 'maxUnits', label: '덱 유닛 최대 장수(0=무제한)', min: 0, max: 60 },
+  { key: 'chaosEvery', label: 'N라운드마다 변이 추가(0=끔)', min: 0, max: 10 },
 ];
 
 export function clampRules(r: Rules): Rules {
   const out = { ...r };
   for (const f of RULE_FIELDS) {
     const v = Number(out[f.key]);
-    (out[f.key] as number) = Math.min(f.max, Math.max(f.min, Number.isFinite(v) ? Math.round(v) : (STANDARD_RULES[f.key] as number)));
+    const fallback = (STANDARD_RULES[f.key] as number | undefined) ?? 0;
+    (out[f.key] as number) = Math.min(f.max, Math.max(f.min, Number.isFinite(v) ? Math.round(v) : fallback));
   }
+  const mod: Rules['costMod'] = {};
+  for (const [k, v] of Object.entries(out.costMod ?? {})) {
+    const n = Math.max(-2, Math.min(2, Math.round(Number(v) || 0)));
+    if (n) mod[k as keyof typeof mod] = n;
+  }
+  out.costMod = mod;
   return out;
 }

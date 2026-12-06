@@ -207,3 +207,10 @@ textarea.code { width: 100%; height: 60px; }
   .board-row { min-height: 116px; gap: 4px; }
   .deck-side { width: 100%; position: static; }
 }
+.deck-row.sample { cursor: default; }
+.deck-row-body { flex: 1; }
+.cat-rule { background: var(--panel2); border-radius: 8px; padding: 6px 8px; }
+.mutators { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.mutators .tag { background: #3a2f17; color: var(--accent); }
+.foe-hand.revealed { flex-wrap: wrap; justify-content: center; gap: 4px; }
+h4 { margin: 12px 0 4px; }

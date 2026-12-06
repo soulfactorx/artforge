@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { clampRules, RULE_FIELDS, STANDARD_RULES } from '../data/presets';
 import { newId } from '../engine/designer';
-import type { RulePreset } from '../engine/types';
+import { CATEGORY_LABEL } from '../engine/labels';
+import { CATEGORIES, type Category, type MutatorId, type RulePreset, type Rules } from '../engine/types';
+import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
 import { actions, useApp } from '../store/store';
 import { allPresets } from './lookup';
 
@@ -19,6 +21,7 @@ export function RulesPage() {
           <div key={p.id} className="preset">
             <b>{p.name}</b> {p.builtin && <span className="tag">공식</span>}
             <div className="muted">{p.description}</div>
+            <div className="small">{ruleSummary(p.rules)}</div>
             <div className="row">
               <button onClick={() => setEdit({ ...p, id: newId('preset'), name: `${p.name} (수정)`, builtin: false, rules: { ...p.rules } })}>복제해서 수정</button>
               {!p.builtin && <button onClick={() => setEdit(p)}>편집</button>}
@@ -56,6 +59,54 @@ export function RulesPage() {
               속성 제한(리더 + 보조 + 무색)
             </label>
           </div>
+          <h4>카테고리</h4>
+          <div className="rule-grid">
+            {CATEGORIES.map((c) => (
+              <div key={c} className="cat-rule">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!(edit.rules.bannedCategories ?? []).includes(c)}
+                    onChange={(e) => {
+                      const cur = edit.rules.bannedCategories ?? [];
+                      const next: Category[] = e.target.checked ? cur.filter((x) => x !== c) : [...cur, c];
+                      setEdit({ ...edit, rules: { ...edit.rules, bannedCategories: next } });
+                    }}
+                  />
+                  {CATEGORY_LABEL[c]} 허용
+                </label>
+                <label>
+                  코스트 보정 <small>(−2~+2)</small>
+                  <input
+                    type="number"
+                    min={-2}
+                    max={2}
+                    value={edit.rules.costMod?.[c] ?? 0}
+                    onChange={(e) => setEdit({ ...edit, rules: { ...edit.rules, costMod: { ...edit.rules.costMod, [c]: Number(e.target.value) } } })}
+                  />
+                </label>
+              </div>
+            ))}
+          </div>
+          <h4>변이 규칙 <small>(처음부터 켜 둘 규칙)</small></h4>
+          <div className="rule-grid">
+            {MUTATOR_IDS.map((m) => (
+              <label key={m} className="check" title={MUTATORS[m].rule}>
+                <input
+                  type="checkbox"
+                  checked={(edit.rules.mutators ?? []).includes(m)}
+                  onChange={(e) => {
+                    const cur = edit.rules.mutators ?? [];
+                    const next: MutatorId[] = e.target.checked ? [...cur, m] : cur.filter((x) => x !== m);
+                    setEdit({ ...edit, rules: { ...edit.rules, mutators: next } });
+                  }}
+                />
+                <span>
+                  <b>{MUTATORS[m].name}</b> <small>{MUTATORS[m].rule}</small>
+                </span>
+              </label>
+            ))}
+          </div>
           <div className="row">
             <button
               className="primary"
@@ -73,4 +124,21 @@ export function RulesPage() {
       )}
     </div>
   );
+}
+
+/** 프리셋의 특수 규칙을 한 줄로 */
+export function ruleSummary(r: Rules): string {
+  const parts = [`체력 ${r.leaderHp}`, `덱 ${r.deckSize}장`, `같은 카드 ${r.copies}장`, `시작 에테르 ${r.startEther}/${r.maxEther}`];
+  if (r.drawPerTurn !== 1) parts.push(`턴당 ${r.drawPerTurn}장`);
+  if (r.frontSlots !== 3 || r.backSlots !== 3) parts.push(`전열 ${r.frontSlots}·후열 ${r.backSlots}`);
+  if (!r.enforceElements) parts.push('속성 제한 없음');
+  if (r.tagSynergy !== 1) parts.push(`동료 ×${r.tagSynergy}`);
+  if (r.skillCost !== 2) parts.push(`리더 스킬 ${r.skillCost}`);
+  if (r.maxUnits) parts.push(`유닛 최대 ${r.maxUnits}장`);
+  for (const c of r.bannedCategories ?? []) parts.push(`${CATEGORY_LABEL[c]} 금지`);
+  for (const [c, v] of Object.entries(r.costMod ?? {})) if (v) parts.push(`${CATEGORY_LABEL[c as Category]} 코스트 ${v > 0 ? '+' : ''}${v}`);
+  for (const m of r.mutators ?? []) parts.push(MUTATORS[m].name);
+  if (r.chaosEvery) parts.push(`${r.chaosEvery}라운드마다 변이 추가`);
+  parts.push(r.turnSeconds ? `턴 ${r.turnSeconds}초` : '시간 무제한');
+  return parts.join(' · ');
 }

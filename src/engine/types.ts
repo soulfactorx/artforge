@@ -134,7 +134,12 @@ export interface Deck {
   secondary: Element | null;
   cardIds: string[];
   updatedAt: number;
+  /** 이 덱에 어울리는 규칙 프리셋 */
+  presetId?: string;
 }
+
+/** 8.1 변이 규칙 */
+export type MutatorId = 'abundance' | 'smallGiants' | 'swap' | 'revealHand' | 'lastLight' | 'doubleDraw' | 'glassCannon';
 
 export interface Rules {
   leaderHp: number;
@@ -155,6 +160,16 @@ export interface Rules {
   /** 동료(같은 태그) 효과 배율 */
   tagSynergy: number;
   enforceElements: boolean;
+  /** 덱과 대전에서 금지할 카테고리 */
+  bannedCategories?: Category[];
+  /** 카테고리별 코스트 보정(−2~+2). 음수여도 마법은 최소 1 */
+  costMod?: Partial<Record<Category, number>>;
+  /** 덱에 넣을 수 있는 유닛 최대 장수(0 또는 없음 = 무제한) */
+  maxUnits?: number;
+  /** 처음부터 켜 둘 변이 규칙 */
+  mutators?: MutatorId[];
+  /** N라운드마다 변이 규칙을 하나씩 무작위로 추가(0 = 끔) */
+  chaosEvery?: number;
 }
 
 export interface RulePreset {
