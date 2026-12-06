@@ -20,17 +20,18 @@ export function recategorize(card: Card, category: Category): Card | null {
   });
   c.tags = card.tags;
   c.privateOnly = card.privateOnly;
+  if (card.privacy) c.privacy = card.privacy;
   return c;
 }
 
 export function cleanTag(raw: string): string {
-  return raw.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 20);
+  return raw.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
 }
 
 export function addTag(card: Card, tag: string): Card {
   const t = cleanTag(tag);
   if (!t || card.tags.includes(t)) return card;
-  return { ...card, tags: [...card.tags, t].slice(0, 8) };
+  return { ...card, tags: [...card.tags, t].slice(0, 5) };
 }
 
 export function removeTag(card: Card, tag: string): Card {

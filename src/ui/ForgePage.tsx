@@ -12,6 +12,8 @@ import { analyzeWithVision } from '../vision/providers';
 import { traitsFromVision } from '../vision/merge';
 import { CardView } from './CardView';
 import { CardTuner } from './CardTuner';
+import { PrivacyBox } from './PrivacyBox';
+import { privacyFromVision, type CardPrivacy } from '../engine/privacy';
 import type { Page } from './App';
 
 type Mode = 'formula' | 'vision';
@@ -30,6 +32,7 @@ interface Item {
   opts: DesignOptions;
   card?: Card;
   privateOnly?: boolean;
+  privacy?: CardPrivacy;
   modelName?: string;
   mode: Mode;
   crop: Crop;
@@ -59,6 +62,7 @@ function buildCard(item: Item): Card | undefined {
   };
   const card = designCard(item.traits, item.opts, base);
   card.privateOnly = item.privateOnly;
+  if (item.privacy) card.privacy = item.privacy;
   return card;
 }
 
@@ -79,7 +83,7 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
       list.map((it) => {
         if (it.key !== key) return it;
         const next = { ...it, ...p };
-        if (p.traits || p.opts || p.loaded) next.card = buildCard(next);
+        if (p.traits || p.opts || p.loaded || 'privacy' in p) next.card = buildCard(next);
         return next;
       }),
     );
@@ -103,6 +107,7 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
       let notes = formula.notes;
       let names: string[] | undefined;
       let privateOnly = false;
+      let privacy: CardPrivacy | undefined;
       let modelName: string | undefined;
       if (useVision && activeModel) {
         try {
@@ -113,6 +118,7 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
           names = v.names;
           privateOnly = v.private_only;
           modelName = `${activeModel.label} (${activeModel.model})`;
+          privacy = privacyFromVision(v.private_only, v.private_reasons, v.private_note, modelName);
         } catch (e) {
           if (ctrl.signal.aborted) return;
           notes = [`AI 분석 실패로 공식 모드로 만들었습니다: ${(e as Error).message}`, ...formula.notes];
@@ -122,7 +128,7 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
       setItems((cur) =>
         cur.map((it) => {
           if (it.key !== key) return it;
-          const next: Item = { ...it, status: 'ready', loaded, traits, notes, names, privateOnly, modelName, mode: modelName ? 'vision' : 'formula' };
+          const next: Item = { ...it, status: 'ready', loaded, traits, notes, names, privateOnly, privacy, modelName, mode: modelName ? 'vision' : 'formula' };
           next.card = buildCard(next);
           return next;
         }),
@@ -577,6 +583,7 @@ function Editor({ item, patch, onSave }: { item: Item; patch: (p: Partial<Item>)
         <div className={`budget ${check.ok ? 'ok' : 'bad'}`}>
           예산 {check.spent.toFixed(1)} / {check.budget} {check.ok ? '✓' : check.problems.join(', ')}
         </div>
+        <PrivacyBox value={item} onChange={(v) => patch(v)} compact />
         <button className="primary" disabled={item.status === 'saved'} onClick={onSave}>
           {item.status === 'saved' ? '컬렉션에 저장됨' : '컬렉션에 저장'}
         </button>

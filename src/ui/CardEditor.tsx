@@ -77,6 +77,7 @@ export function CardEditor({ card: original, onDone }: { card: Card; onDone: (sa
       origin: { ...original.origin!, traits, opts },
     });
     c.privateOnly = original.privateOnly;
+    if (original.privacy) c.privacy = original.privacy;
     return c;
   }, [traits, opts, name, flavor, thumb, crop, original]);
 

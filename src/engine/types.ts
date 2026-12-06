@@ -2,6 +2,7 @@
 // 웹, 모바일(Capacitor), 데스크톱(Tauri), 이후 대전 서버(Node)에서 그대로 재사용합니다.
 
 import type { CardTraits, DesignOptions } from './designer';
+import type { CardPrivacy } from './privacy';
 
 export type Element = 'fire' | 'water' | 'forest' | 'light' | 'shadow' | 'steel' | 'neutral';
 export const ELEMENTS: Element[] = ['fire', 'water', 'forest', 'light', 'shadow', 'steel', 'neutral'];
@@ -108,6 +109,8 @@ export interface Card {
   origin?: CardOrigin;
   /** 다른 사람 얼굴·로고·기존 캐릭터가 감지된 카드. 공개 공유·랭크전 제외 */
   privateOnly?: boolean;
+  /** 개인용 표시 근거(AI 판단·사용자 사유) */
+  privacy?: CardPrivacy;
   createdAt?: number;
 }
 

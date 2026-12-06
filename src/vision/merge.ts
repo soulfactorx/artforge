@@ -1,4 +1,5 @@
 // AI 비전 결과 + 공식 결과 → 카드 특성. AI는 '해석'만 하고 수치는 여전히 엔진이 정합니다.
+import { PRIVACY_REASON_LABEL } from '../engine/privacy';
 import type { CardTraits } from '../engine/designer';
 import { CATEGORY_LABEL, ELEMENT_LABEL } from '../engine/labels';
 import { normalizeTags } from '../data/tags';
@@ -32,6 +33,6 @@ export function traitsFromVision(formula: CardTraits, v: VisionResult): { traits
     `AI 키워드 후보: ${v.keyword_hints.join(', ') || '없음'} / 개체 수 ${v.count}`,
     `이름 후보: ${v.names.join(' · ')}`,
   ];
-  if (v.private_only) notes.push('다른 사람 얼굴·로고·기존 캐릭터가 감지되어 개인용 카드로 표시합니다');
+  if (v.private_only) notes.push(`개인용으로 표시: ${v.private_reasons.map((r) => PRIVACY_REASON_LABEL[r]).join(', ') || '사유 미기재'}${v.private_note ? ` — ${v.private_note}` : ''}`);
   return { traits, notes };
 }

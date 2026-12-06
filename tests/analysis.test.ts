@@ -77,7 +77,7 @@ describe('비전 응답', () => {
   const sample = {
     subject: '소파에서 자는 치즈 고양이', category: 'beast', category_confidence: 0.92, element: 'fire', mood: '평온', pose: '자는 중',
     presence: 0.35, aggression: 0.2, count: 1, keyword_hints: ['guard', 'nonsense'], tags: ['냥이', '소파', '집'],
-    names: ['낮잠 수호자 냥이', '소파 위 치즈', '졸린 호랑이'], flavor: '깨우면 진짜 화낸다.', private_only: false,
+    names: ['낮잠 수호자 냥이', '소파 위 치즈', '졸린 호랑이'], flavor: '깨우면 진짜 화낸다.', private_only: false, private_reasons: [], private_note: '',
   };
 
   it('코드 블록에 싸인 JSON도 읽고, 목록 밖 키워드는 버린다', () => {

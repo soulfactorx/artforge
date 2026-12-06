@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { addCardsToDeck, addTag, cleanTag, recategorize, removeTag } from '../engine/bulk';
 import { CATEGORY_LABEL } from '../engine/labels';
+import { clearPrivate, markPrivate, PRIVACY_REASON_LABEL, PRIVACY_REASONS, type PrivacyReason } from '../engine/privacy';
+import { PrivacyBox } from './PrivacyBox';
 import type { Category, Deck } from '../engine/types';
 import { STANDARD_RULES } from '../data/presets';
 import { buildSet } from '../store/setPack';
@@ -215,6 +217,17 @@ function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) {
     setMsg(`${changed.length}장에서 태그 '${clean}'을 ${add ? '붙였어요' : '뗐어요'}.${sampleNote}`);
     if (add) setTag('');
   };
+  const setPrivacy = (v: string) => {
+    if (!mine.length) return setMsg('샘플 카드는 개인용 표시를 바꿀 수 없어요.');
+    if (v === 'clear') {
+      actions.saveCards(mine.map((c) => (c.privateOnly ? clearPrivate(c) : c)));
+      setMsg(`${mine.filter((c) => c.privateOnly).length}장의 개인용 표시를 뗐어요. AI 판단 기록은 카드 보기에서 계속 확인할 수 있어요.${sampleNote}`);
+    } else {
+      const r = v as PrivacyReason;
+      actions.saveCards(mine.map((c) => markPrivate(c, [...new Set([...(c.privateOnly ? c.privacy?.reasons ?? [] : []), r])], c.privateOnly ? c.privacy?.note : '')));
+      setMsg(`${mine.length}장을 개인용으로 표시했어요(사유: ${PRIVACY_REASON_LABEL[r]}). 사유를 직접 적으려면 카드를 열어 '사유 고치기'를 누르세요.${sampleNote}`);
+    }
+  };
   const toDeck = () => {
     if (!picked.length) return;
     const presets = allPresets(app);
@@ -278,6 +291,14 @@ function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) {
             ))}
           </select>
         )}
+        <select value="" disabled={none} onChange={(e) => e.target.value && setPrivacy(e.target.value)} aria-label="개인용 표시">
+          <option value="">개인용 표시…</option>
+          {PRIVACY_REASONS.filter((r) => r !== 'other').map((r) => (
+            <option key={r} value={r}>🔒 {PRIVACY_REASON_LABEL[r]}</option>
+          ))}
+          <option value="other">🔒 기타</option>
+          <option value="clear">표시 해제</option>
+        </select>
         <span className="bulk-deck">
           <select value={deckId} onChange={(e) => setDeckId(e.target.value)} aria-label="넣을 덱">
             <option value="">새 덱 만들기</option>
@@ -330,6 +351,9 @@ function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
         <div className="modal-body">
           <CardView card={card} size="lg" />
           <div className="modal-side">
+            {mine ? (
+              <PrivacyBox value={card} onChange={(v) => actions.saveCard({ ...card, privateOnly: v.privateOnly, privacy: v.privacy })} />
+            ) : null}
             {card.origin && (
               <details open>
                 <summary>생성 근거 ({card.origin.mode === 'vision' ? `AI: ${card.origin.modelName}` : '공식 모드'})</summary>

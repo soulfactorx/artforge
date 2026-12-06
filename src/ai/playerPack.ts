@@ -1,5 +1,6 @@
 // 플레이어 파일(.artforge-player.json): 플레이어 + 덱 + 그 덱의 커스텀 카드·리더(그림 포함)를 한 파일로.
 // 가져오는 파일은 남이 만든 신뢰할 수 없는 데이터라서 크기·형식·값 범위·예산 공식을 모두 검사합니다.
+import { sanitizePrivacy } from '../engine/privacy';
 import { checkBudget } from '../engine/budget';
 import { DIFFICULTIES, PLAY_STYLES } from '../engine/aiBrain';
 import {
@@ -74,6 +75,7 @@ export function exportCard(c: Card): Card {
     emoji: c.emoji,
     image: c.image ? { thumb: c.image.thumb, hash: c.image.hash } : undefined,
     privateOnly: c.privateOnly,
+    privacy: c.privacy,
   };
 }
 
@@ -189,8 +191,10 @@ export function validateCard(v: unknown, i: number): Card {
     source: 'image',
     image: image(o.image, `${what} 그림`),
     privateOnly: o.privateOnly === true ? true : undefined,
+    privacy: sanitizePrivacy(o.privacy, o.privateOnly === true),
     createdAt: Date.now(),
   };
+  if (!card.privacy) delete card.privacy;
   if (typeof o.emoji === 'string') card.emoji = cleanText(o.emoji, 4, `${what} 이모지`, false) || undefined;
   const check = checkBudget(card);
   if (!check.ok) throw new PackError(`${what}(${card.name}): 예산 공식에 맞지 않습니다 — ${check.problems.join(', ')}`);

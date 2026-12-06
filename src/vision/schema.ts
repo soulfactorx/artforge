@@ -1,6 +1,7 @@
 // 비전 모델 응답 양식(설계서 5.3). 모델은 이 JSON만 돌려줘야 하고, 숫자는 엔진이 정합니다.
 import type { Category, Element, Keyword } from '../engine/types';
 import { CATEGORIES, ELEMENTS } from '../engine/types';
+import { AI_PRIVACY_REASONS, type PrivacyReason } from '../engine/privacy';
 
 export interface VisionResult {
   subject: string;
@@ -21,6 +22,10 @@ export interface VisionResult {
   flavor: string;
   /** 다른 사람 얼굴, 로고, 기존 작품 캐릭터가 보이면 true → '개인용' 카드 */
   private_only: boolean;
+  /** 개인용 판단 사유 */
+  private_reasons: PrivacyReason[];
+  /** 판단 근거 한 줄(무엇이 보였는지) */
+  private_note: string;
 }
 
 export const KEYWORD_ENUM: Keyword[] = ['guard', 'charge', 'rush', 'ranged', 'barrier', 'lifesteal', 'stealth', 'growth'];
@@ -30,7 +35,7 @@ export const VISION_JSON_SCHEMA = {
   additionalProperties: false,
   required: [
     'subject', 'category', 'category_confidence', 'element', 'mood', 'pose', 'presence', 'aggression',
-    'count', 'keyword_hints', 'tags', 'names', 'flavor', 'private_only',
+    'count', 'keyword_hints', 'tags', 'names', 'flavor', 'private_only', 'private_reasons', 'private_note',
   ],
   properties: {
     subject: { type: 'string', description: '피사체를 한국어 짧은 구로' },
@@ -47,6 +52,8 @@ export const VISION_JSON_SCHEMA = {
     names: { type: 'array', items: { type: 'string' } },
     flavor: { type: 'string' },
     private_only: { type: 'boolean' },
+    private_reasons: { type: 'array', items: { type: 'string', enum: AI_PRIVACY_REASONS } },
+    private_note: { type: 'string' },
   },
 } as const;
 
@@ -66,7 +73,9 @@ export const VISION_SYSTEM_PROMPT = `너는 이미지 카드 배틀 게임 '아�
 - tags: 이미지에서 보이는 한국어 명사 최대 3개 (예: "고양이", "바다", "음식", "도시", "동물", "식물", "사람", "하늘", "밤")
 - names: 카드 이름 후보 3개, 한국어, 각 12자 이내, 기존 작품·브랜드 고유명 금지
 - flavor: 카드 한 줄 설명, 한국어 30자 이내, 재치 있게
-- private_only: 사용자 본인이 아닌 듯한 실존 인물 얼굴, 알려진 로고, 기존 작품 캐릭터가 보이면 true`;
+- private_only: 사용자 본인이 아닌 듯한 실존 인물 얼굴, 알려진 로고, 기존 작품 캐릭터, 다른 사람의 그림·사진 작품, 읽을 수 있는 개인 정보가 보이면 true
+- private_reasons: private_only가 true일 때 해당하는 것 모두. face(다른 사람 얼굴) | logo(브랜드 로고·상표) | character(기존 작품 캐릭터) | artwork(다른 사람의 그림·사진 작품) | personal(이름표·번호판·주소·전화번호 등 개인 정보). false면 빈 배열
+- private_note: 판단 근거를 한국어 한 문장 60자 이내로. 무엇이 화면 어디에 보였는지 적되 실존 인물의 이름이나 신원은 추측하지 않는다. 해당 없으면 빈 문자열`;
 
 const clamp01 = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0.5);
 const str = (x: unknown, max: number) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
@@ -102,5 +111,7 @@ export function parseVisionResult(text: string): VisionResult {
     names: arr(o.names).map((t) => str(t, 20)).filter(Boolean).slice(0, 3),
     flavor: str(o.flavor, 60),
     private_only: o.private_only === true,
+    private_reasons: o.private_only === true ? arr(o.private_reasons).filter((r): r is PrivacyReason => AI_PRIVACY_REASONS.includes(r as PrivacyReason)).slice(0, 5) : [],
+    private_note: str(o.private_note, 100),
   };
 }
