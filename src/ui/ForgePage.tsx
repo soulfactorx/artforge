@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CLEAN_LABEL, suggestCleanup, type CleanHit } from '../analysis/cleanup';
 import { traitsFromFormula } from '../analysis/formula';
 import { DEFAULT_CROP, loadImageFile, type Crop, type LoadedImage } from '../analysis/load';
 import { CropEditor } from './CropEditor';
@@ -18,7 +19,9 @@ type Mode = 'formula' | 'vision';
 interface Item {
   key: string;
   fileName: string;
-  status: 'analyzing' | 'ready' | 'error' | 'saved';
+  status: 'queued' | 'analyzing' | 'ready' | 'error' | 'saved';
+  /** 다시 분석(되살리기)용 원본 파일. 저장하지 않고 이 화면에서만 씁니다 */
+  file?: File;
   error?: string;
   loaded?: LoadedImage;
   traits?: CardTraits;
@@ -32,7 +35,9 @@ interface Item {
   crop: Crop;
 }
 
-const MAX_BATCH = 10;
+const MAX_BATCH = 100;
+const CONCURRENCY = 4;
+const STATUS_LABEL: Record<Item['status'], string> = { queued: '대기', analyzing: '분석 중', ready: '완료', error: '실패', saved: '저장됨 ✓' };
 
 function buildCard(item: Item): Card | undefined {
   if (!item.traits || !item.loaded) return undefined;
@@ -62,6 +67,9 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
   const activeModel = app.models.find((m) => m.id === app.activeModelId) ?? null;
   const [mode, setMode] = useState<Mode>(activeModel ? 'vision' : 'formula');
   const [items, setItems] = useState<Item[]>([]);
+  // 비동기 작업에서 최신 목록을 읽기 위한 참조
+  const itemsRef = useRef<Item[]>([]);
+  itemsRef.current = items;
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,50 +84,209 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
       }),
     );
 
-  async function handleFiles(files: FileList | File[]) {
-    const list = [...files].filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name)).slice(0, MAX_BATCH);
-    const useVision = mode === 'vision' && activeModel;
-    const fresh: Item[] = list.map((f) => ({ key: newId('up'), fileName: f.name, status: 'analyzing', opts: {}, mode: useVision ? 'vision' : 'formula', crop: DEFAULT_CROP }));
-    setItems((cur) => [...fresh, ...cur]);
-    if (fresh[0]) setOpenKey(fresh[0].key);
-    await Promise.all(
-      list.map(async (file, i) => {
-        const key = fresh[i].key;
+  // 분석 대기열: 한 번에 몇 장씩만 분석하고, 제거한 항목은 분석을 취소합니다
+  const files = useRef(new Map<string, File>());
+  const aborts = useRef(new Map<string, AbortController>());
+  const running = useRef(0);
+  const queue = useRef<string[]>([]);
+  const alive = useRef(new Set<string>());
+
+  async function analyze(key: string, file: File, useVision: boolean) {
+    const ctrl = new AbortController();
+    aborts.current.set(key, ctrl);
+    patch(key, { status: 'analyzing' });
+    try {
+      const loaded = await loadImageFile(file);
+      if (ctrl.signal.aborted) return;
+      const formula = traitsFromFormula(loaded.features, loaded.meta, loaded.hash);
+      let traits = formula.traits;
+      let notes = formula.notes;
+      let names: string[] | undefined;
+      let privateOnly = false;
+      let modelName: string | undefined;
+      if (useVision && activeModel) {
         try {
-          const loaded = await loadImageFile(file);
-          const formula = traitsFromFormula(loaded.features, loaded.meta, loaded.hash);
-          let traits = formula.traits;
-          let notes = formula.notes;
-          let names: string[] | undefined;
-          let privateOnly = false;
-          let modelName: string | undefined;
-          if (useVision) {
-            try {
-              const v = await analyzeWithVision(activeModel, loaded.visionImage);
-              const merged = traitsFromVision(formula.traits, v);
-              traits = merged.traits;
-              notes = [...merged.notes, '— 공식 모드 참고값 —', ...formula.notes];
-              names = v.names;
-              privateOnly = v.private_only;
-              modelName = `${activeModel.label} (${activeModel.model})`;
-            } catch (e) {
-              notes = [`AI 분석 실패로 공식 모드로 만들었습니다: ${(e as Error).message}`, ...formula.notes];
-            }
-          }
-          setItems((cur) =>
-            cur.map((it) => {
-              if (it.key !== key) return it;
-              const next: Item = { ...it, status: 'ready', loaded, traits, notes, names, privateOnly, modelName, mode: modelName ? 'vision' : 'formula' };
-              next.card = buildCard(next);
-              return next;
-            }),
-          );
+          const v = await analyzeWithVision(activeModel, loaded.visionImage, ctrl.signal);
+          const merged = traitsFromVision(formula.traits, v);
+          traits = merged.traits;
+          notes = [...merged.notes, '— 공식 모드 참고값 —', ...formula.notes];
+          names = v.names;
+          privateOnly = v.private_only;
+          modelName = `${activeModel.label} (${activeModel.model})`;
         } catch (e) {
-          patch(key, { status: 'error', error: (e as Error).message });
+          if (ctrl.signal.aborted) return;
+          notes = [`AI 분석 실패로 공식 모드로 만들었습니다: ${(e as Error).message}`, ...formula.notes];
         }
-      }),
-    );
+      }
+      if (ctrl.signal.aborted) return;
+      setItems((cur) =>
+        cur.map((it) => {
+          if (it.key !== key) return it;
+          const next: Item = { ...it, status: 'ready', loaded, traits, notes, names, privateOnly, modelName, mode: modelName ? 'vision' : 'formula' };
+          next.card = buildCard(next);
+          return next;
+        }),
+      );
+    } catch (e) {
+      if (!ctrl.signal.aborted) patch(key, { status: 'error', error: (e as Error).message });
+    } finally {
+      aborts.current.delete(key);
+    }
   }
+
+  function pump() {
+    while (running.current < CONCURRENCY && queue.current.length) {
+      const key = queue.current.shift()!;
+      const file = files.current.get(key);
+      if (!file || !alive.current.has(key)) continue;
+      running.current++;
+      const useVision = itemsRef.current.find((i) => i.key === key)?.mode === 'vision';
+      void analyze(key, file, useVision).finally(() => {
+        running.current--;
+        pump();
+      });
+    }
+  }
+
+  function enqueue(keys: string[]) {
+    queue.current.push(...keys);
+    pump();
+  }
+
+  async function handleFiles(input: FileList | File[]) {
+    const all = [...input].filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+    const list = all.slice(0, MAX_BATCH);
+    if (all.length > MAX_BATCH) setNotice(`한 번에 ${MAX_BATCH}장까지 올릴 수 있어 앞의 ${MAX_BATCH}장만 추가했어요.`);
+    const useVision = mode === 'vision' && !!activeModel;
+    const fresh: Item[] = list.map((f) => ({ key: newId('up'), fileName: f.name, status: 'queued', opts: {}, mode: useVision ? 'vision' : 'formula', crop: DEFAULT_CROP }));
+    fresh.forEach((it, i) => {
+      files.current.set(it.key, list[i]);
+      alive.current.add(it.key);
+    });
+    setItems((cur) => [...fresh, ...cur]);
+    itemsRef.current = [...fresh, ...itemsRef.current];
+    if (fresh[0]) setOpenKey(fresh[0].key);
+    enqueue(fresh.map((f) => f.key));
+  }
+
+  // ───── 제거·되살리기
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selectMode, setSelectMode] = useState(false);
+  const lastPick = useRef<string | null>(null);
+  const [recent, setRecent] = useState<{ item: Item; index: number; at: number }[]>([]);
+  const [undo, setUndo] = useState<{ keys: string[]; n: number } | null>(null);
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 6000);
+    return () => clearTimeout(t);
+  }, [undo]);
+
+  function remove(keys: string[]) {
+    const set = new Set(keys);
+    const cur = itemsRef.current;
+    const gone = cur.map((item, index) => ({ item, index })).filter((x) => set.has(x.item.key));
+    if (!gone.length) return;
+    for (const { item } of gone) {
+      aborts.current.get(item.key)?.abort();
+      alive.current.delete(item.key);
+    }
+    queue.current = queue.current.filter((k) => !set.has(k));
+    const rest = cur.filter((it) => !set.has(it.key));
+    itemsRef.current = rest;
+    setItems((c) => c.filter((it) => !set.has(it.key)));
+    const now = Date.now();
+    setRecent((r) => [...gone.map((g) => ({ ...g, at: now })), ...r].slice(0, 200));
+    setUndo({ keys: gone.map((g) => g.item.key), n: gone.length });
+    setSelected((sel) => new Set([...sel].filter((k) => !set.has(k))));
+    if (openKey && set.has(openKey)) setOpenKey(rest.find((it) => it.status !== 'saved')?.key ?? rest[0]?.key ?? null);
+  }
+
+  function restore(keys: string[]) {
+    const set = new Set(keys);
+    const back = recent.filter((r) => set.has(r.item.key)).sort((a, b) => a.index - b.index);
+    if (!back.length) return;
+    setRecent((r) => r.filter((x) => !set.has(x.item.key)));
+    const again: string[] = [];
+    const restoredList = back.map(({ item, index }) => {
+      // 분석 중에 지웠던 항목은 다시 분석
+      const restored: Item = item.status === 'queued' || item.status === 'analyzing' ? { ...item, status: 'queued' } : item;
+      if (restored.status === 'queued') again.push(item.key);
+      alive.current.add(item.key);
+      return { restored, index };
+    });
+    const insert = (cur: Item[]) => {
+      const list = [...cur];
+      for (const { restored, index } of restoredList) list.splice(Math.min(index, list.length), 0, restored);
+      return list;
+    };
+    itemsRef.current = insert(itemsRef.current);
+    setItems(insert);
+    setUndo(null);
+    enqueue(again);
+  }
+
+  const toggle = (key: string, shift: boolean) => {
+    const prev = lastPick.current;
+    setSelected((sel) => {
+      const next = new Set(sel);
+      if (shift && prev) {
+        const keys = itemsRef.current.map((i) => i.key);
+        const a = keys.indexOf(prev);
+        const b = keys.indexOf(key);
+        if (a >= 0 && b >= 0) {
+          for (let i = Math.min(a, b); i <= Math.max(a, b); i++) next.add(keys[i]);
+          return next;
+        }
+      }
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    lastPick.current = key;
+  };
+
+  // Delete 키: 고른 것들(없으면 지금 보고 있는 것) 제거
+  const removeRef = useRef(remove);
+  removeRef.current = remove;
+  const keyState = useRef({ selected, openKey });
+  keyState.current = { selected, openKey };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete') return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const { selected, openKey } = keyState.current;
+      const keys = selected.size ? [...selected] : openKey ? [openKey] : [];
+      if (keys.length) {
+        e.preventDefault();
+        removeRef.current(keys);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // 정리 제안(AI 없이 계산)
+  const suggestions = useMemo(() => {
+    const owned = app.cards.map((c) => c.image?.hash).filter((h): h is string => !!h);
+    const map = suggestCleanup(
+      items.map((it) => ({
+        key: it.key,
+        status: it.status === 'queued' ? 'analyzing' : it.status,
+        hash: it.loaded?.hash,
+        width: it.loaded?.meta.width,
+        height: it.loaded?.meta.height,
+        brightness: it.loaded?.features.brightness,
+        sharpness: it.loaded?.features.sharpness,
+        takenAt: it.loaded?.meta.exif?.dateTaken ? Date.parse(it.loaded.meta.exif.dateTaken) || undefined : undefined,
+      })),
+      owned,
+    );
+    for (const k of dismissed) map.delete(k);
+    return map;
+  }, [items, app.cards, dismissed]);
 
   function save(item: Item) {
     if (!item.card) return;
@@ -177,24 +344,214 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
         />
       </div>
 
+      {notice && <p className="notice small">{notice}</p>}
       {items.length > 0 && (
-        <div className="forge-strip">
-          {items.map((it) => (
-            <div key={it.key} className={`forge-thumb ${openKey === it.key ? 'on' : ''}`} onClick={() => setOpenKey(it.key)}>
-              {it.card ? <CardView card={it.card} size="sm" /> : <div className="forge-wait">{it.status === 'error' ? '⚠️' : '분석 중…'}</div>}
-              <div className="forge-status">{{ analyzing: '분석 중', ready: '미리보기', error: '실패', saved: '저장됨 ✓' }[it.status]}</div>
-            </div>
-          ))}
-          {items.some((i) => i.status === 'ready') && (
-            <button className="primary" onClick={() => items.filter((i) => i.status === 'ready').forEach(save)}>
-              모두 저장
+        <div className="forge-tray">
+          <div className="tray-bar row wrap">
+            <b>
+              올린 이미지 {items.length}장
+              <small className="muted"> · 완료 {items.filter((i) => i.status === 'ready').length} · 저장 {items.filter((i) => i.status === 'saved').length}
+                {items.some((i) => i.status === 'queued' || i.status === 'analyzing') ? ` · 분석 중 ${items.filter((i) => i.status === 'queued' || i.status === 'analyzing').length}` : ''}</small>
+            </b>
+            <button className={selectMode ? 'on' : ''} onClick={() => { setSelectMode(!selectMode); setSelected(new Set()); }}>
+              {selectMode ? '선택 끝내기' : '☑ 여러 장 선택'}
             </button>
+            {selectMode && (
+              <>
+                <button onClick={() => setSelected(new Set(items.map((i) => i.key)))}>전체 선택</button>
+                <button onClick={() => setSelected(new Set(items.filter((i) => !selected.has(i.key)).map((i) => i.key)))}>선택 반전</button>
+                <button className="danger" disabled={!selected.size} onClick={() => remove([...selected])}>
+                  선택한 {selected.size}장 제거
+                </button>
+              </>
+            )}
+            {items.some((i) => i.status === 'error') && (
+              <button onClick={() => remove(items.filter((i) => i.status === 'error').map((i) => i.key))}>실패 모두 제거</button>
+            )}
+            {items.some((i) => i.status === 'saved') && (
+              <button onClick={() => remove(items.filter((i) => i.status === 'saved').map((i) => i.key))}>저장한 항목 비우기</button>
+            )}
+            {items.some((i) => i.status === 'ready') && (
+              <button className="primary" onClick={() => items.filter((i) => i.status === 'ready').forEach(save)}>
+                모두 저장
+              </button>
+            )}
+          </div>
+          {suggestions.size > 0 && (
+            <div className="clean-box">
+              <div className="row wrap">
+                <b>🧹 정리 제안 {suggestions.size}장</b>
+                <small className="muted">AI 없이 계산했어요. 남기고 싶은 건 “남기기”를 누르세요.</small>
+                <button className="danger" onClick={() => remove([...suggestions.keys()])}>제안 모두 제거</button>
+                <button onClick={() => setDismissed(new Set([...dismissed, ...suggestions.keys()]))}>모두 남기기</button>
+              </div>
+              <div className="clean-list">
+                {[...suggestions.entries()].map(([key, hit]) => {
+                  const it = items.find((i) => i.key === key);
+                  if (!it) return null;
+                  return (
+                    <div key={key} className="clean-row">
+                      {it.loaded ? <img src={it.loaded.thumb} alt="" /> : <span className="clean-ph">⚠️</span>}
+                      <div className="grow">
+                        <span className={`tag clean-${hit.reason}`}>{CLEAN_LABEL[hit.reason]}</span> <small>{it.fileName}</small>
+                        <div className="muted small">{hitText(hit, items)}</div>
+                      </div>
+                      <button onClick={() => setOpenKey(key)}>보기</button>
+                      <button onClick={() => setDismissed(new Set([...dismissed, key]))}>남기기</button>
+                      <button className="danger" onClick={() => remove([key])}>제거</button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
+          <div className="forge-grid">
+            {items.map((it) => (
+              <Thumb
+                key={it.key}
+                item={it}
+                on={openKey === it.key}
+                selectMode={selectMode}
+                checked={selected.has(it.key)}
+                flagged={suggestions.get(it.key)}
+                onOpen={(shift) => (selectMode ? toggle(it.key, shift) : setOpenKey(it.key))}
+                onCheck={(shift) => toggle(it.key, shift)}
+                onRemove={() => remove([it.key])}
+                onLongPress={() => {
+                  setSelectMode(true);
+                  toggle(it.key, false);
+                }}
+              />
+            ))}
+          </div>
+          <p className="muted small">
+            × 버튼이나 Delete 키로 지우고, Shift를 누른 채 고르면 범위로 선택돼요. 휴대폰에서는 길게 눌러 선택 모드, 옆으로 밀어 제거. 저장하지 않은 이미지는 지워도 아무 비용이 없어요.
+          </p>
+          {recent.length > 0 && (
+            <details className="recent-removed">
+              <summary>최근 제거 {recent.length}장</summary>
+              <div className="row wrap">
+                <button onClick={() => restore(recent.map((r) => r.item.key))}>모두 되살리기</button>
+              </div>
+              <div className="clean-list">
+                {recent.map(({ item }) => (
+                  <div key={item.key} className="clean-row">
+                    {item.loaded ? <img src={item.loaded.thumb} alt="" /> : <span className="clean-ph">🖼️</span>}
+                    <div className="grow small">{item.fileName} <span className="muted">({STATUS_LABEL[item.status]})</span></div>
+                    <button onClick={() => restore([item.key])}>되살리기</button>
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
+        </div>
+      )}
+      {undo && (
+        <div className="save-toast undo-toast" role="status">
+          {undo.n}장 제거했어요 <button className="link" onClick={() => restore(undo.keys)}>실행 취소</button>
         </div>
       )}
 
       {open && open.status === 'error' && <p className="error">{open.fileName}: {open.error}</p>}
       {open && open.card && open.traits && <Editor item={open} patch={(p) => patch(open.key, p)} onSave={() => save(open)} />}
+    </div>
+  );
+}
+
+function hitText(hit: CleanHit, items: Item[]): string {
+  const keep = hit.keepKey ? items.find((i) => i.key === hit.keepKey) : undefined;
+  return keep ? `${hit.detail} · 남길 것: ${keep.fileName}` : hit.detail;
+}
+
+function Thumb({
+  item: it,
+  on,
+  selectMode,
+  checked,
+  flagged,
+  onOpen,
+  onCheck,
+  onRemove,
+  onLongPress,
+}: {
+  item: Item;
+  on: boolean;
+  selectMode: boolean;
+  checked: boolean;
+  flagged?: CleanHit;
+  onOpen: (shift: boolean) => void;
+  onCheck: (shift: boolean) => void;
+  onRemove: () => void;
+  onLongPress: () => void;
+}) {
+  // 휴대폰: 길게 누르면 선택 모드, 옆으로 밀면 제거
+  const touch = useRef<{ x: number; y: number; t: ReturnType<typeof setTimeout> | null; long: boolean } | null>(null);
+  const [dx, setDx] = useState(0);
+  return (
+    <div
+      className={`forge-thumb ${on ? 'on' : ''} ${checked ? 'checked' : ''} ${flagged ? 'flagged' : ''}`}
+      style={dx ? { transform: `translateX(${dx}px)`, opacity: Math.max(0.3, 1 - Math.abs(dx) / 160) } : undefined}
+      onClick={(e) => {
+        if (touch.current?.long) return;
+        onOpen(e.shiftKey);
+      }}
+      onTouchStart={(e) => {
+        const p = e.touches[0];
+        const t = setTimeout(() => {
+          if (touch.current) touch.current.long = true;
+          onLongPress();
+        }, 550);
+        touch.current = { x: p.clientX, y: p.clientY, t, long: false };
+      }}
+      onTouchMove={(e) => {
+        const st = touch.current;
+        if (!st) return;
+        const p = e.touches[0];
+        const mx = p.clientX - st.x;
+        const my = p.clientY - st.y;
+        if (Math.abs(mx) > 8 || Math.abs(my) > 8) {
+          if (st.t) clearTimeout(st.t);
+          st.t = null;
+        }
+        if (Math.abs(mx) > Math.abs(my)) setDx(mx);
+      }}
+      onTouchEnd={() => {
+        const st = touch.current;
+        if (st?.t) clearTimeout(st.t);
+        const moved = dx;
+        setDx(0);
+        if (Math.abs(moved) > 80) onRemove();
+        setTimeout(() => (touch.current = null), 0);
+      }}
+    >
+      {selectMode && (
+        <input
+          type="checkbox"
+          className="thumb-check"
+          checked={checked}
+          onClick={(e) => {
+            e.stopPropagation();
+            onCheck(e.shiftKey);
+          }}
+          onChange={() => undefined}
+          aria-label={`${it.fileName} 선택`}
+        />
+      )}
+      <button
+        className="thumb-x"
+        aria-label={`${it.fileName} 제거`}
+        title="제거 (Delete)"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemove();
+        }}
+      >
+        ×
+      </button>
+      {it.card ? <CardView card={it.card} size="sm" /> : <div className="forge-wait">{it.status === 'error' ? '⚠️' : it.status === 'queued' ? '대기 중…' : '분석 중…'}</div>}
+      <div className="forge-status">
+        {flagged ? <span className="flag">🧹 {CLEAN_LABEL[flagged.reason]}</span> : STATUS_LABEL[it.status]}
+      </div>
     </div>
   );
 }

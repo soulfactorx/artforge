@@ -463,6 +463,43 @@ function Board({
   const history = useRef<GameState[]>(resume?.history ?? []);
   const turnStarts = useRef<GameState[]>(resume?.turnStarts ?? []);
 
+  // ───── PC 화면: 브라우저 높이에 맞춰 카드 크기를 정해 스크롤 없이 한 화면에
+  useEffect(() => {
+    if (mobile) return;
+    let raf = 0;
+    const fit = (round = 0) => {
+      const el = boardRef.current;
+      const main = el?.querySelector<HTMLElement>('.battle-main');
+      if (!el || !main) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.height = `${Math.max(360, window.innerHeight - top)}px`;
+      const cur = parseFloat(el.style.getPropertyValue('--uh')) || 144;
+      const kids = Array.from(main.children) as HTMLElement[];
+      const bottom = kids.reduce((m, k) => Math.max(m, k.getBoundingClientRect().bottom), 0);
+      const over = bottom - (el.getBoundingClientRect().bottom - 8);
+      let next = cur;
+      if (over > 0) next = cur - over / 5.4 - 1;
+      else if (over < -10 && cur < 150) next = Math.min(150, cur + -over / 5.4 - 1);
+      next = Math.max(64, Math.min(150, Math.floor(next)));
+      // 아주 낮은 창: 최소 크기로도 넘치면 잘리지 않게 세로 스크롤 허용
+      el.classList.toggle('fit-scroll', cur <= 64 && over > 0);
+      if (next !== cur || round === 0) {
+        el.style.setProperty('--uh', `${next}px`);
+        if (round < 4) raf = requestAnimationFrame(() => fit(round + 1));
+      }
+    };
+    fit();
+    const onResize = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => fit());
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [mobile, s.players[0].hand.length, s.players[1].hand.length, sel, s.pending, err, settings.debug]);
+
   // ───── 저장: 행동마다 자동 저장(튕기거나 나가도 이어하기), 수동 저장 슬롯
   const snap = (): BattleSnapshot => ({
     mode,
@@ -1011,7 +1048,7 @@ function Board({
   }
 
   return (
-    <div className="battle" style={bgStyle} ref={boardRef}>
+    <div className="battle fit" style={bgStyle} ref={boardRef}>
       <div className="battle-main">
         {renderLeader(foe)}
         {s.mutators.includes('revealHand') ? (

@@ -21,6 +21,8 @@ export interface PixelFeatures {
   warmth: number;
   /** 소벨 경계 밀도 0..1 (날카로움) */
   edgeDensity: number;
+  /** 라플라시안 분산(선명도). 흐린 사진일수록 작음 */
+  sharpness?: number;
   /** 가운데가 가장자리보다 얼마나 두드러지는지 0..1 (존재감) */
   centerFocus: number;
   /** 밝기 엔트로피 0..1 (복잡도) */
@@ -114,6 +116,7 @@ export function computeFeatures(data: Uint8ClampedArray | Uint8Array, width: num
 
   // 소벨 경계
   let edgeSum = 0;
+  let lapSum = 0, lapSq = 0;
   let centerEdge = 0, centerCount = 0, borderEdge = 0, borderCount = 0;
   let centerL = 0, borderL = 0;
   const cx0 = width * 0.25, cx1 = width * 0.75, cy0 = height * 0.25, cy1 = height * 0.75;
@@ -124,6 +127,9 @@ export function computeFeatures(data: Uint8ClampedArray | Uint8Array, width: num
       const gy = -L[i - width - 1] - 2 * L[i - width] - L[i - width + 1] + L[i + width - 1] + 2 * L[i + width] + L[i + width + 1];
       const m = Math.sqrt(gx * gx + gy * gy);
       edgeSum += m;
+      const lap = 4 * L[i] - L[i - 1] - L[i + 1] - L[i - width] - L[i + width];
+      lapSum += lap;
+      lapSq += lap * lap;
       const inCenter = x >= cx0 && x < cx1 && y >= cy0 && y < cy1;
       if (inCenter) { centerEdge += m; centerCount++; centerL += Math.abs(L[i] - brightness); }
       else { borderEdge += m; borderCount++; borderL += Math.abs(L[i] - brightness); }
@@ -131,6 +137,8 @@ export function computeFeatures(data: Uint8ClampedArray | Uint8Array, width: num
   }
   const inner = Math.max(1, (width - 2) * (height - 2));
   const edgeDensity = Math.min(1, edgeSum / inner / 0.6);
+  const lapMean = lapSum / inner;
+  const sharpness = lapSq / inner - lapMean * lapMean;
   const ce = centerCount ? centerEdge / centerCount : 0;
   const be = borderCount ? borderEdge / borderCount : 0;
   const cl = centerCount ? centerL / centerCount : 0;
@@ -163,6 +171,7 @@ export function computeFeatures(data: Uint8ClampedArray | Uint8Array, width: num
     dominantHueShare,
     warmth,
     edgeDensity,
+    sharpness,
     centerFocus,
     entropy,
     skyness: skyCount ? skyScore / skyCount : 0,

@@ -372,3 +372,39 @@ footer a { color: var(--muted); }
 .saved-battles .save-row .grow { flex: 1; min-width: 180px; }
 .saved-battles .resume { border-color: #f0b84a; }
 .resume-banner { display: block; width: 100%; margin-bottom: 12px; text-align: left; } .resume-banner small { opacity: .8; margin-left: 8px; }
+/* 카드 만들기 트레이: 여러 장 올리고 정리 */
+.forge-tray { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.tray-bar { align-items: center; gap: 6px; }
+.tray-bar button.on { border-color: var(--accent); color: var(--accent); }
+.forge-grid { display: flex; flex-wrap: wrap; gap: 8px; max-height: 70vh; overflow-y: auto; padding: 4px 2px; }
+.forge-grid .forge-thumb { position: relative; touch-action: pan-y; transition: transform .08s; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.forge-thumb.checked { border-color: #6aa9ff; background: rgba(106,169,255,.12); }
+.forge-thumb.flagged .forge-status .flag { color: #ffb86b; }
+.thumb-x { position: absolute; top: 2px; right: 2px; z-index: 3; width: 26px; height: 26px; padding: 0; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; border: 1px solid rgba(255,255,255,.35); font-size: 16px; line-height: 1; cursor: pointer; }
+.thumb-x:hover { background: #c0392b; }
+.thumb-check { position: absolute; top: 6px; left: 6px; z-index: 3; width: 20px; height: 20px; }
+.clean-box { border: 1px solid rgba(255,184,107,.4); background: rgba(255,184,107,.06); border-radius: 10px; padding: 8px 10px; }
+.clean-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; margin-top: 6px; }
+.clean-row { display: flex; align-items: center; gap: 8px; }
+.clean-row img, .clean-row .clean-ph { width: 40px; height: 54px; object-fit: cover; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; background: var(--panel2); flex: none; }
+.clean-row .grow { flex: 1; min-width: 0; }
+.recent-removed summary { cursor: pointer; }
+.undo-toast button.link { margin-left: 8px; color: #ffd27a; }
+/* ───── PC 대전: 브라우저 높이에 맞춰 스크롤 없이 한 화면 (--uh는 화면에서 계산) */
+body.in-battle footer { display: none; }
+.battle.fit { --uh: 144px; min-height: 0; overflow: hidden; box-sizing: border-box; }
+.battle.fit .battle-main { min-height: 0; overflow: hidden; gap: 3px; }
+.battle.fit .battle-main > * { flex-shrink: 0; }
+.battle.fit.fit-scroll { height: auto !important; overflow: visible; }
+.battle.fit.fit-scroll .battle-main { overflow: visible; }
+.battle.fit .battle-side { min-height: 0; overflow-y: auto; }
+.battle.fit .log { max-height: none; min-height: 80px; }
+.battle.fit .board-row { min-height: var(--uh); }
+.battle.fit .slot, .battle.fit .card-sm { width: calc(var(--uh) * 0.667); height: var(--uh); font-size: calc(var(--uh) * 0.066); }
+.battle.fit .slot { font-size: 0.85em; }
+.battle.fit .hand { margin-top: 2px; gap: 5px; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+.battle.fit .hand .card-md { flex: none; height: calc(var(--uh) * 1.18); width: calc(var(--uh) * 0.787); font-size: calc(var(--uh) * 0.072); }
+.battle.fit .leader { padding: calc(var(--uh) * 0.03) 10px; }
+.battle.fit .leader-art { width: calc(var(--uh) * 0.34); height: calc(var(--uh) * 0.34); font-size: calc(var(--uh) * 0.2); }
+.battle.fit .midline { min-height: 28px; gap: 8px; }
+.battle.fit .card.clickable:hover { transform: translateY(-3px); }
