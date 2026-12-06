@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { clearAutosave, deleteSlot, loadSlot, readAutosave, renameSlot, useBattleSaves, MAX_SLOTS, type BattleSnapshot, type SaveMeta } from '../store/battleSave';
 
 const when = (t: number) => new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const line = (m: SaveMeta) => `${m.mode === 'ai' ? 'AI 대전' : '핫시트'} · 턴 ${m.turn} · ${m.players[0]} ❤${m.hp[0]} vs ${m.players[1]} ❤${m.hp[1]} · ${when(m.savedAt)}`;
+export const line = (m: SaveMeta) => `${m.mode === 'ai' ? 'AI 대전' : '핫시트'} · 턴 ${m.turn} · ${m.players[0]} ❤${m.hp[0]} vs ${m.players[1]} ❤${m.hp[1]} · ${when(m.savedAt)}`;
 
 /** 대전 시작 화면 위쪽: 이어하기와 저장한 대전 */
 export function SavedBattles({ onResume }: { onResume: (s: BattleSnapshot) => void }) {
@@ -24,7 +24,7 @@ export function SavedBattles({ onResume }: { onResume: (s: BattleSnapshot) => vo
         <div className="save-row resume">
           <div className="grow">
             <b>▶ 하던 대전 이어하기</b>
-            <div className="muted small">{line(auto)}</div>
+            <div className="save-line">{line(auto)}</div>
           </div>
           <button className="primary" onClick={() => void readAutosave().then(open)}>이어하기</button>
           {!confirmDrop ? (
@@ -57,7 +57,7 @@ export function SavedBattles({ onResume }: { onResume: (s: BattleSnapshot) => vo
                 ) : (
                   <b>{m.name}</b>
                 )}
-                <div className="muted small">{line(m)}</div>
+                <div className="save-line">{line(m)}</div>
               </div>
               <button onClick={() => open(loadSlot(m.id))}>불러오기</button>
               <button onClick={() => setEditing({ id: m.id, name: m.name })}>이름</button>

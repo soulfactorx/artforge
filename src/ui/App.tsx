@@ -3,6 +3,7 @@ import { loadAll, useApp } from '../store/store';
 import { loadUsage } from '../store/usage';
 import { attachFxCanvas } from '../fx/effects';
 import { loadBattleSaves, useBattleSaves } from '../store/battleSave';
+import { line as saveLine } from './SavedBattles';
 import { UsageToast } from './UsageToast';
 import { SettingsPage } from './SettingsPage';
 import { BattlePage } from './BattlePage';
@@ -91,8 +92,9 @@ function Home({ go }: { go: (p: Page) => void }) {
   return (
     <div className="page home">
       {auto && (
-        <button className="primary resume-banner" onClick={() => go('battle')}>
-          ▶ 하던 대전 이어하기 <small>턴 {auto.turn} · {auto.players[0]} vs {auto.players[1]}</small>
+        <button className="resume-banner" onClick={() => go('battle')}>
+          <span className="resume-title">▶ 하던 대전 이어하기</span>
+          <span className="resume-info">{saveLine(auto)}</span>
         </button>
       )}
       <h1>내 사진이 카드가 된다</h1>
