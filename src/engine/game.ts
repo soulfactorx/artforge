@@ -4,7 +4,7 @@ import { isUnit } from './budget';
 import { needsChoice } from './designer';
 import { ELEMENT_LABEL } from './labels';
 import { nextRandom } from './rng';
-import type { Card, Effect, Keyword, LeaderDef, MutatorId, Rules, TargetKind } from './types';
+import type { Card, Effect, Element, GameStyle, Keyword, LeaderDef, MutatorId, Rules, TargetKind } from './types';
 import { DAWN_STONE } from '../data/samples';
 import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
 
@@ -31,6 +31,19 @@ export interface Unit {
   movedTurn: number;
   growthLeft: number;
   tags: string[];
+  /** 진화형: 진화했는지 */
+  evolved?: boolean;
+  /** 진화형: 이 턴에는 막 나왔어도 유닛을 공격할 수 있음 */
+  rushTurn?: number;
+  /** 대지 자원형: 이 턴에 막은 적이 있음 */
+  blockedTurn?: number;
+}
+
+/** 제물 소환형: 덮어 둔 함정 */
+export interface SetTrap {
+  iid: string;
+  card: Card;
+  setTurn: number;
 }
 
 export interface PlayerState {
@@ -50,6 +63,16 @@ export interface PlayerState {
   skillUsedTurn: number;
   fatigue: number;
   graveyard: Card[];
+  /** 진화형: 남은 진화 포인트, 쓸 수 있게 되는 턴, 마지막으로 진화한 턴 */
+  evo?: number;
+  evoFrom?: number;
+  evolvedTurn?: number;
+  /** 제물 소환형: 이번 턴 일반 소환을 했는지(턴 번호), 덮어 둔 함정 */
+  summonTurn?: number;
+  traps?: SetTrap[];
+  /** 대지 자원형: 깔아 둔 대지 수, 마지막으로 대지를 놓은 턴 */
+  lands?: number;
+  landTurn?: number;
 }
 
 export interface GameState {
@@ -64,6 +87,8 @@ export interface GameState {
   log: string[];
   /** 지금 켜져 있는 변이 규칙 */
   mutators: MutatorId[];
+  /** 대지 자원형: 공격 선언 후 막는 쪽의 결정을 기다리는 중 */
+  pending?: { kind: 'block'; attacker: string; defender: PlayerId } | null;
 }
 
 export type TargetRef = { kind: 'leader'; player: PlayerId } | { kind: 'unit'; uid: string };
@@ -73,7 +98,40 @@ export type GameAction =
   | { type: 'attack'; uid: string; target: TargetRef }
   | { type: 'move'; uid: string; slot: { row: Row; index: number } }
   | { type: 'skill'; target?: TargetRef }
+  | { type: 'evolve'; uid: string }
+  | { type: 'set'; iid: string }
+  | { type: 'block'; uid?: string }
   | { type: 'endTurn' };
+
+export const styleOf = (s: GameState): GameStyle => s.rules.style ?? 'growth';
+/** 지금 결정해야 하는 사람(막기 선택 중이면 막는 쪽) */
+export const actor = (s: GameState): PlayerId => (s.pending ? s.pending.defender : s.current);
+/** 화면 표시용 수치(제물 소환형은 배율을 곱함) */
+export const shown = (s: GameState, n: number) => n * (s.rules.statScale ?? 1);
+/** 제물 소환형: 코스트에 따른 필요한 제물 수 */
+export const tributesNeeded = (cost: number) => (cost >= 7 ? 2 : cost >= 5 ? 1 : 0);
+
+const LAND_NAME: Record<Element, string> = { fire: '화산 대지', water: '물가 대지', forest: '숲 대지', light: '빛의 평원', shadow: '그늘 늪', steel: '광맥 대지', neutral: '빈 들판' };
+const LAND_EMOJI: Record<Element, string> = { fire: '🌋', water: '🏝️', forest: '🌲', light: '🌄', shadow: '🌫️', steel: '⛰️', neutral: '🌾' };
+export function landCard(el: Element): Card {
+  return {
+    id: `land_${el}`,
+    name: LAND_NAME[el],
+    category: 'spell',
+    element: el,
+    cost: 0,
+    attack: 0,
+    health: 0,
+    rarity: 'common',
+    keywords: [],
+    effects: [],
+    tags: ['대지'],
+    flavor: '한 턴에 한 장. 놓으면 최대 에테르 +1.',
+    source: 'token',
+    emoji: LAND_EMOJI[el],
+    land: true,
+  };
+}
 
 export interface PlayerSetup {
   name: string;
@@ -157,6 +215,16 @@ export function createGame(rules: Rules, a: PlayerSetup, b: PlayerSetup, seed: n
     graveyard: [],
   });
   s.players = [mk(0, a), mk(1, b)];
+  const style = rules.style ?? 'growth';
+  if (style === 'land') {
+    // 덱 두 장에 한 장꼴로 리더 속성의 대지를 섞습니다
+    for (const p of s.players) {
+      const n = Math.round(p.deck.length / 2);
+      for (let i = 0; i < n; i++) p.deck.push({ iid: uid(s, 'h'), card: landCard(p.leader.element) });
+      p.lands = 0;
+      p.landTurn = -1;
+    }
+  }
   for (const p of s.players) {
     for (let i = p.deck.length - 1; i > 0; i--) {
       const j = Math.floor(rand(s) * (i + 1));
@@ -169,8 +237,35 @@ export function createGame(rules: Rules, a: PlayerSetup, b: PlayerSetup, seed: n
   const second = s.players[other(s.current)];
   for (let i = 0; i < rules.startHandFirst; i++) draw(s, first);
   for (let i = 0; i < rules.startHandSecond; i++) draw(s, second);
-  second.hand.push({ iid: uid(s, 'h'), card: DAWN_STONE });
-  log(s, `${first.name} 선공, ${second.name} 후공(여명석 지급)`);
+  if (style === 'land') {
+    // 첫 손패에 대지가 2장은 있도록 덱의 대지와 바꿔 줍니다
+    for (const p of s.players) {
+      let lands = p.hand.filter((h) => h.card.land).length;
+      for (let i = 0; i < p.hand.length && lands < 2; i++) {
+        if (p.hand[i].card.land) continue;
+        const j = p.deck.findIndex((h) => h.card.land);
+        if (j < 0) break;
+        [p.hand[i], p.deck[j]] = [p.deck[j], p.hand[i]];
+        lands++;
+      }
+    }
+  }
+  if (style === 'evolve') {
+    first.evo = 2;
+    first.evoFrom = 9; // 선공은 자기 5번째 턴부터
+    second.evo = 3;
+    second.evoFrom = 8; // 후공은 자기 4번째 턴부터
+    first.evolvedTurn = second.evolvedTurn = -1;
+  }
+  if (style === 'tribute') {
+    first.traps = [];
+    second.traps = [];
+    first.summonTurn = second.summonTurn = -1;
+  }
+  if (style === 'growth' || style === 'evolve') {
+    second.hand.push({ iid: uid(s, 'h'), card: DAWN_STONE });
+    log(s, `${first.name} 선공, ${second.name} 후공(여명석 지급)`);
+  } else log(s, `${first.name} 선공, ${second.name} 후공`);
   startTurn(s);
   return s;
 }
@@ -179,7 +274,7 @@ function draw(s: GameState, p: PlayerState) {
   const c = p.deck.shift();
   if (!c) {
     p.fatigue += 1;
-    log(s, `${p.name}: 덱 소진, 피해 ${p.fatigue}`);
+    log(s, `${p.name}: 덱 소진, 피해 ${shown(s, p.fatigue)}`);
     damageLeader(s, p, p.fatigue);
     return;
   }
@@ -203,8 +298,15 @@ function startTurn(s: GameState) {
       log(s, `변이 규칙 추가: ${MUTATORS[m].name} (${MUTATORS[m].rule})`);
     }
   }
-  p.maxEther = Math.min(s.rules.maxEther, p.maxEther + s.rules.etherPerTurn);
-  p.ether = p.maxEther + (s.mutators.includes('abundance') ? 1 : 0);
+  const style = styleOf(s);
+  if (style === 'tribute') {
+    // 자원이 없는 방식: 에테르 제한이 없다고 보고 소환 횟수·제물로 조절합니다
+    p.maxEther = 99;
+    p.ether = 99;
+  } else {
+    if (style !== 'land') p.maxEther = Math.min(s.rules.maxEther, p.maxEther + s.rules.etherPerTurn);
+    p.ether = p.maxEther + (s.mutators.includes('abundance') ? 1 : 0);
+  }
   const draws = s.rules.drawPerTurn + (s.mutators.includes('doubleDraw') ? 1 : 0);
   for (let i = 0; i < draws; i++) draw(s, p);
   for (const u of units(p)) u.attacksUsed = 0;
@@ -413,14 +515,14 @@ function applyOnce(s: GameState, me: PlayerId, e: Effect, mine: PlayerState, foe
       for (const h of hits) {
         if (h.unit) damageUnit(s, h.unit, e.amount);
         else if (h.leader) damageLeader(s, h.leader, e.amount);
-        log(s, `${name(h)}에게 피해 ${e.amount}`);
+        log(s, `${name(h)}에게 피해 ${shown(s, e.amount)}`);
       }
       break;
     case 'heal':
       for (const h of hits) {
         if (h.unit) h.unit.health = Math.min(h.unit.maxHealth, h.unit.health + e.amount);
         else if (h.leader) h.leader.hp = Math.min(h.leader.maxHp, h.leader.hp + e.amount);
-        log(s, `${name(h)} 체력 ${e.amount} 회복`);
+        log(s, `${name(h)} 체력 ${shown(s, e.amount)} 회복`);
       }
       break;
     case 'draw':
@@ -434,14 +536,14 @@ function applyOnce(s: GameState, me: PlayerId, e: Effect, mine: PlayerState, foe
         h.unit.health += e.amount2 ?? 0;
         h.unit.maxHealth += e.amount2 ?? 0;
         capHealth(s, h.unit);
-        log(s, `${name(h)} +${e.amount}/+${e.amount2 ?? 0}`);
+        log(s, `${name(h)} +${shown(s, e.amount)}/+${shown(s, e.amount2 ?? 0)}`);
       }
       break;
     case 'debuff':
       for (const h of hits) {
         if (!h.unit) continue;
         h.unit.attack = Math.max(0, h.unit.attack - e.amount);
-        log(s, `${name(h)} 공격력 -${e.amount}`);
+        log(s, `${name(h)} 공격력 -${shown(s, e.amount)}`);
       }
       break;
     case 'summon': {
@@ -468,7 +570,7 @@ function applyOnce(s: GameState, me: PlayerId, e: Effect, mine: PlayerState, foe
         if (!slot) break;
         mine[slot.row][slot.index] = makeUnit(s, me, token);
       }
-      log(s, `${mine.name}: ${token.attack}/${token.health} 토큰 소환`);
+      log(s, `${mine.name}: ${shown(s, token.attack)}/${shown(s, token.health)} 토큰 소환`);
       break;
     }
     case 'freeze':
@@ -510,7 +612,7 @@ function applyOnce(s: GameState, me: PlayerId, e: Effect, mine: PlayerState, foe
       break;
     case 'armor':
       mine.armor += e.amount;
-      log(s, `${mine.name}: 방어도 +${e.amount}`);
+      log(s, `${mine.name}: 방어도 +${shown(s, e.amount)}`);
       break;
   }
 }
@@ -518,21 +620,30 @@ function applyOnce(s: GameState, me: PlayerId, e: Effect, mine: PlayerState, foe
 // ───────────────────────── 공격 규칙
 
 export function canAttack(s: GameState, u: Unit): boolean {
-  if (u.owner !== s.current || s.winner !== null) return false;
+  if (u.owner !== s.current || s.winner !== null || s.pending) return false;
+  if (styleOf(s) === 'tribute' && s.turn === 1) return false; // 첫 턴 선공은 공격 불가
   if (u.attack <= 0) return false;
   if (u.frozenUntil >= s.turn) return false;
   if (u.movedTurn === s.turn) return false;
   const f = findUnit(s, u.uid);
   if (!f) return false;
-  if (f.row === 'back' && !has(u, 'ranged')) return false;
+  if (f.row === 'back' && !has(u, 'ranged') && styleOf(s) !== 'land') return false; // 대지 자원형은 열 구분 없이 공격
   if (u.attacksUsed >= 1) return false;
   return attackTargets(s, u).length > 0;
 }
 
 export function attackTargets(s: GameState, u: Unit): TargetRef[] {
   const foe = s.players[other(u.owner)];
-  const fresh = u.summonedTurn === s.turn;
-  if (fresh && !has(u, 'charge') && !has(u, 'rush')) return [];
+  const style = styleOf(s);
+  // 제물 소환형은 소환한 턴에도 바로 공격, 진화형은 진화하면 그 턴에 유닛 공격 가능
+  const fresh = style !== 'tribute' && u.summonedTurn === s.turn;
+  const rushNow = has(u, 'rush') || u.rushTurn === s.turn;
+  if (style === 'land') {
+    // 대지 자원형: 리더만 공격하고, 막을지는 상대가 정함. 기습도 돌격처럼 바로 공격
+    if (fresh && !has(u, 'charge') && !has(u, 'rush')) return [];
+    return [{ kind: 'leader', player: foe.id }];
+  }
+  if (fresh && !has(u, 'charge') && !rushNow) return [];
   const ranged = has(u, 'ranged');
   const frontUnits = foe.front.filter((x): x is Unit => !!x);
   let cands: Unit[];
@@ -553,10 +664,32 @@ export function attackTargets(s: GameState, u: Unit): TargetRef[] {
     cands = guards;
     leaderOk = false;
   }
-  if (fresh && !has(u, 'charge')) leaderOk = false; // 기습: 유닛만
+  if (fresh && !has(u, 'charge')) leaderOk = false; // 기습·진화: 유닛만
   const out: TargetRef[] = cands.map((x) => ({ kind: 'unit', uid: x.uid }));
   if (leaderOk) out.push({ kind: 'leader', player: foe.id });
   return out;
+}
+
+/** 대지 자원형: 지금 공격을 막을 수 있는 유닛(빙결 아님, 이번 턴에 아직 안 막음. 수호는 몇 번이든) */
+export function blockers(s: GameState): Unit[] {
+  if (!s.pending) return [];
+  const d = s.players[s.pending.defender];
+  return units(d).filter((x) => x.frozenUntil < s.turn && (x.blockedTurn !== s.turn || has(x, 'guard')));
+}
+
+// ───────────────────────── 진화
+
+export function canEvolve(s: GameState, u: Unit): boolean {
+  if (styleOf(s) !== 'evolve' || s.winner !== null || s.pending) return false;
+  const p = s.players[s.current];
+  return u.owner === s.current && !u.evolved && (p.evo ?? 0) > 0 && s.turn >= (p.evoFrom ?? Infinity) && p.evolvedTurn !== s.turn;
+}
+
+/** 진화까지 남은 내 턴 수(0이면 지금 가능, 포인트가 없으면 null) */
+export function evolveWait(s: GameState, p: PlayerId): number | null {
+  const P = s.players[p];
+  if ((P.evo ?? 0) <= 0 || P.evoFrom === undefined) return null;
+  return Math.max(0, Math.ceil((P.evoFrom - s.turn) / 2));
 }
 
 // ───────────────────────── 카드 사용
@@ -564,19 +697,37 @@ export function attackTargets(s: GameState, u: Unit): TargetRef[] {
 /** 규칙(카테고리 보정)과 변이 규칙(마지막 빛)을 반영한 실제 코스트 */
 export function effectiveCost(s: GameState, card: Card, player: PlayerId = s.current): number {
   if (card.source === 'token') return card.cost;
+  if (styleOf(s) === 'tribute') return 0;
   let c = card.cost + (s.rules.costMod?.[card.category] ?? 0);
   if (s.mutators.includes('lastLight') && s.players[player].hp <= 10) c -= 1;
   return Math.max(card.category === 'spell' && card.cost > 0 ? 1 : 0, c);
 }
 
+/** 제물 소환형: 자동으로 고를 제물(가장 약한 유닛부터) */
+export function autoTributes(s: GameState, card: Card): Unit[] | null {
+  const need = tributesNeeded(card.cost);
+  if (need === 0) return [];
+  const mine = units(s.players[s.current]).sort((a, b) => a.attack + a.health - (b.attack + b.health));
+  return mine.length >= need ? mine.slice(0, need) : null;
+}
+
 export function playableSlots(s: GameState, card: Card): { row: Row; index: number }[] {
-  if (!isUnit(card.category)) return [];
-  return emptySlots(s.players[s.current]);
+  if (!isUnit(card.category) || s.pending) return [];
+  const p = s.players[s.current];
+  if (styleOf(s) === 'tribute') {
+    if (p.summonTurn === s.turn) return [];
+    const trib = autoTributes(s, card);
+    if (!trib) return [];
+    const freed = trib.map((u) => findUnit(s, u.uid)!).map((f) => ({ row: f.row, index: f.index }));
+    return [...emptySlots(p), ...freed];
+  }
+  return emptySlots(p);
 }
 
 /** 카드를 낼 때 골라야 하는 대상(없으면 빈 배열) */
 export function playTargets(s: GameState, card: Card): TargetRef[] {
-  const me = s.current;
+  const me = actor(s);
+  if (card.land) return [];
   // 장비는 캐릭터에게만 장착합니다(키우는 영웅)
   if (card.category === 'equipment') return equipTargets(s, me);
   const choice = card.effects.find((e) => e.trigger === 'play' && needsChoice(e));
@@ -585,19 +736,32 @@ export function playTargets(s: GameState, card: Card): TargetRef[] {
 }
 
 export function canPlay(s: GameState, hc: HandCard): boolean {
-  const p = s.players[s.current];
-  if (s.winner !== null || effectiveCost(s, hc.card) > p.ether) return false;
+  const me = actor(s);
+  const p = s.players[me];
+  if (s.winner !== null) return false;
+  if (hc.card.land) return !s.pending && styleOf(s) === 'land' && p.landTurn !== s.turn;
+  // 상대 턴(막기 선택 중)에는 마법만 즉시 쓸 수 있음
+  if (s.pending && hc.card.category !== 'spell') return false;
+  if (effectiveCost(s, hc.card, me) > p.ether) return false;
   if (isUnit(hc.card.category)) return playableSlots(s, hc.card).length > 0;
-  if (hc.card.category === 'equipment') return equipTargets(s, s.current).length > 0;
+  if (hc.card.category === 'equipment') return equipTargets(s, me).length > 0;
   // 대상 지정 마법은 대상이 있어야 함
   const choice = hc.card.effects.find((e) => needsChoice(e));
-  if (choice && hc.card.category === 'spell') return choiceTargets(s, s.current, choice.target).length > 0;
+  if (choice && hc.card.category === 'spell') return choiceTargets(s, me, choice.target).length > 0;
   return true;
 }
 
+/** 제물 소환형: 마법을 함정으로 덮어 둘 수 있는지 */
+export function canSet(s: GameState, hc: HandCard): boolean {
+  if (styleOf(s) !== 'tribute' || s.winner !== null || s.pending) return false;
+  return hc.card.category === 'spell' && !hc.card.land && (s.players[s.current].traps?.length ?? 0) < 3;
+}
+
 export function canUseSkill(s: GameState): boolean {
+  if (s.pending) return false;
   const p = s.players[s.current];
-  if (s.winner !== null || p.skillUsedTurn === s.turn || p.ether < s.rules.skillCost) return false;
+  const cost = styleOf(s) === 'tribute' ? 0 : s.rules.skillCost;
+  if (s.winner !== null || p.skillUsedTurn === s.turn || p.ether < cost) return false;
   if (needsChoice(p.leader.skill)) return choiceTargets(s, s.current, p.leader.skill.target).length > 0;
   return true;
 }
@@ -606,11 +770,51 @@ export function canUseSkill(s: GameState): boolean {
 
 export class IllegalAction extends Error {}
 
+/** 공격하는 유닛과 맞는 유닛(또는 리더) 사이의 피해 처리 */
+function strike(s: GameState, u: Unit, target: TargetRef, retaliate = true) {
+  const p = s.players[u.owner];
+  let dealt = 0;
+  if (target.kind === 'leader') {
+    const foe = s.players[target.player];
+    dealt = damageLeader(s, foe, u.attack);
+    log(s, `${u.card.name} → ${foe.name} 리더 ${shown(s, u.attack)} 피해`);
+  } else {
+    const t = findUnit(s, target.uid)!.unit;
+    dealt = damageUnit(s, t, u.attack);
+    if (retaliate) damageUnit(s, u, t.attack);
+    log(s, `${u.card.name} → ${t.card.name} 공격`);
+  }
+  if (has(u, 'lifesteal') && dealt > 0) p.hp = Math.min(p.maxHp, p.hp + dealt);
+}
+
+/** 제물 소환형: 공격받는 쪽에 덮어 둔 함정이 있으면 발동. 공격이 막혔으면 true */
+function springTrap(s: GameState, attacker: Unit): boolean {
+  const foe = s.players[other(attacker.owner)];
+  const i = (foe.traps ?? []).findIndex((t) => t.setTurn < s.turn);
+  if (i < 0) return false;
+  const [trap] = foe.traps!.splice(i, 1);
+  log(s, `${foe.name}: 함정 발동! ${trap.card.name}`);
+  const ref: TargetRef = { kind: 'unit', uid: attacker.uid };
+  for (const e of trap.card.effects) {
+    const aimAtAttacker = e.target === 'chosenEnemy' || e.target === 'chosenEnemyUnit';
+    resolveEffect(s, foe.id, e, undefined, aimAtAttacker ? ref : undefined);
+  }
+  foe.graveyard.push(trap.card);
+  const f = findUnit(s, attacker.uid);
+  if (!f || f.unit.frozenUntil >= s.turn || f.unit.attack <= 0) {
+    log(s, '함정에 걸려 공격이 멈췄습니다');
+    return true;
+  }
+  return false;
+}
+
 export function applyAction(prev: GameState, action: GameAction): GameState {
   if (prev.winner !== null) throw new IllegalAction('게임이 끝났습니다');
   const s: GameState = structuredClone(prev);
-  const me = s.current;
+  const me = actor(s);
   const p = s.players[me];
+  const style = styleOf(s);
+  if (s.pending && action.type !== 'block' && action.type !== 'play') throw new IllegalAction('상대 공격을 막을지 먼저 정하세요');
 
   switch (action.type) {
     case 'endTurn':
@@ -624,9 +828,30 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
       const hc = p.hand[idx];
       if (!canPlay(s, hc)) throw new IllegalAction('낼 수 없는 카드');
       const card = hc.card;
+      if (card.land) {
+        p.hand.splice(idx, 1);
+        p.lands = (p.lands ?? 0) + 1;
+        p.landTurn = s.turn;
+        p.maxEther = Math.min(s.rules.maxEther, p.maxEther + 1);
+        p.ether += 1;
+        log(s, `${p.name}: ${card.name} 놓음(최대 에테르 ${p.maxEther})`);
+        return s;
+      }
       if (isUnit(card.category)) {
-        const slot = action.slot ?? playableSlots(s, card)[0];
-        if (!slot || p[slot.row][slot.index]) throw new IllegalAction('빈 칸이 아님');
+        const legal = playableSlots(s, card);
+        const slot = action.slot && legal.some((x) => x.row === action.slot!.row && x.index === action.slot!.index) ? action.slot : legal[0];
+        if (!slot) throw new IllegalAction('놓을 칸이 없음');
+        if (style === 'tribute') {
+          const trib = autoTributes(s, card) ?? [];
+          for (const t of trib) {
+            const f = findUnit(s, t.uid)!;
+            p[f.row][f.index] = null;
+            if (t.card.source !== 'token') p.graveyard.push(t.card);
+          }
+          if (trib.length) log(s, `${p.name}: ${trib.map((t) => t.card.name).join(', ')}을(를) 제물로 바침`);
+          p.summonTurn = s.turn;
+        }
+        if (p[slot.row][slot.index]) throw new IllegalAction('빈 칸이 아님');
         p.ether -= effectiveCost(s, card);
         p.hand.splice(idx, 1);
         const u = makeUnit(s, me, card);
@@ -651,13 +876,44 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
         p.graveyard.push(card);
         log(s, `${p.name}: ${f.unit.card.name}에게 ${card.name} 장착`);
       } else {
-        p.ether -= effectiveCost(s, card);
+        p.ether -= effectiveCost(s, card, me);
         p.hand.splice(idx, 1);
-        log(s, `${p.name}: ${card.name} 사용`);
+        log(s, `${p.name}: ${card.name} 사용${s.pending ? '(즉시)' : ''}`);
         for (const e of card.effects) resolveEffect(s, me, e, undefined, action.target);
         if (card.source !== 'token') p.graveyard.push(card);
+        // 막기 선택 중에 공격 유닛이 사라졌으면 공격은 무효
+        if (s.pending && !findUnit(s, s.pending.attacker)) {
+          log(s, '공격하던 유닛이 사라져 공격이 무효가 됐습니다');
+          s.pending = null;
+        }
       }
       checkWinner(s);
+      return s;
+    }
+
+    case 'set': {
+      const idx = p.hand.findIndex((h) => h.iid === action.iid);
+      if (idx < 0) throw new IllegalAction('손패에 없는 카드');
+      if (!canSet(s, p.hand[idx])) throw new IllegalAction('덮어 둘 수 없는 카드');
+      const [hc] = p.hand.splice(idx, 1);
+      (p.traps ??= []).push({ iid: hc.iid, card: hc.card, setTurn: s.turn });
+      log(s, `${p.name}: 카드 한 장을 덮어 둠`);
+      return s;
+    }
+
+    case 'evolve': {
+      const f = findUnit(s, action.uid);
+      if (!f || !canEvolve(s, f.unit)) throw new IllegalAction('진화할 수 없음');
+      const u = f.unit;
+      p.evo = (p.evo ?? 0) - 1;
+      p.evolvedTurn = s.turn;
+      u.evolved = true;
+      u.attack += 2;
+      u.health += 2;
+      u.maxHealth += 2;
+      capHealth(s, u);
+      if (u.summonedTurn === s.turn) u.rushTurn = s.turn;
+      log(s, `${p.name}: ${u.card.name} 진화! +2/+2 (남은 진화 ${p.evo})`);
       return s;
     }
 
@@ -669,19 +925,48 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
       const legal = attackTargets(s, u);
       if (!legal.some((t) => sameTarget(t, action.target))) throw new IllegalAction('공격할 수 없는 대상');
       u.attacksUsed += 1;
-      if (has(u, 'stealth')) u.keywords = u.keywords.filter((k) => k !== 'stealth');
-      let dealt = 0;
-      if (action.target.kind === 'leader') {
-        const foe = s.players[action.target.player];
-        dealt = damageLeader(s, foe, u.attack);
-        log(s, `${u.card.name} → ${foe.name} 리더 ${u.attack} 피해`);
-      } else {
-        const t = findUnit(s, action.target.uid)!.unit;
-        dealt = damageUnit(s, t, u.attack);
-        if (!has(u, 'ranged')) damageUnit(s, u, t.attack);
-        log(s, `${u.card.name} → ${t.card.name} 공격`);
+      const sneaky = has(u, 'stealth');
+      if (sneaky) u.keywords = u.keywords.filter((k) => k !== 'stealth');
+      if (style === 'tribute' && springTrap(s, u)) {
+        cleanupDead(s);
+        checkWinner(s);
+        return s;
       }
-      if (has(u, 'lifesteal') && dealt > 0) p.hp = Math.min(p.maxHp, p.hp + dealt);
+      if (style === 'land') {
+        // 위장한 유닛의 공격은 막을 수 없음
+        s.pending = { kind: 'block', attacker: u.uid, defender: other(me) };
+        if (sneaky || blockers(s).length === 0) {
+          s.pending = null;
+          strike(s, u, action.target);
+        } else {
+          log(s, `${u.card.name} 공격 선언 → ${s.players[other(me)].name}이(가) 막을지 고릅니다`);
+          return s;
+        }
+      } else strike(s, u, action.target, !has(u, 'ranged'));
+      cleanupDead(s);
+      checkWinner(s);
+      return s;
+    }
+
+    case 'block': {
+      if (!s.pending) throw new IllegalAction('막을 공격이 없음');
+      const att = findUnit(s, s.pending.attacker)?.unit;
+      const def = s.players[s.pending.defender];
+      if (!att) {
+        s.pending = null;
+        return s;
+      }
+      if (action.uid) {
+        if (!blockers(s).some((b) => b.uid === action.uid)) throw new IllegalAction('막을 수 없는 유닛');
+        const b = findUnit(s, action.uid)!.unit;
+        b.blockedTurn = s.turn;
+        s.pending = null;
+        log(s, `${b.card.name}이(가) 막음`);
+        strike(s, att, { kind: 'unit', uid: b.uid });
+      } else {
+        s.pending = null;
+        strike(s, att, { kind: 'leader', player: def.id });
+      }
       cleanupDead(s);
       checkWinner(s);
       return s;
@@ -694,7 +979,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
       if (f.row === action.slot.row) throw new IllegalAction('다른 열로만 이동');
       if (f.unit.attacksUsed > 0) throw new IllegalAction('공격한 유닛은 이동 불가');
       if (p[action.slot.row][action.slot.index]) throw new IllegalAction('빈 칸이 아님');
-      p.ether -= s.rules.moveCost;
+      if (style !== 'tribute') p.ether -= s.rules.moveCost;
       p[f.row][f.index] = null;
       p[action.slot.row][action.slot.index] = f.unit;
       f.unit.movedTurn = s.turn;
@@ -704,7 +989,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
 
     case 'skill': {
       if (!canUseSkill(s)) throw new IllegalAction('리더 스킬 사용 불가');
-      p.ether -= s.rules.skillCost;
+      if (style !== 'tribute') p.ether -= s.rules.skillCost;
       p.skillUsedTurn = s.turn;
       log(s, `${p.name}: 리더 스킬 ${p.leader.skillName}`);
       resolveEffect(s, me, p.leader.skill, undefined, action.target);

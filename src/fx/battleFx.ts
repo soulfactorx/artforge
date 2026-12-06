@@ -82,6 +82,8 @@ export interface FxContext {
   cardFx: Record<string, CardFx>;
   /** 이긴 쪽 효과음 기준(사람 시점) */
   me: PlayerId;
+  /** 숫자 표시 배율(제물 소환형 500) */
+  scale?: number;
 }
 
 /** 이전 상태에서 다음 상태로 바뀔 때의 연출. action은 이번 변화를 만든 행동(모르면 undefined) */
@@ -134,6 +136,11 @@ export function playBattleFx(prev: GameState, next: GameState, action: GameActio
     const tk = action.target ? (action.target.kind === 'leader' ? leaderKey(action.target.player) : unitKey(action.target.uid)) : leaderKey(actor);
     mainFx = { effect: ELEMENT_FX[prev.players[actor].leader.element], sound: 'magic', color: ELEMENT_COLOR[prev.players[actor].leader.element], at: tk };
     hitAt = 120;
+  } else if (action?.type === 'evolve') {
+    const u = after.get(action.uid);
+    mainFx = { effect: 'light', sound: 'light', color: u ? ELEMENT_COLOR[u.card.element] : '#fff3b0', at: unitKey(action.uid) };
+  } else if (action?.type === 'set') {
+    sfx('play');
   } else if (action?.type === 'endTurn') {
     sfx('turn');
   }
@@ -175,7 +182,7 @@ export function playBattleFx(prev: GameState, next: GameState, action: GameActio
       if (h.delta < 0) {
         biggest = Math.max(biggest, -h.delta);
         if (visual) {
-          floatText(c.x, c.y, `${h.delta}`, -h.delta >= 5 ? 'big' : 'dmg');
+          floatText(c.x, c.y, `${h.delta * (ctx.scale ?? 1)}`, -h.delta >= 5 ? 'big' : 'dmg');
           if (el) {
             el.classList.remove('flash');
             void (el as HTMLElement).offsetWidth;
@@ -185,7 +192,7 @@ export function playBattleFx(prev: GameState, next: GameState, action: GameActio
           }
         }
       } else if (visual) {
-        floatText(c.x, c.y, `+${h.delta}`, 'heal');
+        floatText(c.x, c.y, `+${h.delta * (ctx.scale ?? 1)}`, 'heal');
         if (!mainFx || mainFx.at !== h.k) burst('heal', c.x, c.y, '#7dffa0', 0.6 * power);
       }
     }

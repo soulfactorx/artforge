@@ -14,14 +14,18 @@ interface Props {
   highlight?: boolean;
   onClick?: () => void;
   badges?: string[];
+  /** 대전 방식에 따른 수치 표시 배율(제물 소환형 500) */
+  scale?: number;
+  /** 코스트 자리 표시를 바꿀 때(제물 소환형: 레벨·제물) */
+  costLabel?: string;
 }
 
-export function CardView({ card, size = 'md', attack, health, maxHealth, dim, selected, highlight, onClick, badges }: Props) {
+export function CardView({ card, size = 'md', attack, health, maxHealth, dim, selected, highlight, onClick, badges, scale = 1, costLabel }: Props) {
   const color = ELEMENT_COLOR[card.element];
   const unit = isUnit(card.category);
-  const a = attack ?? card.attack;
-  const h = health ?? card.health;
-  const lines = cardEffectLines(card.effects, card.category === 'spell');
+  const a = (attack ?? card.attack) * scale;
+  const h = (health ?? card.health) * scale;
+  const lines = cardEffectLines(card.effects, card.category === 'spell', scale);
   return (
     <div
       className={`card card-${size} rarity-${card.rarity} ${dim ? 'dim' : ''} ${selected ? 'selected' : ''} ${highlight ? 'highlight' : ''} ${onClick ? 'clickable' : ''}`}
@@ -32,7 +36,7 @@ export function CardView({ card, size = 'md', attack, health, maxHealth, dim, se
       <div className="card-bg">
         {card.image ? <img src={card.image.thumb} alt="" draggable={false} /> : <span className="card-emoji">{card.emoji ?? '✨'}</span>}
       </div>
-      <div className="card-cost">{card.cost}</div>
+      {!card.land && <div className="card-cost">{costLabel ?? card.cost}</div>}
       {card.privateOnly && <span className="card-private">개인용</span>}
       <div className={`card-info ${unit || card.category === 'equipment' ? 'has-stats' : ''}`}>
         <div className="card-name">{card.name}</div>
@@ -54,7 +58,7 @@ export function CardView({ card, size = 'md', attack, health, maxHealth, dim, se
       {(unit || card.category === 'equipment') && (
         <div className="card-stats">
           <span className="stat-atk">{card.category === 'equipment' ? `+${a}` : a}</span>
-          <span className={`stat-hp ${maxHealth !== undefined && h < maxHealth ? 'hurt' : ''}`}>{card.category === 'equipment' ? `+${h}` : h}</span>
+          <span className={`stat-hp ${maxHealth !== undefined && h < maxHealth * scale ? 'hurt' : ''}`}>{card.category === 'equipment' ? `+${h}` : h}</span>
         </div>
       )}
       {badges && badges.length > 0 && (

@@ -101,6 +101,8 @@ export interface Card {
   source: CardSource;
   /** 샘플 카드의 대체 그림 */
   emoji?: string;
+  /** 대지 자원형에서 자동으로 덱에 들어가는 대지 카드 */
+  land?: boolean;
   image?: CardImage;
   /** 카드 생성 근거(분석 리포트) */
   origin?: CardOrigin;
@@ -148,7 +150,15 @@ export interface Deck {
 /** 8.1 변이 규칙 */
 export type MutatorId = 'abundance' | 'smallGiants' | 'swap' | 'revealHand' | 'lastLight' | 'doubleDraw' | 'glassCannon';
 
+/** 대전 방식: 마나 성장형(기본), 진화형, 제물 소환형, 대지 자원형 */
+export type GameStyle = 'growth' | 'evolve' | 'tribute' | 'land';
+export const GAME_STYLES: GameStyle[] = ['growth', 'evolve', 'tribute', 'land'];
+
 export interface Rules {
+  /** 대전 방식(없으면 마나 성장형) */
+  style?: GameStyle;
+  /** 화면에 보이는 수치 배율(제물 소환형은 500: 생명력 16 → 8000) */
+  statScale?: number;
   leaderHp: number;
   deckSize: number;
   copies: number;

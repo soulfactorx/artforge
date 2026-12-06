@@ -1,6 +1,6 @@
 // 처음 하는 사람을 위한 게임 설명
-import { KEYWORD_LABEL, KEYWORD_RULE } from '../engine/labels';
-import type { Keyword } from '../engine/types';
+import { KEYWORD_LABEL, KEYWORD_RULE, STYLE_DESC, STYLE_LABEL } from '../engine/labels';
+import { GAME_STYLES, type Keyword } from '../engine/types';
 import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
 import type { Page } from './App';
 
@@ -15,6 +15,7 @@ const TOC: [string, string][] = [
   ['howto-deck', '덱 짜기'],
   ['howto-forge', '카드 만들기'],
   ['howto-ai', 'AI 상대·되돌리기'],
+  ['howto-styles', '대전 방식'],
   ['howto-rules', '규칙 프리셋'],
   ['howto-controls', '조작법'],
   ['howto-settings', '꾸미기·백업·디버그'],
@@ -213,6 +214,29 @@ export function HowToPage({ go }: { go: (p: Page) => void }) {
             <b>되돌리기:</b> 대전 설정에서 “되돌리기 허용”을 켜면 ↶로 방금 한 수를, “지난 턴으로”로 내 지난 턴 시작으로 돌아갈 수 있습니다. 판 전체를 그대로 저장해 두는
             방식이라 다시 해도 같은 카드를 뽑고 무작위 결과도 같습니다.
           </li>
+        </ul>
+      </section>
+
+      <section id="howto-styles">
+        <h3>대전 방식</h3>
+        <p>
+          같은 카드와 덱으로 진행 방식이 다른 네 가지 대전을 할 수 있어요. 대전을 시작할 때 규칙 프리셋(진화 결투, 제물 소환 결투, 대지 결투)을 고르거나,
+          <button className="link" onClick={() => go('rules')}>규칙</button>에서 “대전 방식”을 바꿔 나만의 규칙을 만드세요. 카드 능력치는 같은 예산 공식에서 나온 값을 방식에 맞게 그대로 씁니다.
+        </p>
+        <table className="kv">
+          <tbody>
+            {GAME_STYLES.map((g) => (
+              <tr key={g}>
+                <th>{STYLE_LABEL[g]}</th>
+                <td>{STYLE_DESC[g]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <ul>
+          <li><b>진화:</b> 내 유닛을 누르고 “🌟 진화”를 누릅니다. 리더 옆 🌟 숫자가 남은 진화 포인트, 괄호 안은 쓸 수 있을 때까지 남은 내 턴 수예요.</li>
+          <li><b>제물·함정:</b> 코스트 5 이상 유닛을 고르면 가장 약한 내 유닛이 자동으로 제물로 정해져요(안내 줄에 이름이 나와요). 마법을 고르고 “🂠 덮어 두기”를 누르면 함정이 되어 다음 상대 턴에 공격받을 때 공격한 유닛을 노려 발동해요. 수치는 500배로 보여요(생명력 8000).</li>
+          <li><b>막기:</b> 대지 결투에서 상대가 공격하면 내가 막을 유닛을 누르거나 “막지 않기”를 고릅니다. 이때 마법을 바로 쓸 수도 있어요. 위장한 유닛의 공격은 막을 수 없고, 수호 유닛은 한 턴에 여러 번 막을 수 있어요.</li>
         </ul>
       </section>
 

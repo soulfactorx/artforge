@@ -2,7 +2,7 @@
 // 전체 게임 세트(.artforge-set.json): 내 카드·덱·규칙·리더·플레이어·카드별 이펙트·배경·설정을 한 파일로.
 // AI 모델 등록과 API 키는 절대 넣지 않습니다. 가져오는 파일은 플레이어 파일과 같은 수준으로 모두 검사합니다.
 import { clampRules, RULE_FIELDS, STANDARD_RULES } from '../data/presets';
-import { CATEGORIES, ELEMENTS, type Card, type CardOrigin, type Deck, type Element, type LeaderDef, type MutatorId, type RulePreset, type Rules } from '../engine/types';
+import { CATEGORIES, ELEMENTS, GAME_STYLES, type Card, type CardOrigin, type Deck, type Element, type LeaderDef, type MutatorId, type RulePreset, type Rules } from '../engine/types';
 import type { Persona } from '../ai/personas';
 import {
   cleanText,
@@ -139,6 +139,8 @@ function validateRules(v: unknown, what: string): Rules {
   const r = { ...STANDARD_RULES } as Rules;
   for (const f of RULE_FIELDS) if (o[f.key] !== undefined) (r[f.key] as number) = num(o[f.key], -1e6, 1e6, `${what} ${f.label}`);
   r.enforceElements = bool(o.enforceElements, STANDARD_RULES.enforceElements);
+  if (o.style !== undefined) r.style = oneOf(o.style, GAME_STYLES, `${what} 대전 방식`);
+  if (o.statScale !== undefined) r.statScale = int(o.statScale, 1, 1000, `${what} 수치 배율`);
   if (o.bannedCategories !== undefined) r.bannedCategories = [...new Set(list(o.bannedCategories, 4, `${what} 금지 카테고리`).map((c) => oneOf(c, CATEGORIES, `${what} 금지 카테고리`)))];
   if (o.costMod !== undefined) {
     const m = obj(o.costMod, `${what} 코스트 보정`);

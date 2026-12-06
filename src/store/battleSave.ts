@@ -57,8 +57,11 @@ function strip(v: Json, imgs: Record<string, unknown>): Json {
     for (const k of Object.keys(o)) {
       const val = o[k];
       if (k === 'image' && val && typeof val === 'object' && typeof (val as { thumb?: unknown }).thumb === 'string' && typeof o.id === 'string') {
-        imgs[o.id] = val;
-        out[k] = { ref: o.id };
+        // 토큰은 id가 같아도 그림이 다를 수 있어 그림 내용 일부를 키에 섞습니다
+        const th = (val as { thumb: string }).thumb;
+        const key = `${o.id}|${th.length}|${th.slice(-24)}`;
+        imgs[key] = val;
+        out[k] = { ref: key };
       } else out[k] = strip(val, imgs);
     }
     return out;

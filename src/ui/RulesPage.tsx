@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { clampRules, RULE_FIELDS, STANDARD_RULES } from '../data/presets';
 import { newId } from '../engine/designer';
-import { CATEGORY_LABEL } from '../engine/labels';
-import { CATEGORIES, type Category, type MutatorId, type RulePreset, type Rules } from '../engine/types';
+import { CATEGORY_LABEL, STYLE_DESC, STYLE_LABEL } from '../engine/labels';
+import { CATEGORIES, GAME_STYLES, type Category, type GameStyle, type MutatorId, type RulePreset, type Rules } from '../engine/types';
 import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
 import { actions, useApp } from '../store/store';
 import { allPresets } from './lookup';
@@ -54,6 +54,27 @@ export function RulesPage() {
             설명
             <input value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value.slice(0, 80) })} />
           </label>
+          <label>
+            대전 방식
+            <select
+              value={edit.rules.style ?? 'growth'}
+              onChange={(e) => {
+                const style = e.target.value as GameStyle;
+                setEdit({ ...edit, rules: { ...edit.rules, style, statScale: style === 'tribute' ? edit.rules.statScale ?? 500 : undefined } });
+              }}
+            >
+              {GAME_STYLES.map((g) => (
+                <option key={g} value={g}>{STYLE_LABEL[g]}</option>
+              ))}
+            </select>
+            <small className="muted">{STYLE_DESC[edit.rules.style ?? 'growth']}</small>
+          </label>
+          {edit.rules.style === 'tribute' && (
+            <label>
+              수치 표시 배율 <small>(1~1000, 체력 16 × 500 = 8000)</small>
+              <input type="number" min={1} max={1000} value={edit.rules.statScale ?? 500} onChange={(e) => setEdit({ ...edit, rules: { ...edit.rules, statScale: Number(e.target.value) } })} />
+            </label>
+          )}
           <div className="rule-grid">
             {RULE_FIELDS.map((f) => (
               <label key={f.key}>
@@ -141,7 +162,8 @@ export function RulesPage() {
 
 /** 프리셋의 특수 규칙을 한 줄로 */
 export function ruleSummary(r: Rules): string {
-  const parts = [`체력 ${r.leaderHp}`, `덱 ${r.deckSize}장`, `같은 카드 ${r.copies}장`, `시작 에테르 ${r.startEther}/${r.maxEther}`];
+  const k = r.statScale ?? 1;
+  const parts = [STYLE_LABEL[r.style ?? 'growth'], `체력 ${r.leaderHp * k}`, `덱 ${r.deckSize}장`, `같은 카드 ${r.copies}장`, `시작 에테르 ${r.startEther}/${r.maxEther}`];
   if (r.drawPerTurn !== 1) parts.push(`턴당 ${r.drawPerTurn}장`);
   if (r.frontSlots !== 3 || r.backSlots !== 3) parts.push(`전열 ${r.frontSlots}·후열 ${r.backSlots}`);
   if (!r.enforceElements) parts.push('속성 제한 없음');

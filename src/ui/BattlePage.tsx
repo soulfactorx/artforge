@@ -17,9 +17,17 @@ import { isUnit } from '../engine/budget';
 import { autoComplete, validateDeck } from '../engine/deck';
 import { needsChoice } from '../engine/designer';
 import {
+  actor,
   applyAction,
   attackTargets,
+  autoTributes,
+  blockers,
   canAttack,
+  canEvolve,
+  canSet,
+  evolveWait,
+  styleOf,
+  tributesNeeded,
   canPlay,
   canUseSkill,
   choiceTargets,
@@ -350,9 +358,12 @@ function Board({
 
   const human = (p: PlayerId) => !s.players[p].isAI;
   // 시점: 핫시트면 지금 차례인 사람, AI 대전이면 0번(사람)
-  const me: PlayerId = mode === 'hotseat' ? s.current : 0;
+  const who = actor(s); // 막기 선택 중이면 막는 쪽
+  const style = styleOf(s);
+  const k = s.rules.statScale ?? 1;
+  const me: PlayerId = mode === 'hotseat' ? who : 0;
   const foe: PlayerId = me === 0 ? 1 : 0;
-  const myTurn = s.current === me && human(s.current) && s.winner === null;
+  const myTurn = who === me && human(who) && s.winner === null;
 
   const act = (a: GameAction) => {
     try {
@@ -363,7 +374,7 @@ function Board({
       setS(next);
       setSel(null);
       setErr('');
-      if (mode === 'hotseat' && a.type === 'endTurn' && next.winner === null) setHandoff(true);
+      if (mode === 'hotseat' && next.winner === null && (a.type === 'endTurn' || actor(next) !== actor(s))) setHandoff(true);
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -402,7 +413,7 @@ function Board({
     if (prev !== s && !fxSkip.current) {
       const fa = fxAction.current;
       try {
-        playBattleFx(prev, s, fa && fa.from === prev ? fa.action : undefined, { root: boardRef.current, rects: fxRects.current, settings: fxSettings.current, cardFx: cardFxRef.current, me });
+        playBattleFx(prev, s, fa && fa.from === prev ? fa.action : undefined, { root: boardRef.current, rects: fxRects.current, settings: fxSettings.current, cardFx: cardFxRef.current, me, scale: s.rules.statScale ?? 1 });
       } catch (e) {
         console.warn('fx', e);
       }
@@ -492,14 +503,14 @@ function Board({
     const last = turnStarts.current[turnStarts.current.length - 1];
     if (!last || last.turn !== s.turn) turnStarts.current.push(s);
   }, [s]);
-  const canUndoAction = !!allowUndo && myTurn && history.current.length > 0 && history.current[history.current.length - 1].turn === s.turn;
+  const canUndoAction = !!allowUndo && myTurn && !s.pending && history.current.length > 0 && history.current[history.current.length - 1].turn === s.turn;
   const prevTurnStart = (() => {
     const list = turnStarts.current.filter((x) => x.current === s.current || mode === 'ai');
     // 지금 턴의 시작이 아닌, 그 전 내 턴의 시작
     const earlier = list.filter((x) => x.turn < s.turn);
     return earlier[earlier.length - 1];
   })();
-  const canUndoTurn = !!allowUndo && myTurn && !!prevTurnStart;
+  const canUndoTurn = !!allowUndo && myTurn && !s.pending && !!prevTurnStart;
   const restore = (target: GameState) => {
     aiState.current.spoke = true; // 되돌린 변화에는 대사로 반응하지 않음
     fxSkip.current = true; // 되돌리기는 연출 없이
@@ -520,7 +531,7 @@ function Board({
 
   // AI 차례 진행: 등록한 모델이면 모델에게 묻고, 실패하면 기본 AI로
   useEffect(() => {
-    if (s.winner !== null || human(s.current)) return;
+    if (s.winner !== null || human(actor(s))) return;
     let cancelled = false;
     const ctrl = new AbortController();
     const st = aiState.current;
@@ -586,7 +597,7 @@ function Board({
     setLeft(s.rules.turnSeconds);
   }, [s.turn, s.rules.turnSeconds]);
   useEffect(() => {
-    if (!s.rules.turnSeconds || !myTurn || handoff) return;
+    if (!s.rules.turnSeconds || !myTurn || handoff || s.pending) return;
     if (left <= 0) {
       act({ type: 'endTurn' });
       return;
@@ -603,6 +614,10 @@ function Board({
   const { targets, slots } = useMemo(() => {
     const targets = new Set<string>();
     const slots = new Set<string>();
+    if (myTurn && s.pending && !sel) {
+      for (const b of blockers(s)) targets.add(`U${b.uid}`);
+      return { targets, slots };
+    }
     if (!myTurn || !sel) return { targets, slots };
     const P = s.players[me];
     if (sel.kind === 'hand') {
@@ -614,7 +629,7 @@ function Board({
     } else if (sel.kind === 'unit') {
       const f = findUnit(s, sel.uid);
       if (f && canAttack(s, f.unit)) for (const t of attackTargets(s, f.unit)) targets.add(key(t));
-      if (f && P.ether >= s.rules.moveCost && f.unit.attacksUsed === 0) {
+      if (f && !s.pending && f.unit.owner === me && (P.ether >= s.rules.moveCost || style === 'tribute') && f.unit.attacksUsed === 0) {
         const other: Row = f.row === 'front' ? 'back' : 'front';
         P[other].forEach((u, i) => !u && slots.add(`move-${other}${i}`));
       }
@@ -636,10 +651,10 @@ function Board({
     // 모바일에서는 지금 낼 수 없는 카드를 누르면 설명을 크게 보여 줍니다
     if (mobile && (!myTurn || !canPlay(s, hc))) setPeek(hc.card);
     if (!myTurn) return;
-    if (!canPlay(s, hc)) return setErr(effectiveCost(s, hc.card, me) > s.players[me].ether ? '에테르가 부족합니다' : '지금은 낼 수 없습니다');
+    if (!canPlay(s, hc) && !canSet(s, hc)) return setErr(effectiveCost(s, hc.card, me) > s.players[me].ether ? '에테르가 부족합니다' : '지금은 낼 수 없습니다');
     if (sel?.kind === 'hand' && sel.iid === iid) return setSel(null);
     const c = hc.card;
-    if (!isUnit(c.category) && c.category !== 'equipment' && playTargets(s, c).length === 0) {
+    if (!isUnit(c.category) && c.category !== 'equipment' && playTargets(s, c).length === 0 && !canSet(s, hc)) {
       return act({ type: 'play', iid });
     }
     setSel({ kind: 'hand', iid });
@@ -659,6 +674,10 @@ function Board({
 
   const clickUnit = (u: Unit) => {
     if (!myTurn) return;
+    if (s.pending && !sel) {
+      if (targets.has(`U${u.uid}`)) act({ type: 'block', uid: u.uid });
+      return;
+    }
     if (targets.has(`U${u.uid}`)) return clickTarget({ kind: 'unit', uid: u.uid });
     if (u.owner === me) setSel(sel?.kind === 'unit' && sel.uid === u.uid ? null : { kind: 'unit', uid: u.uid });
   };
@@ -681,7 +700,9 @@ function Board({
           if (u.barrier) badges.push('🛡');
           if (u.frozenUntil >= s.turn) badges.push('❄');
           if (u.keywords.includes('stealth')) badges.push('👁‍🗨');
-          if (side === s.current && u.summonedTurn === s.turn && !u.keywords.includes('charge') && !u.keywords.includes('rush')) badges.push('💤');
+          if (side === s.current && style !== 'tribute' && u.summonedTurn === s.turn && !u.keywords.includes('charge') && !u.keywords.includes('rush') && u.rushTurn !== s.turn) badges.push('💤');
+          if (u.evolved) badges.push('🌟');
+          if (s.pending?.attacker === u.uid) badges.push('⚔');
           const ready = side === me && myTurn && canAttack(s, u);
           return (
             <div key={i} data-uid={u.uid} className={`unit ${ready ? 'ready' : ''}`} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
@@ -691,6 +712,7 @@ function Board({
                 attack={u.attack}
                 health={u.health}
                 maxHealth={u.maxHealth}
+                scale={k}
                 selected={sel?.kind === 'unit' && sel.uid === u.uid}
                 highlight={targets.has(`U${u.uid}`)}
                 onClick={() => clickUnit(u)}
@@ -722,9 +744,15 @@ function Board({
         <div className="leader-info">
           <b>{P.name}</b> <small>{P.leader.name}</small>
           <div className="leader-stats">
-            <span className="hp">❤ {P.hp}</span>
-            {P.armor > 0 && <span className="armor">🛡 {P.armor}</span>}
-            <span className="ether">💧 {P.ether}/{P.maxEther}</span>
+            <span className="hp">❤ {P.hp * k}</span>
+            {P.armor > 0 && <span className="armor">🛡 {P.armor * k}</span>}
+            {style !== 'tribute' && <span className="ether">💧 {P.ether}/{P.maxEther}</span>}
+            {style === 'land' && <span title="깔아 둔 대지">⛰ {P.lands ?? 0}</span>}
+            {style === 'tribute' && <span title="이번 턴 일반 소환">{P.summonTurn === s.turn ? '🌀 소환함' : '🌀 소환 가능'}</span>}
+            {style === 'tribute' && (P.traps?.length ?? 0) > 0 && <span title="덮어 둔 카드(함정)">🂠 함정 {P.traps!.length}</span>}
+            {style === 'evolve' && (P.evo ?? 0) > 0 && (
+              <span title="진화 포인트">🌟 {P.evo}{evolveWait(s, side) ? ` (${evolveWait(s, side)}턴 뒤)` : ''}</span>
+            )}
             <span>🂠 {P.deck.length}</span>
             <span>✋ {P.hand.length}</span>
           </div>
@@ -741,11 +769,11 @@ function Board({
             }}
           >
             {mobile ? (
-              <>⚡ {P.leader.skillName} <b>{s.rules.skillCost}</b></>
+              <>⚡ {P.leader.skillName} <b>{style === 'tribute' ? 0 : s.rules.skillCost}</b></>
             ) : (
               <>
-                {P.leader.skillName} ({s.rules.skillCost})<br />
-                <small>{effectText(P.leader.skill, { bare: true })}</small>
+                {P.leader.skillName} ({style === 'tribute' ? 0 : s.rules.skillCost})<br />
+                <small>{effectText(P.leader.skill, { bare: true, scale: k })}</small>
               </>
             )}
           </button>
@@ -757,7 +785,8 @@ function Board({
   if (handoff && s.winner === null) {
     return (
       <div className="page center">
-        <h2>{s.players[s.current].name} 차례입니다</h2>
+        <h2>{s.players[who].name} 차례입니다</h2>
+        {s.pending && <p>상대의 공격을 막을지 정해 주세요.</p>}
         <p className="muted">상대는 화면을 보지 말아 주세요.</p>
         <button className="primary big" onClick={() => setHandoff(false)}>준비됐어요</button>
       </div>
@@ -766,7 +795,7 @@ function Board({
 
   const P = s.players[me];
   const F = s.players[foe];
-  const pendingHint =
+  const pendingHint0 =
     sel?.kind === 'hand'
       ? sel.slot
         ? '효과 대상을 고르세요'
@@ -780,6 +809,36 @@ function Board({
           ? '스킬 대상을 고르세요'
           : '';
 
+  // 대전 방식별 버튼: 진화, 함정 덮기, 마법 사용, 막지 않기
+  const selUnit = sel?.kind === 'unit' ? findUnit(s, sel.uid)?.unit : undefined;
+  const selHand = sel?.kind === 'hand' ? P.hand.find((h) => h.iid === sel.iid) : undefined;
+  const styleButtons = myTurn ? (
+    <>
+      {s.pending && !sel && (
+        <button className="primary" onClick={() => act({ type: 'block' })}>막지 않기</button>
+      )}
+      {selUnit && canEvolve(s, selUnit) && (
+        <button className="primary" onClick={() => act({ type: 'evolve', uid: selUnit.uid })}>🌟 진화 +{2 * k}/+{2 * k}</button>
+      )}
+      {selHand && canSet(s, selHand) && <button onClick={() => act({ type: 'set', iid: selHand.iid })}>🂠 덮어 두기</button>}
+      {selHand && style === 'tribute' && selHand.card.category === 'spell' && canPlay(s, selHand) && playTargets(s, selHand.card).length === 0 && (
+        <button className="primary" onClick={() => act({ type: 'play', iid: selHand.iid })}>▶ 사용</button>
+      )}
+    </>
+  ) : null;
+  const pendingAttacker = s.pending ? findUnit(s, s.pending.attacker)?.unit : undefined;
+  const blockHint =
+    s.pending && pendingAttacker
+      ? myTurn
+        ? `${pendingAttacker.card.name}(공격 ${pendingAttacker.attack * k})의 공격! 막을 내 유닛을 누르거나, 마법을 쓰거나, 막지 않기`
+        : `${s.players[s.pending.defender].name}이(가) 막을지 고르는 중…`
+      : '';
+  const tributeHint =
+    selHand && style === 'tribute' && isUnit(selHand.card.category) && tributesNeeded(selHand.card.cost) > 0
+      ? ` (제물 ${tributesNeeded(selHand.card.cost)}: ${(autoTributes(s, selHand.card) ?? []).map((u) => u.card.name).join(', ') || '부족'})`
+      : '';
+
+  const pendingHint = blockHint && !sel ? blockHint : pendingHint0 ? pendingHint0 + tributeHint : '';
   const selectedCard =
     sel?.kind === 'hand' ? P.hand.find((h) => h.iid === sel.iid)?.card : sel?.kind === 'unit' ? findUnit(s, sel.uid)?.unit.card : undefined;
   const winnerModal = s.winner !== null && (
@@ -809,12 +868,13 @@ function Board({
               )}
             </div>
             {selectedCard && <button onClick={() => setPeek(selectedCard)} aria-label="카드 자세히">ⓘ</button>}
+            {styleButtons}
             {sel && <button onClick={() => setSel(null)}>취소</button>}
             {allowUndo && (
               <button disabled={!canUndoAction} onClick={undoAction} aria-label="한 수 되돌리기">↶</button>
             )}
             <button onClick={() => setMenu(true)} aria-label="메뉴">☰{s.mutators.length > 0 ? ` ${s.mutators.length}` : ''}</button>
-            <button className="primary end-turn" disabled={!myTurn} onClick={() => act({ type: 'endTurn' })}>
+            <button className="primary end-turn" disabled={!myTurn || !!s.pending} onClick={() => act({ type: 'endTurn' })}>
               턴 종료
             </button>
           </div>
@@ -825,9 +885,10 @@ function Board({
           {P.hand.map((h) => (
             <div key={h.iid} onContextMenu={(e) => { e.preventDefault(); setPeek(h.card); }}>
               <CardView
-                card={{ ...h.card, cost: effectiveCost(s, h.card, me) }}
+                card={{ ...h.card, cost: style === 'tribute' ? h.card.cost : effectiveCost(s, h.card, me) }}
+                scale={k}
                 size="sm"
-                dim={!myTurn || !canPlay(s, h)}
+                dim={!myTurn || (!canPlay(s, h) && !canSet(s, h))}
                 selected={sel?.kind === 'hand' && sel.iid === h.iid}
                 onClick={() => clickHand(h.iid)}
               />
@@ -840,7 +901,7 @@ function Board({
         {peek && (
           <div className="modal-bg" onClick={() => setPeek(null)}>
             <div className="peek">
-              <CardView card={peek} size="lg" />
+              <CardView card={peek} size="lg" scale={k} />
               <small className="muted">아무 곳이나 누르면 닫힙니다</small>
             </div>
           </div>
@@ -956,7 +1017,7 @@ function Board({
         {s.mutators.includes('revealHand') ? (
           <div className="foe-hand revealed">
             {F.hand.map((h) => (
-              <CardView key={h.iid} card={{ ...h.card, cost: effectiveCost(s, h.card, foe) }} size="sm" />
+              <CardView key={h.iid} card={{ ...h.card, cost: style === 'tribute' ? h.card.cost : effectiveCost(s, h.card, foe) }} size="sm" scale={k} />
             ))}
           </div>
         ) : (
@@ -975,6 +1036,7 @@ function Board({
             </span>
           )}
           {pendingHint && <span className="hint">{pendingHint}</span>}
+          {styleButtons}
           {sel && <button onClick={() => setSel(null)}>취소</button>}
           {err && <span className="error">{err}</span>}
           {aiNotice && <span className="notice small">{aiNotice}</span>}
@@ -986,9 +1048,10 @@ function Board({
           {P.hand.map((h) => (
             <CardView
               key={h.iid}
-              card={{ ...h.card, cost: effectiveCost(s, h.card, me) }}
+              card={{ ...h.card, cost: style === 'tribute' ? h.card.cost : effectiveCost(s, h.card, me) }}
+                scale={k}
               size="md"
-              dim={!myTurn || !canPlay(s, h)}
+              dim={!myTurn || (!canPlay(s, h) && !canSet(s, h))}
               selected={sel?.kind === 'hand' && sel.iid === h.iid}
               onClick={() => clickHand(h.iid)}
             />
@@ -996,7 +1059,7 @@ function Board({
         </div>
       </div>
       <div className="battle-side">
-        <button className="primary big end-turn" disabled={!myTurn} onClick={() => act({ type: 'endTurn' })}>
+        <button className="primary big end-turn" disabled={!myTurn || !!s.pending} onClick={() => act({ type: 'endTurn' })}>
           턴 종료
         </button>
         {allowUndo && (

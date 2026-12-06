@@ -51,6 +51,16 @@ export const BUILTIN_PRESETS: RulePreset[] = [
   P('lastLight', '마지막 빛', '체력 25, 리더 체력 10 이하면 모든 카드 코스트 −1. 막판 역전이 쉬워요.', { leaderHp: 25, mutators: ['lastLight'] }),
   P('glass', '유리 대포', '유닛 공격력 +1·체력 −1, 시작 에테르 2. 빠르고 공격적인 판.', { mutators: ['glassCannon'], startEther: 2 }),
   P('bounty', '풍요의 샘', '매 턴 에테르 +1. 한 턴에 여러 장을 쏟아붓는 판.', { mutators: ['abundance'] }),
+  // ── 대전 방식이 다른 프리셋(같은 카드·덱을 그대로 씁니다)
+  P('evolveDuel', '진화 결투', '진화형. 체력 20, 선공은 5번째 턴부터 진화 2번, 후공은 4번째 턴부터 3번. 진화하면 +2/+2, 막 나온 유닛도 유닛을 공격할 수 있어요.', {
+    style: 'evolve', leaderHp: 20, startHandFirst: 4, startHandSecond: 4,
+  }),
+  P('tributeDuel', '제물 소환 결투', '제물 소환형. 에테르 없이 한 턴에 한 번 소환, 코스트 5~6은 제물 1, 7 이상은 제물 2. 마법은 덮어 두면 함정. 생명력 8000(수치 500배 표시).', {
+    style: 'tribute', statScale: 500, leaderHp: 16, startHandFirst: 5, startHandSecond: 5, handLimit: 8, turnSeconds: 90,
+  }),
+  P('landDuel', '대지 결투', '대지 자원형. 덱에 대지가 섞여 들어가고 한 턴에 한 장 놓아 에테르를 늘려요. 공격은 리더만 노리고 막는 쪽이 자기 유닛으로 막을지 정해요. 마법은 상대 공격 중에도 즉시 사용.', {
+    style: 'land', leaderHp: 20, startEther: 0, etherPerTurn: 0, maxEther: 15, startHandFirst: 7, startHandSecond: 7, handLimit: 10, turnSeconds: 90,
+  }),
 ];
 
 /** 8.1 룰 편집기 숫자 항목과 범위 */
@@ -62,7 +72,7 @@ export const RULE_FIELDS: { key: keyof Rules; label: string; min: number; max: n
   { key: 'startHandSecond', label: '시작 손패(후공)', min: 1, max: 7 },
   { key: 'startEther', label: '시작 에테르', min: 0, max: 5 },
   { key: 'maxEther', label: '최대 에테르', min: 5, max: 15 },
-  { key: 'etherPerTurn', label: '턴당 에테르 증가', min: 1, max: 2 },
+  { key: 'etherPerTurn', label: '턴당 에테르 증가', min: 0, max: 2 },
   { key: 'drawPerTurn', label: '턴당 드로우', min: 1, max: 3 },
   { key: 'frontSlots', label: '전열 칸', min: 2, max: 5 },
   { key: 'backSlots', label: '후열 칸 (0 = 단일 열)', min: 0, max: 5 },
@@ -76,6 +86,8 @@ export const RULE_FIELDS: { key: keyof Rules; label: string; min: number; max: n
 
 export function clampRules(r: Rules): Rules {
   const out = { ...r };
+  if (out.style && !['growth', 'evolve', 'tribute', 'land'].includes(out.style)) delete out.style;
+  if (out.statScale !== undefined) out.statScale = Math.max(1, Math.min(1000, Math.round(Number(out.statScale) || 1)));
   for (const f of RULE_FIELDS) {
     const v = Number(out[f.key]);
     const fallback = (STANDARD_RULES[f.key] as number | undefined) ?? 0;

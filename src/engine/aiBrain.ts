@@ -3,9 +3,14 @@
 import { isUnit } from './budget';
 import { needsChoice } from './designer';
 import {
+  actor,
   applyAction,
   attackTargets,
+  blockers,
   canAttack,
+  canEvolve,
+  canSet,
+  styleOf,
   canPlay,
   canUseSkill,
   choiceTargets,
@@ -72,9 +77,27 @@ const SKILL: Record<Difficulty, { noise: number; blunder: number; lazy: number }
 };
 
 /** 지금 둘 수 있는 행동 전부(이동 제외). 마지막은 항상 턴 종료 */
+/** 아무것도 안 하는 수(턴 종료, 막기 중이면 '막지 않기') */
+export const isPass = (a: GameAction) => a.type === 'endTurn' || (a.type === 'block' && !a.uid);
+
 export function legalActions(s: GameState): GameAction[] {
   const out: GameAction[] = [];
   if (s.winner !== null) return out;
+  if (s.pending) {
+    // 막는 쪽: 즉시 마법, 막을 유닛, 막지 않기
+    const d = s.players[actor(s)];
+    const seen = new Set<string>();
+    for (const hc of d.hand) {
+      if (!canPlay(s, hc) || seen.has(hc.card.id)) continue;
+      seen.add(hc.card.id);
+      const targets = playTargets(s, hc.card);
+      if (hc.card.effects.some((e) => needsChoice(e)) && !targets.length) continue;
+      for (const target of targets.length ? targets : [undefined]) out.push({ type: 'play', iid: hc.iid, target });
+    }
+    for (const b of blockers(s)) out.push({ type: 'block', uid: b.uid });
+    out.push({ type: 'block' });
+    return out;
+  }
   const p = s.players[s.current];
   const seen = new Set<string>();
   for (const hc of p.hand) {
@@ -98,6 +121,13 @@ export function legalActions(s: GameState): GameAction[] {
   for (const u of units(p)) {
     if (!canAttack(s, u)) continue;
     for (const target of attackTargets(s, u)) out.push({ type: 'attack', uid: u.uid, target });
+  }
+  for (const u of units(p)) if (canEvolve(s, u)) out.push({ type: 'evolve', uid: u.uid });
+  const setSeen = new Set<string>();
+  for (const hc of p.hand) {
+    if (!canSet(s, hc) || setSeen.has(hc.card.id)) continue;
+    setSeen.add(hc.card.id);
+    out.push({ type: 'set', iid: hc.iid });
   }
   if (canUseSkill(s)) {
     const sk = p.leader.skill;
@@ -142,13 +172,40 @@ export function evaluate(s: GameState, me: PlayerId, w: Weights = WEIGHTS.balanc
   const P = s.players[me];
   const F = s.players[me === 0 ? 1 : 0];
   const board = units(P).reduce((a, u) => a + unitScore(u), 0) - units(F).reduce((a, u) => a + unitScore(u), 0);
+  const style = styleOf(s);
+  let extra = 0;
+  if (style === 'land') extra += 1.6 * (P.maxEther - F.maxEther);
+  if (style === 'tribute') extra += 1.4 * ((P.traps?.length ?? 0) - (F.traps?.length ?? 0));
+  if (style === 'evolve') extra += 1.5 * ((P.evo ?? 0) - (F.evo ?? 0));
   return (
     w.board * board +
     w.myHp * hpValue(P) -
     w.foeHp * hpValue(F) +
     w.hand * (P.hand.length - 0.5 * F.hand.length) +
-    w.synergy * (synergy(P) - synergy(F))
+    w.synergy * (synergy(P) - synergy(F)) +
+    extra
   );
+}
+
+/** 공격 선언으로 막기 선택이 생기면, 막는 쪽이 자기에게 가장 좋은 응답(막기/안 막기)을 한다고 보고 결과를 봅니다 */
+function settle(next: GameState, me: PlayerId, w: Weights): GameState {
+  if (!next.pending || next.pending.defender === me) return next;
+  const d = next.pending.defender;
+  let best: GameState | null = null;
+  let bestScore = Infinity;
+  for (const a of [...blockers(next).map((b) => ({ type: 'block', uid: b.uid }) as GameAction), { type: 'block' } as GameAction]) {
+    try {
+      const r = applyAction(next, a);
+      const sc = -evaluate(r, d, WEIGHTS.balanced) + 0.001 * evaluate(r, me, w);
+      if (sc < bestScore) {
+        bestScore = sc;
+        best = r;
+      }
+    } catch {
+      /* 다음 */
+    }
+  }
+  return best ?? next;
 }
 
 export interface ScoredAction {
@@ -158,7 +215,7 @@ export interface ScoredAction {
 
 /** 모든 행동을 한 수씩 둬 보고 점수(턴 종료 대비 이득)를 매깁니다. 높은 순 */
 export function rankActions(s: GameState, profile: AiProfile = DEFAULT_PROFILE): ScoredAction[] {
-  const me = s.current;
+  const me = actor(s);
   const w = WEIGHTS[profile.style];
   // 기록(log)을 비운 복사본으로 시뮬레이션해 복제 비용을 줄입니다
   const lean: GameState = { ...s, log: [] };
@@ -171,7 +228,7 @@ export function rankActions(s: GameState, profile: AiProfile = DEFAULT_PROFILE):
     }
     let next: GameState;
     try {
-      next = applyAction(lean, action);
+      next = settle(applyAction(lean, action), me, w);
     } catch {
       continue;
     }
@@ -192,12 +249,19 @@ export function profileNextAction(s: GameState, profile: AiProfile = DEFAULT_PRO
   const rng = new Rng((s.rng ^ Math.imul(s.seq + 1, 2654435761) ^ (s.turn << 8)) >>> 0);
   const noisy = ranked.map((r) => ({ ...r, score: r.score + (sk.noise ? (rng.next() * 2 - 1) * sk.noise : 0) })).sort((a, b) => b.score - a.score);
   const best = noisy[0];
-  if (!best || best.action.type === 'endTurn' || best.score <= 0.05) return { type: 'endTurn' };
+  const pass: GameAction = s.pending ? { type: 'block' } : { type: 'endTurn' };
+  if (s.pending) {
+    // 막기 중에는 '막지 않기'와 비교(그 점수를 0으로 봄)
+    const base = ranked.find((r) => isPass(r.action))?.score ?? 0;
+    const adj = noisy.map((r) => ({ ...r, score: r.score - base })).sort((a, b) => b.score - a.score);
+    return adj[0] && !isPass(adj[0].action) && adj[0].score > 0.05 ? adj[0].action : pass;
+  }
+  if (!best || isPass(best.action) || best.score <= 0.05) return pass;
   // 확실한 승리 수는 쉬움이어도 둡니다
   if (ranked[0].score > 1e5) return ranked[0].action;
   if (rng.next() < sk.lazy) return { type: 'endTurn' };
   if (rng.next() < sk.blunder) {
-    const options = noisy.filter((r) => r.action.type !== 'endTurn');
+    const options = noisy.filter((r) => !isPass(r.action));
     return rng.pick(options).action;
   }
   return best.action;
