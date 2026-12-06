@@ -1,6 +1,6 @@
 // 로컬 저장소: 카드·덱·프리셋·리더는 IndexedDB, 비전 모델 설정은 localStorage.
 // 서버 없이 동작하므로 웹·Capacitor·Tauri 어디서든 같은 코드가 돕니다.
-import { createStore, get, set } from 'idb-keyval';
+import { createStore, del, get, set } from 'idb-keyval';
 import { useSyncExternalStore } from 'react';
 import type { Card, Deck, LeaderDef, RulePreset } from '../engine/types';
 import type { VisionModelConfig } from '../vision/providers';
@@ -88,6 +88,7 @@ export const actions = {
     update({ cards });
   },
   deleteCard(id: string) {
+    if (idb) void del(`src:${id}`, idb);
     update({
       cards: state.cards.filter((c) => c.id !== id),
       decks: state.decks.map((d) => ({ ...d, cardIds: d.cardIds.filter((x) => x !== id) })),
@@ -137,3 +138,18 @@ export const actions = {
     update({ activeModelId: id });
   },
 };
+
+/** 카드 그림 원본(긴 변 1600px, EXIF 제거). 다시 자르기용으로 기기 안에만 둡니다 */
+export interface CardSource {
+  blob: Blob;
+  width: number;
+  height: number;
+}
+
+export async function saveCardSource(cardId: string, src: CardSource) {
+  if (idb) await set(`src:${cardId}`, src, idb);
+}
+
+export async function getCardSource(cardId: string): Promise<CardSource | undefined> {
+  return idb ? get(`src:${cardId}`, idb) : undefined;
+}

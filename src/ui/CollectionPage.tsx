@@ -1,55 +1,38 @@
 import { useMemo, useState } from 'react';
-import { CATEGORY_LABEL, effectText, ELEMENT_LABEL } from '../engine/labels';
+import { effectText } from '../engine/labels';
 import { newId } from '../engine/designer';
-import { CATEGORIES, ELEMENTS, type Card, type Category, type Element } from '../engine/types';
+import type { Card } from '../engine/types';
 import { LEADER_SKILL_OPTIONS, SAMPLE_CARDS } from '../data/samples';
 import { actions, useApp } from '../store/store';
 import { CardView } from './CardView';
+import { CardEditor } from './CardEditor';
+import { CardFilter } from './CardFilter';
+import { EMPTY_FILTER, filterCards, type CardFilterState } from './cardFilter';
 
 export function CollectionPage() {
   const app = useApp();
-  const [showSamples, setShowSamples] = useState(false);
-  const [el, setEl] = useState<Element | ''>('');
-  const [cat, setCat] = useState<Category | ''>('');
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState<Card | null>(null);
+  const [filter, setFilter] = useState<CardFilterState>(() => ({ ...EMPTY_FILTER, source: app.cards.length > 0 ? 'mine' : 'all', sort: app.cards.length > 0 ? 'new' : 'cost' }));
+  const [openId, setOpenId] = useState<string | null>(null);
 
-  const list = useMemo(() => {
-    const base = showSamples ? [...app.cards, ...SAMPLE_CARDS] : app.cards;
-    return base
-      .filter((c) => !el || c.element === el)
-      .filter((c) => !cat || c.category === cat)
-      .filter((c) => !q || c.name.includes(q) || c.tags.some((t) => t.includes(q)));
-  }, [app.cards, showSamples, el, cat, q]);
+  const base = useMemo(() => [...app.cards, ...SAMPLE_CARDS], [app.cards]);
+  const list = useMemo(() => filterCards(base, filter), [base, filter]);
+  // 고친 뒤에도 최신 카드를 보여 주도록 id로 찾습니다
+  const open = openId ? base.find((c) => c.id === openId) ?? null : null;
 
   return (
     <div className="page">
       <h2>컬렉션 <small>내 카드 {app.cards.length}장 · 샘플 {SAMPLE_CARDS.length}장</small></h2>
-      <div className="filters">
-        <input placeholder="이름·태그 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={el} onChange={(e) => setEl(e.target.value as Element | '')}>
-          <option value="">모든 속성</option>
-          {ELEMENTS.map((x) => (
-            <option key={x} value={x}>{ELEMENT_LABEL[x]}</option>
-          ))}
-        </select>
-        <select value={cat} onChange={(e) => setCat(e.target.value as Category | '')}>
-          <option value="">모든 카테고리</option>
-          {CATEGORIES.map((x) => (
-            <option key={x} value={x}>{CATEGORY_LABEL[x]}</option>
-          ))}
-        </select>
-        <label className="check">
-          <input type="checkbox" checked={showSamples} onChange={(e) => setShowSamples(e.target.checked)} /> 샘플 카드도 보기
-        </label>
-      </div>
-      {list.length === 0 && <p className="muted">아직 카드가 없습니다. '카드 만들기'에서 사진을 올려 보세요. 샘플 카드만으로도 바로 대전할 수 있습니다.</p>}
+      <CardFilter value={filter} onChange={setFilter} showSource total={base.length} shown={list.length} />
+      {app.cards.length === 0 && filter.source === 'mine' && (
+        <p className="muted">아직 만든 카드가 없습니다. '카드 만들기'에서 사진을 올려 보세요. 샘플 카드만으로도 바로 대전할 수 있습니다.</p>
+      )}
+      {list.length === 0 && base.length > 0 && <p className="muted">조건에 맞는 카드가 없습니다.</p>}
       <div className="grid">
         {list.map((c) => (
-          <CardView key={c.id} card={c} onClick={() => setOpen(c)} />
+          <CardView key={c.id} card={c} onClick={() => setOpenId(c.id)} />
         ))}
       </div>
-      {open && <CardModal card={open} onClose={() => setOpen(null)} />}
+      {open && <CardModal card={open} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
@@ -59,6 +42,15 @@ function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
   const [leaderSkill, setLeaderSkill] = useState(0);
   const options = LEADER_SKILL_OPTIONS[card.element];
   const [made, setMade] = useState(false);
+  const [editing, setEditing] = useState(false);
+  if (editing)
+    return (
+      <div className="modal-bg" onClick={() => setEditing(false)}>
+        <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <CardEditor card={card} onDone={() => setEditing(false)} />
+        </div>
+      </div>
+    );
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -104,6 +96,11 @@ function CardModal({ card, onClose }: { card: Card; onClose: () => void }) {
               </div>
             )}
             <div className="row">
+              {mine && (
+                <button className="primary" onClick={() => setEditing(true)}>
+                  ✏️ 카드 고치기
+                </button>
+              )}
               {mine && (
                 <button
                   className="danger"

@@ -1,6 +1,8 @@
 // 아트포지 공통 타입. 규칙 엔진은 DOM에 의존하지 않는 순수 TypeScript라서
 // 웹, 모바일(Capacitor), 데스크톱(Tauri), 이후 대전 서버(Node)에서 그대로 재사용합니다.
 
+import type { CardTraits, DesignOptions } from './designer';
+
 export type Element = 'fire' | 'water' | 'forest' | 'light' | 'shadow' | 'steel' | 'neutral';
 export const ELEMENTS: Element[] = ['fire', 'water', 'forest', 'light', 'shadow', 'steel', 'neutral'];
 
@@ -78,6 +80,8 @@ export interface CardImage {
   thumb: string;
   /** 지각 해시(dHash, 16진 16자리). 같은 사진 판별과 난수 시드에 사용 */
   hash: string;
+  /** 마지막으로 자른 위치(다시 자르기 편집용) */
+  crop?: { zoom: number; cx: number; cy: number };
 }
 
 export interface Card {
@@ -115,6 +119,9 @@ export interface CardOrigin {
   /** 원래 계산된 코스트 (미리보기 ±2 기준) */
   baseCost: number;
   keywordCandidates: Keyword[];
+  /** 카드를 나중에 고칠 때 같은 공식으로 다시 계산하기 위한 입력값(v0.5부터 저장) */
+  traits?: CardTraits;
+  opts?: DesignOptions;
 }
 
 export interface LeaderDef {

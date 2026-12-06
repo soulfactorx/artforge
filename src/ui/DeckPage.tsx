@@ -5,6 +5,8 @@ import { ELEMENT_LABEL } from '../engine/labels';
 import { ELEMENTS, type Card, type Deck, type Element } from '../engine/types';
 import { actions, useApp } from '../store/store';
 import { CardView } from './CardView';
+import { CardFilter } from './CardFilter';
+import { EMPTY_FILTER, filterCards, type CardFilterState } from './cardFilter';
 import { allCards, allLeaders, allPresets, cardMap } from './lookup';
 import { SAMPLE_DECKS } from '../data/sampleDecks';
 
@@ -110,6 +112,8 @@ function DeckEditor({ initial, onClose }: { initial: Deck; onClose: () => void }
     () => allCards(app).filter((c) => allowed.includes(c.element) && !banned.includes(c.category)).sort((a, b) => a.cost - b.cost),
     [app, allowed, banned],
   );
+  const [filter, setFilter] = useState<CardFilterState>(EMPTY_FILTER);
+  const shownPool = useMemo(() => filterCards(pool, filter), [pool, filter]);
   const counts = new Map<string, number>();
   for (const id of deck.cardIds) counts.set(id, (counts.get(id) ?? 0) + 1);
 
@@ -192,9 +196,11 @@ function DeckEditor({ initial, onClose }: { initial: Deck; onClose: () => void }
 
       <div className="deck-editor">
         <div className="deck-pool">
-          <h3>카드 풀 <small>({allowed.map((e) => ELEMENT_LABEL[e]).join(', ')}) · {pool.length}장 · 눌러서 넣기</small></h3>
+          <h3>카드 풀 <small>({allowed.map((e) => ELEMENT_LABEL[e]).join(', ')}) · 눌러서 넣기</small></h3>
+          <CardFilter value={filter} onChange={setFilter} elements={allowed} showSource total={pool.length} shown={shownPool.length} />
           <div className="grid small">
-            {pool.map((c) => (
+            {shownPool.length === 0 && <p className="muted">조건에 맞는 카드가 없습니다.</p>}
+            {shownPool.map((c) => (
               <CardView key={c.id} card={c} size="sm" onClick={() => add(c)} dim={(counts.get(c.id) ?? 0) >= (c.rarity === 'legendary' ? 1 : rules.copies)} badges={counts.get(c.id) ? [`×${counts.get(c.id)}`] : undefined} />
             ))}
           </div>

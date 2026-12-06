@@ -9,8 +9,9 @@ export interface LoadedImage {
   hash: string;
   /** 카드용 썸네일(JPEG, EXIF 제거). 기본값은 가운데를 카드 그림 비율로 자른 것 */
   thumb: string;
-  /** 자르기 편집용 원본(긴 변 1600px, EXIF 제거). 저장하지 않고 편집하는 동안만 씁니다 */
+  /** 자르기 편집용 원본(긴 변 1600px, EXIF 제거). 카드를 저장하면 나중에 다시 자를 수 있게 기기 안에 같이 저장합니다 */
   sourceUrl: string;
+  sourceBlob?: Blob;
   sourceWidth: number;
   sourceHeight: number;
   /** 비전 모델에 보낼 이미지(긴 변 768px JPEG, EXIF 제거) */
@@ -81,14 +82,14 @@ export async function loadImageFile(file: File): Promise<LoadedImage> {
   const visionUrl = v.c.toDataURL('image/jpeg', 0.85);
   bitmap.close();
 
-  return { meta, features, hash, thumb, sourceUrl, sourceWidth: sw, sourceHeight: sh, visionImage: { base64: visionUrl.split(',')[1], mediaType: 'image/jpeg' } };
+  return { meta, features, hash, thumb, sourceUrl, sourceBlob: blob ?? undefined, sourceWidth: sw, sourceHeight: sh, visionImage: { base64: visionUrl.split(',')[1], mediaType: 'image/jpeg' } };
 }
 
 // ───────── 카드 그림 자르기
 
-/** 카드 그림 칸의 가로:세로 비율(카드 크기와 상관없이 같음) */
-export const ART_ASPECT = 10 / 7;
-export const ART_OUT_W = 500;
+/** 카드 그림 비율. 그림이 카드 전체를 덮으므로 카드와 같은 2:3 */
+export const ART_ASPECT = 2 / 3;
+export const ART_OUT_W = 400;
 export const ART_OUT_H = Math.round(ART_OUT_W / ART_ASPECT);
 
 /** zoom 1 = 칸을 꽉 채움(cover). 1보다 작으면 전체가 보이고 남는 곳은 채움색 */

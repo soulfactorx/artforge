@@ -1,4 +1,4 @@
-// 카드 그림 자르기: 드래그로 이동, 슬라이더·휠·두 손가락으로 확대/축소. 카드 그림 칸 비율(10:7) 고정.
+// 카드 그림 자르기: 드래그로 이동, 슬라이더·휠·두 손가락으로 확대/축소. 카드 전체 비율(2:3) 고정.
 import { useEffect, useRef, useState } from 'react';
 import { ART_ASPECT, cropRect, DEFAULT_CROP, minZoom, renderCrop, type Crop } from '../analysis/load';
 
@@ -147,6 +147,7 @@ export function CropEditor({ src, width, height, value, onChange }: Props) {
           style={{ width: width * k, height: height * k, transform: `translate(${-r.x * k}px, ${-r.y * k}px)` }}
         />
         <div className="crop-grid" />
+        <div className="crop-safe"><span>이름·능력 글자가 겹치는 곳</span></div>
       </div>
       <div className="row crop-tools">
         <span>🔍</span>

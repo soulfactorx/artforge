@@ -4,12 +4,13 @@ import { DEFAULT_CROP, loadImageFile, type Crop, type LoadedImage } from '../ana
 import { CropEditor } from './CropEditor';
 import { checkBudget } from '../engine/budget';
 import { designCard, newId, type CardTraits, type DesignOptions } from '../engine/designer';
-import { CATEGORY_LABEL, ELEMENT_LABEL, KEYWORD_LABEL, RARITY_LABEL } from '../engine/labels';
-import { CATEGORIES, type Card, type Keyword } from '../engine/types';
-import { actions, useApp } from '../store/store';
+import { ELEMENT_LABEL } from '../engine/labels';
+import type { Card } from '../engine/types';
+import { actions, saveCardSource, useApp } from '../store/store';
 import { analyzeWithVision } from '../vision/providers';
 import { traitsFromVision } from '../vision/merge';
 import { CardView } from './CardView';
+import { CardTuner } from './CardTuner';
 import type { Page } from './App';
 
 type Mode = 'formula' | 'vision';
@@ -38,7 +39,7 @@ function buildCard(item: Item): Card | undefined {
   const base: Partial<Card> = {
     id: item.card?.id ?? newId('card'),
     source: 'image',
-    image: { thumb: item.loaded.thumb, hash: item.loaded.hash },
+    image: { thumb: item.loaded.thumb, hash: item.loaded.hash, crop: item.crop },
     createdAt: item.card?.createdAt,
     origin: {
       mode: item.mode,
@@ -47,6 +48,8 @@ function buildCard(item: Item): Card | undefined {
       aggression: item.traits.aggression,
       baseCost: 0,
       keywordCandidates: [],
+      traits: item.traits,
+      opts: item.opts,
     },
   };
   const card = designCard(item.traits, item.opts, base);
@@ -121,6 +124,8 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
   function save(item: Item) {
     if (!item.card) return;
     actions.saveCard(item.card);
+    const l = item.loaded;
+    if (l?.sourceBlob) void saveCardSource(item.card.id, { blob: l.sourceBlob, width: l.sourceWidth, height: l.sourceHeight });
     patch(item.key, { status: 'saved' });
   }
 
@@ -197,21 +202,9 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
 function Editor({ item, patch, onSave }: { item: Item; patch: (p: Partial<Item>) => void; onSave: () => void }) {
   const card = item.card!;
   const traits = item.traits!;
-  const baseCost = card.origin?.baseCost ?? card.cost;
   const check = checkBudget(card);
-  const candidates = card.origin?.keywordCandidates ?? [];
-  const slots = card.rarity === 'common' || card.rarity === 'rare' ? 1 : 2;
   const meta = item.loaded!.meta;
   const f = item.loaded!.features;
-
-  const setOpts = (o: Partial<DesignOptions>) => patch({ opts: { ...item.opts, ...o } });
-  const setTraits = (t: Partial<CardTraits>) => patch({ traits: { ...traits, ...t } });
-
-  const toggleKw = (k: Keyword) => {
-    const cur = item.opts.keywords ?? card.keywords;
-    const next = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k].slice(-slots);
-    setOpts({ keywords: next });
-  };
 
   return (
     <div className="forge-editor">
@@ -232,67 +225,7 @@ function Editor({ item, patch, onSave }: { item: Item; patch: (p: Partial<Item>)
         </button>
       </div>
       <div className="forge-form">
-        <label>
-          이름 <small>(20자)</small>
-          <input value={traits.name} maxLength={20} onChange={(e) => setTraits({ name: e.target.value })} />
-        </label>
-        {item.names && item.names.length > 1 && (
-          <div className="chips">
-            {item.names.map((n) => (
-              <button key={n} className={n === traits.name ? 'on' : ''} onClick={() => setTraits({ name: n })}>
-                {n}
-              </button>
-            ))}
-          </div>
-        )}
-        <label>
-          플레이버
-          <input value={traits.flavor} maxLength={60} onChange={(e) => setTraits({ flavor: e.target.value })} />
-        </label>
-        <label>
-          카테고리 <small>(바꾸면 그 카테고리 예산으로 다시 계산)</small>
-          <select value={traits.category} onChange={(e) => patch({ traits: { ...traits, category: e.target.value as CardTraits['category'] }, opts: { ...item.opts, keywords: undefined, cost: undefined } })}>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {CATEGORY_LABEL[c]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          코스트 {card.cost} <small>(원래 {baseCost}, ±2까지)</small>
-          <input
-            type="range"
-            min={Math.max(traits.category === 'spell' ? 1 : 0, baseCost - 2)}
-            max={Math.min(10, baseCost + 2)}
-            value={card.cost}
-            onChange={(e) => setOpts({ cost: Number(e.target.value) })}
-          />
-        </label>
-        {card.category !== 'spell' && (
-          <label>
-            공격 ↔ 체력 배분 <small>{card.attack} / {card.health}</small>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={Math.round((item.opts.aggression ?? traits.aggression) * 100)}
-              onChange={(e) => setOpts({ aggression: Number(e.target.value) / 100 })}
-            />
-          </label>
-        )}
-        {card.category !== 'spell' && candidates.length > 0 && (
-          <div>
-            키워드 <small>(후보 중 최대 {slots}개, {RARITY_LABEL[card.rarity]})</small>
-            <div className="chips">
-              {candidates.map((k) => (
-                <button key={k} className={card.keywords.includes(k) ? 'on' : ''} onClick={() => toggleKw(k)}>
-                  {KEYWORD_LABEL[k]}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <CardTuner card={card} traits={traits} opts={item.opts} names={item.names} onChange={(p) => patch(p)} />
         <details open>
           <summary>왜 이런 카드가 되었나요? ({item.mode === 'vision' ? `AI: ${item.modelName}` : '공식 모드'})</summary>
           <ul className="notes">
