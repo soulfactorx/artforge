@@ -274,8 +274,10 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
   };
 
   const clickHand = (iid: string) => {
-    if (!myTurn) return;
     const hc = s.players[me].hand.find((h) => h.iid === iid)!;
+    // 모바일에서는 지금 낼 수 없는 카드를 누르면 설명을 크게 보여 줍니다
+    if (mobile && (!myTurn || !canPlay(s, hc))) setPeek(hc.card);
+    if (!myTurn) return;
     if (!canPlay(s, hc)) return setErr(effectiveCost(s, hc.card, me) > s.players[me].ether ? '에테르가 부족합니다' : '지금은 낼 수 없습니다');
     if (sel?.kind === 'hand' && sel.iid === iid) return setSel(null);
     const c = hc.card;
