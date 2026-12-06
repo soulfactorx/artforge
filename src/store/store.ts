@@ -21,6 +21,12 @@ export interface CardFx {
 
 const idb = typeof indexedDB !== 'undefined' ? createStore('artforge', 'kv') : undefined;
 
+export interface DeletedCards {
+  cards: { card: Card; index: number }[];
+  decks: Deck[];
+  cardFx: Record<string, CardFx>;
+}
+
 export interface AppState {
   loaded: boolean;
   cards: Card[];
@@ -118,6 +124,43 @@ export const actions = {
       decks: state.decks.map((d) => ({ ...d, cardIds: d.cardIds.filter((x) => x !== id) })),
       ...(state.cardFx[id] ? { cardFx: Object.fromEntries(Object.entries(state.cardFx).filter(([k]) => k !== id)) } : {}),
     });
+  },
+  /** 여러 장 한꺼번에 고치기(이미 있는 카드만) */
+  saveCards(list: Card[]) {
+    const byId = new Map(list.map((c) => [c.id, c]));
+    update({ cards: state.cards.map((c) => byId.get(c.id) ?? c) });
+  },
+  /** 여러 장 삭제. 되돌릴 수 있게 지운 내용을 돌려줍니다. 원본 사진은 purgeSources로 나중에 지웁니다 */
+  deleteCards(ids: string[]): DeletedCards {
+    const gone = new Set(ids);
+    const snap: DeletedCards = {
+      cards: state.cards.map((card, index) => ({ card, index })).filter((x) => gone.has(x.card.id)),
+      decks: state.decks.filter((d) => d.cardIds.some((x) => gone.has(x))),
+      cardFx: Object.fromEntries(Object.entries(state.cardFx).filter(([k]) => gone.has(k))),
+    };
+    update({
+      cards: state.cards.filter((c) => !gone.has(c.id)),
+      decks: state.decks.map((d) => (d.cardIds.some((x) => gone.has(x)) ? { ...d, cardIds: d.cardIds.filter((x) => !gone.has(x)) } : d)),
+      ...(Object.keys(snap.cardFx).length ? { cardFx: Object.fromEntries(Object.entries(state.cardFx).filter(([k]) => !gone.has(k))) } : {}),
+    });
+    return snap;
+  },
+  restoreCards(snap: DeletedCards) {
+    const cards = [...state.cards];
+    for (const { card, index } of [...snap.cards].sort((a, b) => a.index - b.index)) {
+      if (!cards.some((c) => c.id === card.id)) cards.splice(Math.min(index, cards.length), 0, card);
+    }
+    const old = new Map(snap.decks.map((d) => [d.id, d]));
+    update({
+      cards,
+      decks: state.decks.map((d) => old.get(d.id) ?? d),
+      ...(Object.keys(snap.cardFx).length ? { cardFx: { ...state.cardFx, ...snap.cardFx } } : {}),
+    });
+  },
+  /** 삭제가 확정된 카드의 원본 사진 정리 */
+  purgeSources(ids: string[]) {
+    if (!idb) return;
+    for (const id of ids) if (!state.cards.some((c) => c.id === id)) void del(`src:${id}`, idb);
   },
   saveDeck(deck: Deck) {
     const i = state.decks.findIndex((d) => d.id === deck.id);
