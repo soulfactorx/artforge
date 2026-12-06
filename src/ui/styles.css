@@ -248,3 +248,7 @@ footer a { color: var(--muted); }
 .el-chip { border-left: 4px solid var(--el) !important; }
 .cost-chip { min-width: 2.4em; }
 .chips button.el-chip.on { background: color-mix(in srgb, var(--el) 35%, var(--panel2)); border-color: var(--el); }
+.toc { display: flex; flex-wrap: wrap; gap: 6px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.howto section { scroll-margin-top: 70px; }
+.howto ol, .howto ul { line-height: 1.6; }
+.rule-editor { scroll-margin-top: 70px; }

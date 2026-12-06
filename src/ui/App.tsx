@@ -5,14 +5,16 @@ import { CollectionPage } from './CollectionPage';
 import { DeckPage } from './DeckPage';
 import { ForgePage } from './ForgePage';
 import { GuidePage } from './GuidePage';
+import { HowToPage } from './HowToPage';
 import { ModelsPage } from './ModelsPage';
 import { RulesPage } from './RulesPage';
 import { InstallButton } from './InstallButton';
 
-export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'rules' | 'models' | 'guide';
+export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'rules' | 'models' | 'guide' | 'howto';
 
 const NAV: { id: Page; label: string }[] = [
   { id: 'home', label: '홈' },
+  { id: 'howto', label: '게임 설명' },
   { id: 'forge', label: '카드 만들기' },
   { id: 'collection', label: '컬렉션' },
   { id: 'decks', label: '덱' },
@@ -59,6 +61,7 @@ export function App() {
         {page === 'rules' && <RulesPage />}
         {page === 'models' && <ModelsPage />}
         {page === 'guide' && <GuidePage />}
+        {page === 'howto' && <HowToPage go={setPage} />}
       </main>
       <footer>
         아트포지 v{__APP_VERSION__} ({__BUILD_SHA__}) · AGPL-3.0 오픈소스 ·{' '}
@@ -86,7 +89,7 @@ function Home({ go }: { go: (p: Page) => void }) {
         </button>
       </div>
       <p className="muted">
-        사진 없이 바로 해 보고 싶다면 '대전'에서 샘플 덱을 고르세요. AI로 더 똑똑하게 카드를 만들고 싶다면 <button className="link" onClick={() => go('models')}>AI 모델 등록</button>.
+        처음이라면 <button className="link" onClick={() => go('howto')}>게임 설명</button>부터 읽어 보세요. 사진 없이 바로 해 보고 싶다면 '대전'에서 샘플 덱을 고르세요. AI로 더 똑똑하게 카드를 만들고 싶다면 <button className="link" onClick={() => go('models')}>AI 모델 등록</button>.
       </p>
     </div>
   );

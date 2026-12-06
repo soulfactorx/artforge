@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clampRules, RULE_FIELDS, STANDARD_RULES } from '../data/presets';
 import { newId } from '../engine/designer';
 import { CATEGORY_LABEL } from '../engine/labels';
@@ -11,11 +11,24 @@ export function RulesPage() {
   const app = useApp();
   const presets = allPresets(app);
   const [edit, setEdit] = useState<RulePreset | null>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const editId = edit?.id;
+  // 편집기를 열면 맨 아래 편집 화면으로 자동 이동하고 이름 칸에 커서
+  useEffect(() => {
+    if (!editId) return;
+    const el = editorRef.current;
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el?.querySelector('input')?.focus({ preventScroll: true });
+  }, [editId]);
+  const newRule = () => setEdit({ id: newId('preset'), name: '새 규칙', description: '', builtin: false, rules: { ...STANDARD_RULES } });
 
   return (
     <div className="page">
       <h2>규칙과 프리셋</h2>
-      <p className="muted">공식 프리셋을 바탕으로 숫자를 바꿔 나만의 하우스 룰을 만들 수 있습니다. 덱 검사와 대전에서 고를 수 있어요.</p>
+      <p className="muted">새 규칙을 처음부터 만들거나, 공식 프리셋을 복사해서 숫자를 바꿔 나만의 하우스 룰을 만들 수 있습니다. 덱 검사와 대전에서 고를 수 있어요.</p>
+      <div className="row">
+        <button className="primary" onClick={newRule}>＋ 새 규칙 만들기</button>
+      </div>
       <div className="preset-list">
         {presets.map((p) => (
           <div key={p.id} className="preset">
@@ -23,7 +36,7 @@ export function RulesPage() {
             <div className="muted">{p.description}</div>
             <div className="small">{ruleSummary(p.rules)}</div>
             <div className="row">
-              <button onClick={() => setEdit({ ...p, id: newId('preset'), name: `${p.name} (수정)`, builtin: false, rules: { ...p.rules } })}>복제해서 수정</button>
+              <button onClick={() => setEdit({ ...p, id: newId('preset'), name: `${p.name} (수정)`, builtin: false, rules: { ...p.rules } })}>복사해서 수정</button>
               {!p.builtin && <button onClick={() => setEdit(p)}>편집</button>}
               {!p.builtin && <button className="danger" onClick={() => actions.deletePreset(p.id)}>삭제</button>}
             </div>
@@ -31,8 +44,8 @@ export function RulesPage() {
         ))}
       </div>
       {edit && (
-        <div className="box">
-          <h3>룰 편집기</h3>
+        <div className="box rule-editor" ref={editorRef}>
+          <h3>{presets.some((p) => p.id === edit.id) ? '규칙 편집' : '새 규칙'}</h3>
           <label>
             이름
             <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value.slice(0, 30) })} />
