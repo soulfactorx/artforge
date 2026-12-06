@@ -1,0 +1,166 @@
+// 아트포지 공통 타입. 규칙 엔진은 DOM에 의존하지 않는 순수 TypeScript라서
+// 웹, 모바일(Capacitor), 데스크톱(Tauri), 이후 대전 서버(Node)에서 그대로 재사용합니다.
+
+export type Element = 'fire' | 'water' | 'forest' | 'light' | 'shadow' | 'steel' | 'neutral';
+export const ELEMENTS: Element[] = ['fire', 'water', 'forest', 'light', 'shadow', 'steel', 'neutral'];
+
+/** MVP 카테고리: 캐릭터, 소환수, 아이템(장비), 마법 */
+export type Category = 'character' | 'beast' | 'equipment' | 'spell';
+export const CATEGORIES: Category[] = ['character', 'beast', 'equipment', 'spell'];
+
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary';
+export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
+
+/** 스탯 키워드(예산 비용이 고정). 등장/잔향/동료는 효과(Effect)의 트리거·조건으로 표현합니다. */
+export type Keyword =
+  | 'guard' // 수호
+  | 'charge' // 돌격
+  | 'rush' // 기습
+  | 'ranged' // 원거리
+  | 'barrier' // 방벽
+  | 'lifesteal' // 흡수
+  | 'stealth' // 위장
+  | 'growth'; // 성장
+
+export type Trigger = 'play' | 'death' | 'turnStart' | 'turnEnd';
+
+export type Condition = { type: 'none' } | { type: 'allyTag'; tag: string };
+
+export type Action =
+  | 'damage'
+  | 'heal'
+  | 'draw'
+  | 'buff'
+  | 'debuff'
+  | 'summon'
+  | 'freeze'
+  | 'grantBarrier'
+  | 'bounce'
+  | 'destroy'
+  | 'gainEther'
+  | 'armor';
+
+export type TargetKind =
+  | 'self' // 이 유닛
+  | 'chosenEnemy' // 선택한 적(유닛 또는 리더)
+  | 'chosenEnemyUnit'
+  | 'chosenAllyUnit'
+  | 'randomEnemy' // 무작위 적(유닛 또는 리더)
+  | 'randomEnemyUnit'
+  | 'randomAllyUnit'
+  | 'enemyLeader'
+  | 'myLeader'
+  | 'allEnemyUnits'
+  | 'allAllyUnits'
+  | 'allyTagUnits' // 같은 태그의 아군 전체
+  | 'none';
+
+/** 효과 DSL: 트리거 + 조건 + 행동 + 대상 + 수치. AI도 이 값들만 고를 수 있습니다. */
+export interface Effect {
+  trigger: Trigger;
+  condition: Condition;
+  action: Action;
+  target: TargetKind;
+  /** 피해/회복/드로우/에테르/방어도 양, 버프 공격력, 소환 수 */
+  amount: number;
+  /** 버프 체력, 소환 토큰 공격력 */
+  amount2?: number;
+  /** 소환 토큰 체력 */
+  amount3?: number;
+  /** allyTagUnits 대상의 태그 */
+  tag?: string;
+}
+
+export type CardSource = 'sample' | 'image' | 'token';
+
+export interface CardImage {
+  /** 256px로 다시 인코딩한 썸네일(EXIF 제거됨) */
+  thumb: string;
+  /** 지각 해시(dHash, 16진 16자리). 같은 사진 판별과 난수 시드에 사용 */
+  hash: string;
+}
+
+export interface Card {
+  id: string;
+  name: string;
+  category: Category;
+  element: Element;
+  cost: number;
+  /** 유닛: 공격력/체력. 장비: 증가량 */
+  attack: number;
+  health: number;
+  rarity: Rarity;
+  keywords: Keyword[];
+  effects: Effect[];
+  tags: string[];
+  flavor: string;
+  source: CardSource;
+  /** 샘플 카드의 대체 그림 */
+  emoji?: string;
+  image?: CardImage;
+  /** 카드 생성 근거(분석 리포트) */
+  origin?: CardOrigin;
+  /** 다른 사람 얼굴·로고·기존 캐릭터가 감지된 카드. 공개 공유·랭크전 제외 */
+  privateOnly?: boolean;
+  createdAt?: number;
+}
+
+export interface CardOrigin {
+  mode: 'formula' | 'vision';
+  modelName?: string;
+  /** 공식에 들어간 입력값과 설명 */
+  notes: string[];
+  /** 공격 성향 0..1 (미리보기에서 조정) */
+  aggression: number;
+  /** 원래 계산된 코스트 (미리보기 ±2 기준) */
+  baseCost: number;
+  keywordCandidates: Keyword[];
+}
+
+export interface LeaderDef {
+  id: string;
+  name: string;
+  element: Element;
+  emoji?: string;
+  image?: CardImage;
+  skillName: string;
+  skill: Effect;
+}
+
+export interface Deck {
+  id: string;
+  name: string;
+  leaderId: string;
+  secondary: Element | null;
+  cardIds: string[];
+  updatedAt: number;
+}
+
+export interface Rules {
+  leaderHp: number;
+  deckSize: number;
+  copies: number;
+  startHandFirst: number;
+  startHandSecond: number;
+  startEther: number;
+  maxEther: number;
+  etherPerTurn: number;
+  drawPerTurn: number;
+  handLimit: number;
+  frontSlots: number;
+  backSlots: number;
+  turnSeconds: number; // 0 = 무제한
+  skillCost: number;
+  moveCost: number;
+  /** 동료(같은 태그) 효과 배율 */
+  tagSynergy: number;
+  enforceElements: boolean;
+}
+
+export interface RulePreset {
+  id: string;
+  name: string;
+  description: string;
+  rules: Rules;
+  builtin?: boolean;
+}

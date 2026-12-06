@@ -1,0 +1,438 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { aiNextAction } from '../engine/ai';
+import { isUnit } from '../engine/budget';
+import { autoComplete, validateDeck } from '../engine/deck';
+import { needsChoice } from '../engine/designer';
+import {
+  applyAction,
+  attackTargets,
+  canAttack,
+  canPlay,
+  canUseSkill,
+  choiceTargets,
+  createGame,
+  findUnit,
+  playableSlots,
+  playTargets,
+  type GameAction,
+  type GameState,
+  type PlayerId,
+  type PlayerSetup,
+  type Row,
+  type TargetRef,
+  type Unit,
+} from '../engine/game';
+import { effectText, ELEMENT_COLOR, ELEMENT_LABEL } from '../engine/labels';
+import { seedFrom } from '../engine/rng';
+import type { Card, Element } from '../engine/types';
+import { SAMPLE_CARDS, SAMPLE_LEADERS } from '../data/samples';
+import { useApp } from '../store/store';
+import { CardView } from './CardView';
+import { allCards, allLeaders, allPresets, cardMap } from './lookup';
+
+type DeckChoice = { kind: 'deck'; deckId: string } | { kind: 'sample'; leaderId: string };
+
+interface Seat {
+  name: string;
+  choice: DeckChoice;
+}
+
+export function BattlePage() {
+  const app = useApp();
+  const presets = allPresets(app);
+  const leaders = allLeaders(app);
+  const [mode, setMode] = useState<'ai' | 'hotseat'>('ai');
+  const [presetId, setPresetId] = useState(presets[0].id);
+  const [seats, setSeats] = useState<[Seat, Seat]>([
+    { name: '나', choice: app.decks[0] ? { kind: 'deck', deckId: app.decks[0].id } : { kind: 'sample', leaderId: SAMPLE_LEADERS[0].id } },
+    { name: 'AI', choice: { kind: 'sample', leaderId: SAMPLE_LEADERS[Math.floor(Math.random() * 6)].id } },
+  ]);
+  const [game, setGame] = useState<GameState | null>(null);
+  const rules = presets.find((p) => p.id === presetId)!.rules;
+
+  const resolveSeat = (s: Seat, salt: number): { setup?: PlayerSetup; errors: string[] } => {
+    if (s.choice.kind === 'sample') {
+      const choice = s.choice;
+      const leader = leaders.find((l) => l.id === choice.leaderId) ?? SAMPLE_LEADERS[0];
+      const second = pickSecondary(leader.element, salt);
+      const deck = autoComplete([], SAMPLE_CARDS, leader, second, rules, salt);
+      return { setup: { name: s.name, leader, deck }, errors: validateDeck(deck, leader, second, rules).errors };
+    }
+    const choice = s.choice;
+    const deck = app.decks.find((d) => d.id === choice.deckId);
+    if (!deck) return { errors: ['덱을 찾을 수 없습니다'] };
+    const leader = leaders.find((l) => l.id === deck.leaderId) ?? SAMPLE_LEADERS[0];
+    const map = cardMap(app);
+    const cards = deck.cardIds.map((id) => map.get(id)).filter((c): c is Card => !!c);
+    const rep = validateDeck(cards, leader, deck.secondary, rules);
+    return { setup: { name: s.name, leader, deck: cards }, errors: rep.errors };
+  };
+
+  const r0 = resolveSeat(seats[0], 11);
+  const r1 = resolveSeat(seats[1], 29);
+
+  if (game) return <Board initial={game} mode={mode} onExit={() => setGame(null)} />;
+
+  const seatEditor = (i: 0 | 1, r: { errors: string[] }) => (
+    <div className="box seat">
+      <label>
+        이름
+        <input value={seats[i].name} onChange={(e) => setSeats(i === 0 ? [{ ...seats[0], name: e.target.value }, seats[1]] : [seats[0], { ...seats[1], name: e.target.value }])} />
+      </label>
+      <label>
+        덱
+        <select
+          value={seats[i].choice.kind === 'deck' ? `deck:${seats[i].choice.deckId}` : `sample:${seats[i].choice.leaderId}`}
+          onChange={(e) => {
+            const [k, id] = e.target.value.split(':');
+            const choice: DeckChoice = k === 'deck' ? { kind: 'deck', deckId: id } : { kind: 'sample', leaderId: id };
+            const next: [Seat, Seat] = [...seats] as [Seat, Seat];
+            next[i] = { ...seats[i], choice };
+            setSeats(next);
+          }}
+        >
+          <optgroup label="내 덱">
+            {app.decks.map((d) => (
+              <option key={d.id} value={`deck:${d.id}`}>{d.name}</option>
+            ))}
+          </optgroup>
+          <optgroup label="샘플 덱 (리더별 자동 구성)">
+            {leaders.map((l) => (
+              <option key={l.id} value={`sample:${l.id}`}>{l.name} ({ELEMENT_LABEL[l.element]})</option>
+            ))}
+          </optgroup>
+        </select>
+      </label>
+      {r.errors.map((e) => (
+        <div key={e} className="error">{e}</div>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="page">
+      <h2>대전</h2>
+      <div className="row">
+        <div className="mode-switch">
+          <button className={mode === 'ai' ? 'on' : ''} onClick={() => setMode('ai')}>AI 대전 <small>난이도 1</small></button>
+          <button className={mode === 'hotseat' ? 'on' : ''} onClick={() => setMode('hotseat')}>핫시트 2인 <small>한 기기에서 번갈아</small></button>
+        </div>
+        <label>
+          규칙
+          <select value={presetId} onChange={(e) => setPresetId(e.target.value)}>
+            {presets.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="muted">{presets.find((p) => p.id === presetId)!.description}</p>
+      <div className="seats">
+        {seatEditor(0, r0)}
+        <div className="vs">VS</div>
+        {seatEditor(1, r1)}
+      </div>
+      <button
+        className="primary big"
+        disabled={!r0.setup || !r1.setup || r0.errors.length > 0 || r1.errors.length > 0}
+        onClick={() => {
+          const a = { ...r0.setup!, isAI: false };
+          const b = { ...r1.setup!, isAI: mode === 'ai' };
+          setGame(createGame(rules, a, b, seedFrom(String(Date.now()))));
+        }}
+      >
+        대전 시작
+      </button>
+      <p className="muted">온라인 친구 대전(방 코드)은 대전 서버가 필요해 다음 단계에서 추가됩니다. 규칙 엔진은 이미 서버에서 그대로 쓸 수 있게 만들어져 있습니다.</p>
+      <p className="muted small">카드 수: 내 카드 {app.cards.length}장 + 샘플 {allCards(app).length - app.cards.length}장</p>
+    </div>
+  );
+}
+
+function pickSecondary(el: Element, salt: number): Element | null {
+  const order: Element[] = ['fire', 'water', 'forest', 'light', 'shadow', 'steel'];
+  const others = order.filter((x) => x !== el);
+  return others[salt % others.length];
+}
+
+// ───────────────────────── 전장
+
+type Sel =
+  | { kind: 'hand'; iid: string; slot?: { row: Row; index: number } }
+  | { kind: 'unit'; uid: string }
+  | { kind: 'skill' }
+  | null;
+
+const key = (t: TargetRef) => (t.kind === 'leader' ? `L${t.player}` : `U${t.uid}`);
+
+function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'hotseat'; onExit: () => void }) {
+  const [s, setS] = useState(initial);
+  const [sel, setSel] = useState<Sel>(null);
+  const [err, setErr] = useState('');
+  const [handoff, setHandoff] = useState(mode === 'hotseat');
+  const [left, setLeft] = useState(s.rules.turnSeconds);
+  const logRef = useRef<HTMLDivElement>(null);
+
+  const human = (p: PlayerId) => !s.players[p].isAI;
+  // 시점: 핫시트면 지금 차례인 사람, AI 대전이면 0번(사람)
+  const me: PlayerId = mode === 'hotseat' ? s.current : 0;
+  const foe: PlayerId = me === 0 ? 1 : 0;
+  const myTurn = s.current === me && human(s.current) && s.winner === null;
+
+  const act = (a: GameAction) => {
+    try {
+      const next = applyAction(s, a);
+      setS(next);
+      setSel(null);
+      setErr('');
+      if (mode === 'hotseat' && a.type === 'endTurn' && next.winner === null) setHandoff(true);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+
+  // AI 차례 진행
+  useEffect(() => {
+    if (s.winner !== null || human(s.current)) return;
+    const t = setTimeout(() => setS(applyAction(s, aiNextAction(s))), 650);
+    return () => clearTimeout(t);
+  }, [s]);
+
+  // 턴 타이머
+  useEffect(() => {
+    setLeft(s.rules.turnSeconds);
+  }, [s.turn, s.rules.turnSeconds]);
+  useEffect(() => {
+    if (!s.rules.turnSeconds || !myTurn || handoff) return;
+    if (left <= 0) {
+      act({ type: 'endTurn' });
+      return;
+    }
+    const t = setTimeout(() => setLeft((x) => x - 1), 1000);
+    return () => clearTimeout(t);
+  }, [left, myTurn, handoff]);
+
+  useEffect(() => {
+    logRef.current?.scrollTo(0, logRef.current.scrollHeight);
+  }, [s.log.length]);
+
+  // 하이라이트 계산
+  const { targets, slots } = useMemo(() => {
+    const targets = new Set<string>();
+    const slots = new Set<string>();
+    if (!myTurn || !sel) return { targets, slots };
+    const P = s.players[me];
+    if (sel.kind === 'hand') {
+      const hc = P.hand.find((h) => h.iid === sel.iid);
+      if (hc) {
+        if (isUnit(hc.card.category) && !sel.slot) for (const sl of playableSlots(s, hc.card)) slots.add(`${sl.row}${sl.index}`);
+        else for (const t of playTargets(s, hc.card)) targets.add(key(t));
+      }
+    } else if (sel.kind === 'unit') {
+      const f = findUnit(s, sel.uid);
+      if (f && canAttack(s, f.unit)) for (const t of attackTargets(s, f.unit)) targets.add(key(t));
+      if (f && P.ether >= s.rules.moveCost && f.unit.attacksUsed === 0) {
+        const other: Row = f.row === 'front' ? 'back' : 'front';
+        P[other].forEach((u, i) => !u && slots.add(`move-${other}${i}`));
+      }
+    } else if (sel.kind === 'skill') {
+      for (const t of choiceTargets(s, me, P.leader.skill.target)) targets.add(key(t));
+    }
+    return { targets, slots };
+  }, [s, sel, me, myTurn]);
+
+  const clickTarget = (t: TargetRef) => {
+    if (!myTurn || !sel || !targets.has(key(t))) return;
+    if (sel.kind === 'hand') act({ type: 'play', iid: sel.iid, slot: sel.slot, target: t });
+    else if (sel.kind === 'unit') act({ type: 'attack', uid: sel.uid, target: t });
+    else if (sel.kind === 'skill') act({ type: 'skill', target: t });
+  };
+
+  const clickHand = (iid: string) => {
+    if (!myTurn) return;
+    const hc = s.players[me].hand.find((h) => h.iid === iid)!;
+    if (!canPlay(s, hc)) return setErr(hc.card.cost > s.players[me].ether ? '에테르가 부족합니다' : '지금은 낼 수 없습니다');
+    if (sel?.kind === 'hand' && sel.iid === iid) return setSel(null);
+    const c = hc.card;
+    if (!isUnit(c.category) && c.category !== 'equipment' && playTargets(s, c).length === 0) {
+      return act({ type: 'play', iid });
+    }
+    setSel({ kind: 'hand', iid });
+  };
+
+  const clickSlot = (side: PlayerId, row: Row, index: number) => {
+    if (!myTurn || !sel || side !== me) return;
+    if (sel.kind === 'hand' && slots.has(`${row}${index}`)) {
+      const hc = s.players[me].hand.find((h) => h.iid === sel.iid)!;
+      const choice = hc.card.effects.find((e) => e.trigger === 'play' && needsChoice(e));
+      if (choice && choiceTargets(s, me, choice.target).length > 0) setSel({ ...sel, slot: { row, index } });
+      else act({ type: 'play', iid: sel.iid, slot: { row, index } });
+    } else if (sel.kind === 'unit' && slots.has(`move-${row}${index}`)) {
+      act({ type: 'move', uid: sel.uid, slot: { row, index } });
+    }
+  };
+
+  const clickUnit = (u: Unit) => {
+    if (!myTurn) return;
+    if (targets.has(`U${u.uid}`)) return clickTarget({ kind: 'unit', uid: u.uid });
+    if (u.owner === me) setSel(sel?.kind === 'unit' && sel.uid === u.uid ? null : { kind: 'unit', uid: u.uid });
+  };
+
+  const renderRow = (side: PlayerId, row: Row) => {
+    const P = s.players[side];
+    return (
+      <div className={`board-row ${row}`}>
+        <span className="row-label">{row === 'front' ? '전열' : '후열'}</span>
+        {P[row].map((u, i) => {
+          const slotKey = `${row}${i}`;
+          const slotOn = side === me && (slots.has(slotKey) || slots.has(`move-${slotKey}`));
+          if (!u)
+            return (
+              <div key={i} className={`slot ${slotOn ? 'on' : ''}`} onClick={() => clickSlot(side, row, i)}>
+                {slotOn ? (slots.has(`move-${slotKey}`) ? '이동' : '놓기') : ''}
+              </div>
+            );
+          const badges: string[] = [];
+          if (u.barrier) badges.push('🛡');
+          if (u.frozenUntil >= s.turn) badges.push('❄');
+          if (u.keywords.includes('stealth')) badges.push('👁‍🗨');
+          if (side === s.current && u.summonedTurn === s.turn && !u.keywords.includes('charge') && !u.keywords.includes('rush')) badges.push('💤');
+          const ready = side === me && myTurn && canAttack(s, u);
+          return (
+            <div key={i} className={`unit ${ready ? 'ready' : ''}`}>
+              <CardView
+                card={{ ...u.card, keywords: u.keywords }}
+                size="sm"
+                attack={u.attack}
+                health={u.health}
+                maxHealth={u.maxHealth}
+                selected={sel?.kind === 'unit' && sel.uid === u.uid}
+                highlight={targets.has(`U${u.uid}`)}
+                onClick={() => clickUnit(u)}
+                badges={badges}
+              />
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderLeader = (side: PlayerId) => {
+    const P = s.players[side];
+    const tgt = targets.has(`L${side}`);
+    return (
+      <div
+        className={`leader ${tgt ? 'highlight' : ''} ${s.current === side ? 'active' : ''}`}
+        style={{ ['--el' as string]: ELEMENT_COLOR[P.leader.element] }}
+        onClick={() => clickTarget({ kind: 'leader', player: side })}
+      >
+        <div className="leader-art">{P.leader.image ? <img src={P.leader.image.thumb} alt="" /> : P.leader.emoji ?? '👤'}</div>
+        <div className="leader-info">
+          <b>{P.name}</b> <small>{P.leader.name}</small>
+          <div className="leader-stats">
+            <span className="hp">❤ {P.hp}</span>
+            {P.armor > 0 && <span className="armor">🛡 {P.armor}</span>}
+            <span className="ether">💧 {P.ether}/{P.maxEther}</span>
+            <span>🂠 {P.deck.length}</span>
+            <span>✋ {P.hand.length}</span>
+          </div>
+        </div>
+        {side === me && (
+          <button
+            className={`skill ${sel?.kind === 'skill' ? 'on' : ''}`}
+            disabled={!myTurn || !canUseSkill(s)}
+            title={effectText(P.leader.skill, { bare: true })}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (needsChoice(P.leader.skill)) setSel(sel?.kind === 'skill' ? null : { kind: 'skill' });
+              else act({ type: 'skill' });
+            }}
+          >
+            {P.leader.skillName} ({s.rules.skillCost})<br />
+            <small>{effectText(P.leader.skill, { bare: true })}</small>
+          </button>
+        )}
+      </div>
+    );
+  };
+
+  if (handoff && s.winner === null) {
+    return (
+      <div className="page center">
+        <h2>{s.players[s.current].name} 차례입니다</h2>
+        <p className="muted">상대는 화면을 보지 말아 주세요.</p>
+        <button className="primary big" onClick={() => setHandoff(false)}>준비됐어요</button>
+      </div>
+    );
+  }
+
+  const P = s.players[me];
+  const F = s.players[foe];
+  const pendingHint =
+    sel?.kind === 'hand'
+      ? sel.slot
+        ? '효과 대상을 고르세요'
+        : (() => {
+            const c = P.hand.find((h) => h.iid === sel.iid)?.card;
+            return c && isUnit(c.category) ? '놓을 칸을 고르세요' : '대상을 고르세요';
+          })()
+      : sel?.kind === 'unit'
+        ? '공격할 대상(빨간 테두리)이나 이동할 칸을 고르세요'
+        : sel?.kind === 'skill'
+          ? '스킬 대상을 고르세요'
+          : '';
+
+  return (
+    <div className="battle">
+      <div className="battle-main">
+        {renderLeader(foe)}
+        <div className="foe-hand">{F.hand.map((h) => <span key={h.iid} className="card-back" />)}</div>
+        {renderRow(foe, 'back')}
+        {renderRow(foe, 'front')}
+        <div className="midline">
+          <span>턴 {Math.ceil(s.turn / 2)} · {s.players[s.current].name} 차례</span>
+          {s.rules.turnSeconds > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}>⏱ {left}s</span>}
+          {pendingHint && <span className="hint">{pendingHint}</span>}
+          {sel && <button onClick={() => setSel(null)}>취소</button>}
+          {err && <span className="error">{err}</span>}
+        </div>
+        {renderRow(me, 'front')}
+        {renderRow(me, 'back')}
+        {renderLeader(me)}
+        <div className="hand">
+          {P.hand.map((h) => (
+            <CardView
+              key={h.iid}
+              card={h.card}
+              size="md"
+              dim={!myTurn || !canPlay(s, h)}
+              selected={sel?.kind === 'hand' && sel.iid === h.iid}
+              onClick={() => clickHand(h.iid)}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="battle-side">
+        <button className="primary big" disabled={!myTurn} onClick={() => act({ type: 'endTurn' })}>
+          턴 종료
+        </button>
+        <div className="log" ref={logRef}>
+          {s.log.map((l, i) => (
+            <div key={i}>{l}</div>
+          ))}
+        </div>
+        <button onClick={onExit}>나가기</button>
+      </div>
+      {s.winner !== null && (
+        <div className="modal-bg">
+          <div className="modal center">
+            <h2>{s.winner === 'draw' ? '무승부!' : `${s.players[s.winner].name} 승리!`}</h2>
+            <button className="primary big" onClick={onExit}>대전 화면으로</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

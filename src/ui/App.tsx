@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react';
+import { loadAll, useApp } from '../store/store';
+import { BattlePage } from './BattlePage';
+import { CollectionPage } from './CollectionPage';
+import { DeckPage } from './DeckPage';
+import { ForgePage } from './ForgePage';
+import { GuidePage } from './GuidePage';
+import { ModelsPage } from './ModelsPage';
+import { RulesPage } from './RulesPage';
+
+export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'rules' | 'models' | 'guide';
+
+const NAV: { id: Page; label: string }[] = [
+  { id: 'home', label: '홈' },
+  { id: 'forge', label: '카드 만들기' },
+  { id: 'collection', label: '컬렉션' },
+  { id: 'decks', label: '덱' },
+  { id: 'battle', label: '대전' },
+  { id: 'rules', label: '규칙' },
+  { id: 'models', label: 'AI 모델' },
+  { id: 'guide', label: '공식 안내' },
+];
+
+export function App() {
+  const app = useApp();
+  const [page, setPage] = useState<Page>(() => (location.hash.slice(1) as Page) || 'home');
+  useEffect(() => {
+    void loadAll();
+  }, []);
+  useEffect(() => {
+    location.hash = page;
+  }, [page]);
+
+  if (!app.loaded) return <div className="page center">불러오는 중…</div>;
+
+  return (
+    <div className="app">
+      <header>
+        <div className="logo" onClick={() => setPage('home')}>
+          🃏 아트포지 <small>ArtForge</small>
+        </div>
+        <nav>
+          {NAV.map((n) => (
+            <button key={n.id} className={page === n.id ? 'on' : ''} onClick={() => setPage(n.id)}>
+              {n.label}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <main>
+        {page === 'home' && <Home go={setPage} />}
+        {page === 'forge' && <ForgePage go={setPage} />}
+        {page === 'collection' && <CollectionPage />}
+        {page === 'decks' && <DeckPage />}
+        {page === 'battle' && <BattlePage />}
+        {page === 'rules' && <RulesPage />}
+        {page === 'models' && <ModelsPage />}
+        {page === 'guide' && <GuidePage />}
+      </main>
+      <footer>
+        아트포지는 AGPL-3.0 오픈소스입니다. 모든 데이터는 이 기기에만 저장됩니다.
+      </footer>
+    </div>
+  );
+}
+
+function Home({ go }: { go: (p: Page) => void }) {
+  const app = useApp();
+  return (
+    <div className="page home">
+      <h1>내 사진이 카드가 된다</h1>
+      <p>사진이나 그림을 올리면 카드가 되고, 그 카드로 덱을 짜서 1:1 턴제 배틀을 합니다. 모든 카드는 같은 예산 공식을 거치므로 이기는 건 좋은 사진이 아니라 좋은 덱과 판단입니다.</p>
+      <div className="home-steps">
+        <button onClick={() => go('forge')}>
+          <span>①</span> 카드 만들기<small>AI 없이 공식 모드로도 OK</small>
+        </button>
+        <button onClick={() => go('decks')}>
+          <span>②</span> 덱 짜기<small>자동 완성 지원 · 내 덱 {app.decks.length}개</small>
+        </button>
+        <button onClick={() => go('battle')}>
+          <span>③</span> 대전하기<small>AI 대전 · 핫시트 2인</small>
+        </button>
+      </div>
+      <p className="muted">
+        사진 없이 바로 해 보고 싶다면 '대전'에서 샘플 덱을 고르세요. AI로 더 똑똑하게 카드를 만들고 싶다면 <button className="link" onClick={() => go('models')}>AI 모델 등록</button>.
+      </p>
+    </div>
+  );
+}

@@ -1,0 +1,125 @@
+// 7절 덱빌딩 규칙: 속성 제한, 장수 제한(같은 원본 이미지 포함), 덱 크기, 자동 완성
+import { isUnit } from './budget';
+import { Rng } from './rng';
+import type { Card, Element, LeaderDef, Rules } from './types';
+
+/** dHash 해밍 거리 */
+export function hashDistance(a: string, b: string): number {
+  if (a.length !== b.length) return 64;
+  let d = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    let x = parseInt(a.slice(i, i + 4), 16) ^ parseInt(b.slice(i, i + 4), 16);
+    while (x) {
+      d += x & 1;
+      x >>= 1;
+    }
+  }
+  return d;
+}
+
+/** 같은 카드로 취급하는 키: 같은 id 또는 거의 같은 원본 이미지 */
+export function sameCardGroup(cards: Card[]): Map<string, string> {
+  const groupOf = new Map<string, string>();
+  const reps: Card[] = [];
+  for (const c of cards) {
+    if (groupOf.has(c.id)) continue;
+    let g = c.id;
+    if (c.image?.hash) {
+      const rep = reps.find((r) => r.image?.hash && hashDistance(r.image.hash, c.image!.hash) <= 6);
+      if (rep) g = groupOf.get(rep.id)!;
+      else reps.push(c);
+    }
+    groupOf.set(c.id, g);
+  }
+  return groupOf;
+}
+
+export function allowedElements(leader: LeaderDef, secondary: Element | null): Element[] {
+  const out: Element[] = [leader.element, 'neutral'];
+  if (secondary && !out.includes(secondary)) out.push(secondary);
+  return out;
+}
+
+export interface DeckReport {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  curve: number[];
+  tagCounts: [string, number][];
+}
+
+export function validateDeck(cards: Card[], leader: LeaderDef, secondary: Element | null, rules: Rules): DeckReport {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (cards.length !== rules.deckSize) errors.push(`덱은 ${rules.deckSize}장이어야 합니다 (현재 ${cards.length}장)`);
+  if (rules.enforceElements) {
+    const allowed = allowedElements(leader, secondary);
+    const bad = cards.filter((c) => !allowed.includes(c.element));
+    if (bad.length) errors.push(`리더 속성과 맞지 않는 카드 ${bad.length}장: ${[...new Set(bad.map((c) => c.name))].slice(0, 3).join(', ')}`);
+  }
+  const groups = sameCardGroup(cards);
+  const counts = new Map<string, number>();
+  for (const c of cards) counts.set(groups.get(c.id)!, (counts.get(groups.get(c.id)!) ?? 0) + 1);
+  for (const c of cards) {
+    const n = counts.get(groups.get(c.id)!)!;
+    const limit = c.rarity === 'legendary' ? 1 : rules.copies;
+    if (n > limit) {
+      errors.push(`${c.name}: 최대 ${limit}장 (같은 원본 이미지 포함 ${n}장)`);
+      counts.set(groups.get(c.id)!, -1);
+    }
+  }
+  const curve = Array(11).fill(0);
+  for (const c of cards) curve[Math.min(10, c.cost)] += 1;
+  const unitCount = cards.filter((c) => isUnit(c.category)).length;
+  const cheapUnits = cards.filter((c) => isUnit(c.category) && c.cost <= 2).length;
+  if (unitCount < Math.round(rules.deckSize * 0.4)) warnings.push(`유닛이 ${unitCount}장으로 적습니다`);
+  if (cheapUnits < Math.round(rules.deckSize * 0.2)) warnings.push(`2코스트 이하 유닛이 ${cheapUnits}장으로 적습니다`);
+  const tags = new Map<string, number>();
+  for (const c of cards) for (const t of c.tags) tags.set(t, (tags.get(t) ?? 0) + 1);
+  const tagCounts = [...tags.entries()].sort((a, b) => b[1] - a[1]);
+  return { ok: errors.length === 0, errors, warnings, curve, tagCounts };
+}
+
+/** 빈칸을 풀에서 채웁니다(코스트 곡선을 고르게) */
+export function autoComplete(current: Card[], pool: Card[], leader: LeaderDef, secondary: Element | null, rules: Rules, seed = 1): Card[] {
+  const rng = new Rng(seed);
+  const allowed = rules.enforceElements ? allowedElements(leader, secondary) : null;
+  const deck = [...current];
+  const candidates = rng.shuffle(pool.filter((c) => !allowed || allowed.includes(c.element)));
+  // 원하는 곡선: 저코스트 위주
+  const target = (cost: number) => (cost <= 1 ? 4 : cost <= 2 ? 6 : cost <= 3 ? 6 : cost <= 4 ? 5 : cost <= 5 ? 4 : 2) * (rules.deckSize / 30);
+  const fits = (c: Card) => {
+    const g = sameCardGroup([...deck, c]);
+    const key = g.get(c.id)!;
+    const n = [...deck, c].filter((x) => g.get(x.id) === key).length;
+    return n <= (c.rarity === 'legendary' ? 1 : rules.copies);
+  };
+  for (let pass = 0; pass < 3 && deck.length < rules.deckSize; pass++) {
+    for (const c of candidates) {
+      if (deck.length >= rules.deckSize) break;
+      const atCost = deck.filter((x) => Math.min(6, x.cost) === Math.min(6, c.cost)).length;
+      if (pass === 0 && atCost >= target(c.cost)) continue;
+      while (deck.length < rules.deckSize && fits(c)) {
+        deck.push(c);
+        if (pass === 0) break;
+      }
+    }
+  }
+  return deck;
+}
+
+/** 덱 코드: 리더|보조속성|카드 id 목록을 base64로 */
+export function encodeDeck(leaderId: string, secondary: Element | null, cardIds: string[]): string {
+  const raw = JSON.stringify([1, leaderId, secondary, cardIds]);
+  return btoa(unescape(encodeURIComponent(raw)));
+}
+
+export function decodeDeck(code: string): { leaderId: string; secondary: Element | null; cardIds: string[] } | null {
+  try {
+    const [v, leaderId, secondary, cardIds] = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+    if (v !== 1 || typeof leaderId !== 'string' || !Array.isArray(cardIds)) return null;
+    return { leaderId, secondary, cardIds: cardIds.filter((x: unknown) => typeof x === 'string') };
+  } catch {
+    return null;
+  }
+}
