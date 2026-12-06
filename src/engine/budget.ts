@@ -1,8 +1,10 @@
-// 6절 밸런스: 스탯 예산. 코스트 c 카드의 예산은 2c + 1.
+// 6절 밸런스: 스탯 예산. 코스트 c 카드의 예산은 2c + 1 (코스트 3 이하 소환수는 +1).
 // 유닛: A + H + K + Σ(E × m) = 예산. 마법: Σ(E × m) = 예산. 장비: 증가 A + H + K + Σ(E × m) = 예산.
 import type { Card, Category, Effect, Keyword } from './types';
 
-export const budgetFor = (cost: number) => 2 * cost + 1;
+/** 소환수 물량 보너스: 코스트 3 이하 소환수는 예산 +1(싸고 튼튼한 무리) */
+export const BEAST_SWARM_MAX_COST = 3;
+export const budgetFor = (cost: number, category?: Category) => 2 * cost + 1 + (category === 'beast' && cost <= BEAST_SWARM_MAX_COST ? 1 : 0);
 
 /** 4.1 키워드 예산 비용 */
 export const KEYWORD_COST: Record<Keyword, number> = {
@@ -94,7 +96,7 @@ export interface BudgetCheck {
 
 /** 밸런서 검산: 예산 ±0.5 이내, 스탯 한도 확인 */
 export function checkBudget(card: Pick<Card, 'category' | 'cost' | 'attack' | 'health' | 'keywords' | 'effects'>): BudgetCheck {
-  const budget = budgetFor(card.cost);
+  const budget = budgetFor(card.cost, card.category);
   const spent = spentBudget(card);
   const diff = spent - budget;
   const problems: string[] = [];
@@ -122,7 +124,7 @@ export function allocateStats(
 ): { attack: number; health: number; keywords: Keyword[]; effects: Effect[] } {
   const kws = [...keywords];
   const effs = [...effects];
-  const budget = budgetFor(cost);
+  const budget = budgetFor(cost, category);
   const fixed = () => keywordCost(kws) + effs.reduce((s, e) => s + effectValue(e), 0);
 
   if (category === 'spell') {

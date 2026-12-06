@@ -390,7 +390,7 @@ function Board({ initial, mode, onExit }: { initial: GameState; mode: 'ai' | 'ho
         ? '효과 대상을 고르세요'
         : (() => {
             const c = P.hand.find((h) => h.iid === sel.iid)?.card;
-            return c && isUnit(c.category) ? '놓을 칸을 고르세요' : '대상을 고르세요';
+            return c && isUnit(c.category) ? '놓을 칸을 고르세요' : c?.category === 'equipment' ? '장착할 캐릭터를 고르세요' : '대상을 고르세요';
           })()
       : sel?.kind === 'unit'
         ? '공격할 대상(빨간 테두리)이나 이동할 칸을 고르세요'

@@ -92,6 +92,8 @@ const SPELL_MAIN: Record<Element, Template[]> = {
   neutral: [{ action: 'draw', target: 'none' }],
 };
 
+const SUMMON: Template = { action: 'summon', target: 'none' };
+
 const FILLERS: Template[] = [
   { action: 'heal', target: 'myLeader' },
   { action: 'armor', target: 'myLeader' },
@@ -218,21 +220,29 @@ export function needsChoice(e: Effect): boolean {
 }
 
 function buildUnitEffects(rng: Rng, traits: CardTraits, cost: number, rarity: Rarity, keywordSpend: number): Effect[] {
-  const slots = SLOTS[rarity].effects;
+  const beast = traits.category === 'beast';
+  // 소환수는 무리: 여러 마리가 찍힌 사진이면 일반 등급이어도 토큰 소환 효과 1개
+  const slots = SLOTS[rarity].effects || (beast && traits.count >= 2 ? 1 : 0);
   if (slots === 0) return [];
-  const budget = budgetFor(cost);
+  const budget = budgetFor(cost, traits.category);
   // 효과에 쓸 수 있는 예산: 스탯이 최소 체력 1 + 약간 남도록
   let room = Math.max(0, budget - keywordSpend - Math.max(2, Math.ceil(budget * 0.4)));
+  // 소환수의 첫 효과는 절반 확률(여러 마리가 찍혔으면 항상)로 토큰 소환. 본체는 스탯 2만 남겨도 됨
+  const swarmFirst = beast && (traits.count >= 2 || ((traits.seed >>> 7) & 1) === 0);
+  if (swarmFirst) room = Math.max(room, budget - keywordSpend - 2);
   const effects: Effect[] = [];
   const tag = traits.tags[0];
   for (let i = 0; i < slots && room >= 1; i++) {
     const isDeath = i === 1 || (traits.element === 'shadow' && rarity !== 'legendary');
     const pool = (isDeath ? UNIT_DEATH : UNIT_PLAY)[traits.element];
-    const t = pool[(traits.seed >>> (i * 3)) % pool.length];
+    const normal = pool[(traits.seed >>> (i * 3)) % pool.length];
+    const t = swarmFirst && i === 0 ? SUMMON : normal;
     const useTag = rarity !== 'rare' && !!tag && i === 0 && rng.next() < 0.5;
     const cond: Condition = useTag ? { type: 'allyTag', tag } : { type: 'none' };
     const alloc = slots === 2 && i === 0 ? room * 0.6 : room;
-    const e = fitEffect(t, alloc, isDeath ? 'death' : 'play', cond, { count: traits.count, aggression: traits.aggression });
+    let e = fitEffect(t, alloc, isDeath ? 'death' : 'play', cond, { count: traits.count, aggression: traits.aggression });
+    // 토큰이 안 들어가면 원래 속성 효과로
+    if (!e && t !== normal) e = fitEffect(normal, alloc, isDeath ? 'death' : 'play', cond, { count: traits.count, aggression: traits.aggression });
     if (!e) continue;
     // 잔향에는 선택 대상 금지
     if (isDeath && needsChoice(e)) continue;
@@ -258,7 +268,7 @@ export function designCard(traits: CardTraits, opts: DesignOptions = {}, base?: 
   const cost = Math.max(category === 'spell' ? 1 : 0, Math.min(10, opts.cost ?? baseCost));
   const rarity = opts.rarity ?? rarityFromUniqueness(traits.uniqueness, roll, category);
   const aggression = opts.aggression ?? traits.aggression;
-  const budget = budgetFor(cost);
+  const budget = budgetFor(cost, category);
 
   let keywords: Keyword[] = [];
   let effects: Effect[] = [];

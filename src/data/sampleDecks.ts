@@ -65,7 +65,7 @@ const SPECS: Spec[] = [
   },
   {
     id: 'speed_aggro', name: '스피드 어그로 20', description: '20장 스피드 배틀용. 2~3턴 안에 승부를 냅니다.', leader: 'cook', secondary: 'neutral', preset: 'speed',
-    core: [['chili', 2], ['fox', 2], ['paper_plane', 2], ['spark', 2], ['lightning', 2], ['gloves', 2], ['doodle', 2], ['ramen', 2], ['tiger', 2], ['bonfire', 2]],
+    core: [['chili', 2], ['fox', 2], ['paper_plane', 2], ['spark', 2], ['lightning', 2], ['gloves', 2], ['sparkler', 2], ['sketch', 1], ['ramen', 1], ['tiger', 2], ['bonfire', 2]],
   },
   {
     id: 'giants', name: '거인들의 행진', description: '거인의 땅 전용. 시작부터 큰 유닛을 내려놓습니다.', leader: 'smith', secondary: 'forest', preset: 'giants',

@@ -79,6 +79,9 @@ export function validateDeck(cards: Card[], leader: LeaderDef, secondary: Elemen
   const unitCount = cards.filter((c) => isUnit(c.category)).length;
   const cheapUnits = cards.filter((c) => isUnit(c.category) && c.cost <= 2).length;
   if (!rules.maxUnits && unitCount < Math.round(rules.deckSize * 0.4)) warnings.push(`유닛이 ${unitCount}장으로 적습니다`);
+  const equips = cards.filter((c) => c.category === 'equipment').length;
+  const heroes = cards.filter((c) => c.category === 'character').length;
+  if (equips > 0 && heroes < Math.max(3, Math.ceil(equips / 2))) warnings.push(`장비 ${equips}장을 장착할 캐릭터가 ${heroes}장뿐입니다(장비는 캐릭터에게만 장착)`);
   if (cheapUnits < Math.round(rules.deckSize * 0.2)) warnings.push(`2코스트 이하 유닛이 ${cheapUnits}장으로 적습니다`);
   const tags = new Map<string, number>();
   for (const c of cards) for (const t of c.tags) tags.set(t, (tags.get(t) ?? 0) + 1);

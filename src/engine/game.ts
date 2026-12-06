@@ -318,6 +318,12 @@ function targetableEnemyUnits(s: GameState, me: PlayerId): Unit[] {
 }
 
 /** 효과/스킬에서 플레이어가 골라야 하는 대상 목록 */
+export function equipTargets(s: GameState, me: PlayerId): TargetRef[] {
+  return units(s.players[me])
+    .filter((u) => u.card.category === 'character')
+    .map((u) => ({ kind: 'unit', uid: u.uid }));
+}
+
 export function choiceTargets(s: GameState, me: PlayerId, target: TargetKind, self?: Unit): TargetRef[] {
   const enemyUnits = targetableEnemyUnits(s, me).map((u) => ({ kind: 'unit', uid: u.uid }) as TargetRef);
   switch (target) {
@@ -571,7 +577,8 @@ export function playableSlots(s: GameState, card: Card): { row: Row; index: numb
 /** 카드를 낼 때 골라야 하는 대상(없으면 빈 배열) */
 export function playTargets(s: GameState, card: Card): TargetRef[] {
   const me = s.current;
-  if (card.category === 'equipment') return choiceTargets(s, me, 'chosenAllyUnit');
+  // 장비는 캐릭터에게만 장착합니다(키우는 영웅)
+  if (card.category === 'equipment') return equipTargets(s, me);
   const choice = card.effects.find((e) => e.trigger === 'play' && needsChoice(e));
   if (!choice) return [];
   return choiceTargets(s, me, choice.target);
@@ -581,7 +588,7 @@ export function canPlay(s: GameState, hc: HandCard): boolean {
   const p = s.players[s.current];
   if (s.winner !== null || effectiveCost(s, hc.card) > p.ether) return false;
   if (isUnit(hc.card.category)) return playableSlots(s, hc.card).length > 0;
-  if (hc.card.category === 'equipment') return units(p).length > 0;
+  if (hc.card.category === 'equipment') return equipTargets(s, s.current).length > 0;
   // 대상 지정 마법은 대상이 있어야 함
   const choice = hc.card.effects.find((e) => needsChoice(e));
   if (choice && hc.card.category === 'spell') return choiceTargets(s, s.current, choice.target).length > 0;
@@ -629,7 +636,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
       } else if (card.category === 'equipment') {
         const targets = playTargets(s, card);
         const t = action.target && targets.some((x) => sameTarget(x, action.target!)) ? action.target : targets[0];
-        if (!t || t.kind !== 'unit') throw new IllegalAction('장착할 유닛이 필요');
+        if (!t || t.kind !== 'unit') throw new IllegalAction('장착할 캐릭터가 필요');
         const f = findUnit(s, t.uid)!;
         p.ether -= effectiveCost(s, card);
         p.hand.splice(idx, 1);

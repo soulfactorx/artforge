@@ -3,7 +3,7 @@ import { aiPlayTurn } from '../src/engine/ai';
 import { checkBudget } from '../src/engine/budget';
 import { autoComplete, validateDeck } from '../src/engine/deck';
 import { designCard, type CardTraits } from '../src/engine/designer';
-import { applyAction, attackTargets, createGame, units } from '../src/engine/game';
+import { applyAction, attackTargets, canPlay, createGame, playTargets, units } from '../src/engine/game';
 import { Rng } from '../src/engine/rng';
 import { CATEGORIES, ELEMENTS, type Keyword } from '../src/engine/types';
 import { BUILTIN_PRESETS, STANDARD_RULES } from '../src/data/presets';
@@ -17,9 +17,9 @@ describe('스탯 예산', () => {
     }
   });
 
-  it('설계서 예시: 코스트 3 수호 냥이는 2/4', () => {
+  it('설계서 예시: 코스트 3 수호 냥이는 2/4에 소환수 물량 보너스 +1 → 2/5', () => {
     const cat = SAMPLE_CARDS.find((c) => c.name === '낮잠 수호자 냥이')!;
-    expect([cat.attack, cat.health]).toEqual([2, 4]);
+    expect([cat.attack, cat.health]).toEqual([2, 5]);
   });
 
   it('무작위 특성으로 만든 카드 2000장도 예산과 한도를 지킨다', () => {
@@ -82,6 +82,51 @@ describe('대전', () => {
     const targets = attackTargets(s, u);
     expect(targets.every((t) => t.kind === 'unit')).toBe(true);
     expect(targets.length).toBe(1);
+  });
+
+  it('장비는 캐릭터에게만 장착할 수 있다', () => {
+    const leader = SAMPLE_LEADERS[0];
+    const deck = autoComplete([], SAMPLE_CARDS, leader, 'neutral', STANDARD_RULES, 1);
+    let s = createGame(STANDARD_RULES, { name: 'A', leader, deck }, { name: 'B', leader, deck }, 5);
+    const me = s.current;
+    const equip = SAMPLE_CARDS.find((c) => c.category === 'equipment')!;
+    const beast = SAMPLE_CARDS.find((c) => c.category === 'beast')!;
+    const hero = SAMPLE_CARDS.find((c) => c.category === 'character' && c.effects.every((e) => e.trigger !== 'play'))!;
+    const mk = (uid: string, card: typeof beast) => ({
+      uid, owner: me, card, attack: card.attack, health: card.health, maxHealth: card.health, keywords: [...card.keywords], barrier: false,
+      frozenUntil: 0, summonedTurn: 0, attacksUsed: 0, movedTurn: -1, growthLeft: 0, tags: [],
+    });
+    s = structuredClone(s);
+    s.players[me].front = s.players[me].front.map(() => null);
+    s.players[me].back = s.players[me].back.map(() => null);
+    s.players[me].hand = [{ iid: 'e1', card: equip }];
+    s.players[me].ether = 10;
+    s.players[me].front[0] = mk('beast1', beast);
+    expect(canPlay(s, s.players[me].hand[0])).toBe(false);
+    expect(() => applyAction(s, { type: 'play', iid: 'e1', target: { kind: 'unit', uid: 'beast1' } })).toThrow();
+    s.players[me].front[1] = mk('hero1', hero);
+    expect(playTargets(s, equip)).toEqual([{ kind: 'unit', uid: 'hero1' }]);
+    const after = applyAction(s, { type: 'play', iid: 'e1', target: { kind: 'unit', uid: 'beast1' } });
+    expect(after.players[me].front[1]!.attack).toBe(hero.attack + equip.attack);
+    expect(after.players[me].front[0]!.attack).toBe(beast.attack);
+  });
+
+  it('소환수는 코스트 3 이하에서 예산 +1, 토큰 소환이 자주 붙는다', () => {
+    let beastSummon = 0;
+    let heroSummon = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const t: CardTraits = { seed: seed * 7919, category: 'beast', element: 'fire', presence: 0.25, aggression: 0.5, uniqueness: 0.6, keywordHints: [], count: 1, tags: ['불'], name: 'b', flavor: '' };
+      const b = designCard(t);
+      const h = designCard({ ...t, category: 'character' });
+      if (b.effects.some((e) => e.action === 'summon')) beastSummon++;
+      if (h.effects.some((e) => e.action === 'summon')) heroSummon++;
+      expect(checkBudget(b).ok).toBe(true);
+      if (b.cost <= 3) expect(checkBudget(b).budget).toBe(2 * b.cost + 2);
+    }
+    expect(beastSummon).toBeGreaterThan(heroSummon + 40);
+    const herd = designCard({ seed: 5, category: 'beast', element: 'water', presence: 0.3, aggression: 0.5, uniqueness: 0, keywordHints: [], count: 3, tags: [], name: 'h', flavor: '' });
+    expect(herd.rarity).toBe('common');
+    expect(herd.effects.some((e) => e.action === 'summon')).toBe(true);
   });
 
   it('AI끼리 100판을 둬도 오류 없이 끝난다', () => {
