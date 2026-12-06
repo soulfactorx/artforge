@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { traitsFromFormula } from '../analysis/formula';
-import { loadImageFile, type LoadedImage } from '../analysis/load';
+import { DEFAULT_CROP, loadImageFile, type Crop, type LoadedImage } from '../analysis/load';
+import { CropEditor } from './CropEditor';
 import { checkBudget } from '../engine/budget';
 import { designCard, newId, type CardTraits, type DesignOptions } from '../engine/designer';
 import { CATEGORY_LABEL, ELEMENT_LABEL, KEYWORD_LABEL, RARITY_LABEL } from '../engine/labels';
@@ -27,6 +28,7 @@ interface Item {
   privateOnly?: boolean;
   modelName?: string;
   mode: Mode;
+  crop: Crop;
 }
 
 const MAX_BATCH = 10;
@@ -74,7 +76,7 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
   async function handleFiles(files: FileList | File[]) {
     const list = [...files].filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name)).slice(0, MAX_BATCH);
     const useVision = mode === 'vision' && activeModel;
-    const fresh: Item[] = list.map((f) => ({ key: newId('up'), fileName: f.name, status: 'analyzing', opts: {}, mode: useVision ? 'vision' : 'formula' }));
+    const fresh: Item[] = list.map((f) => ({ key: newId('up'), fileName: f.name, status: 'analyzing', opts: {}, mode: useVision ? 'vision' : 'formula', crop: DEFAULT_CROP }));
     setItems((cur) => [...fresh, ...cur]);
     if (fresh[0]) setOpenKey(fresh[0].key);
     await Promise.all(
@@ -215,6 +217,13 @@ function Editor({ item, patch, onSave }: { item: Item; patch: (p: Partial<Item>)
     <div className="forge-editor">
       <div className="forge-preview">
         <CardView card={card} size="lg" />
+        <CropEditor
+          src={item.loaded!.sourceUrl}
+          width={item.loaded!.sourceWidth}
+          height={item.loaded!.sourceHeight}
+          value={item.crop}
+          onChange={(crop, thumb) => patch({ crop, loaded: { ...item.loaded!, thumb } })}
+        />
         <div className={`budget ${check.ok ? 'ok' : 'bad'}`}>
           예산 {check.spent.toFixed(1)} / {check.budget} {check.ok ? '✓' : check.problems.join(', ')}
         </div>
