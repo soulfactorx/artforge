@@ -7,6 +7,7 @@ import { line as saveLine } from './SavedBattles';
 import { UsageToast } from './UsageToast';
 import { SettingsPage } from './SettingsPage';
 import { BattlePage } from './BattlePage';
+import { AdventurePage } from './AdventurePage';
 import { CollectionPage } from './CollectionPage';
 import { DeckPage } from './DeckPage';
 import { ForgePage } from './ForgePage';
@@ -17,7 +18,7 @@ import { ModelsPage } from './ModelsPage';
 import { RulesPage } from './RulesPage';
 import { InstallButton } from './InstallButton';
 
-export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'rules' | 'models' | 'guide' | 'howto' | 'players' | 'settings';
+export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'adventure' | 'rules' | 'models' | 'guide' | 'howto' | 'players' | 'settings';
 
 const NAV: { id: Page; label: string }[] = [
   { id: 'home', label: '홈' },
@@ -26,6 +27,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: 'collection', label: '컬렉션' },
   { id: 'decks', label: '덱' },
   { id: 'battle', label: '대전' },
+  { id: 'adventure', label: '모험' },
   { id: 'players', label: '플레이어' },
   { id: 'rules', label: '규칙' },
   { id: 'models', label: 'AI 모델' },
@@ -69,6 +71,7 @@ export function App() {
         {page === 'collection' && <CollectionPage />}
         {page === 'decks' && <DeckPage />}
         {page === 'battle' && <BattlePage go={setPage} />}
+        {page === 'adventure' && <AdventurePage go={setPage} />}
         {page === 'rules' && <RulesPage />}
         {page === 'models' && <ModelsPage />}
         {page === 'guide' && <GuidePage />}
@@ -108,6 +111,9 @@ function Home({ go }: { go: (p: Page) => void }) {
         </button>
         <button onClick={() => go('battle')}>
           <span>③</span> 대전하기<small>AI 대전 · 핫시트 2인</small>
+        </button>
+        <button onClick={() => go('adventure')}>
+          <span>④</span> 모험하기<small>갈림길 지도 · 사건 · 보스</small>
         </button>
       </div>
       <p className="muted">

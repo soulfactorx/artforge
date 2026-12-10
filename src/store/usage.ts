@@ -2,8 +2,8 @@
 import { createStore, get, set } from 'idb-keyval';
 import { useSyncExternalStore } from 'react';
 
-export type UsagePurpose = 'card' | 'battle' | 'test';
-export const PURPOSE_LABEL: Record<UsagePurpose, string> = { card: '카드 만들기', battle: 'AI 대전', test: '연결 테스트' };
+export type UsagePurpose = 'card' | 'battle' | 'adventure' | 'test';
+export const PURPOSE_LABEL: Record<UsagePurpose, string> = { card: '카드 만들기', battle: 'AI 대전', adventure: '모험 사건', test: '연결 테스트' };
 
 export interface UsageEntry {
   ts: number;

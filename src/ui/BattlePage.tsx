@@ -313,7 +313,7 @@ type Sel =
 
 const key = (t: TargetRef) => (t.kind === 'leader' ? `L${t.player}` : `U${t.uid}`);
 
-function Board({
+export function Board({
   initial,
   mode,
   ai,
@@ -321,6 +321,9 @@ function Board({
   resume,
   note,
   onExit,
+  persist,
+  onFinish,
+  finishLabel,
 }: {
   initial: GameState;
   mode: 'ai' | 'hotseat';
@@ -329,6 +332,11 @@ function Board({
   resume?: { history: GameState[]; turnStarts: GameState[] };
   note?: string;
   onExit: () => void;
+  /** 주면 대전 자동 저장 대신 이 함수로 저장(모험 모드). 수동 저장 버튼도 숨김 */
+  persist?: (snap: { state: GameState; history: GameState[]; turnStarts: GameState[] }) => void;
+  /** 승패가 나면 결과 창 버튼이 이 함수를 부름 */
+  onFinish?: (s: GameState) => void;
+  finishLabel?: string;
 }) {
   const [s, setS] = useState(initial);
   const [sel, setSel] = useState<Sel>(null);
@@ -585,11 +593,19 @@ function Board({
   });
   const snapRef = useRef(snap);
   snapRef.current = snap;
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
   useEffect(() => {
-    autosave(snap());
+    if (persistRef.current) persistRef.current({ state: s, history: history.current, turnStarts: turnStarts.current });
+    else autosave(snap());
   }, [s]);
   useEffect(() => {
-    const flush = () => flushAutosave(snapRef.current());
+    const flush = () => {
+      if (persistRef.current) {
+        const sn = snapRef.current();
+        persistRef.current({ state: sn.state, history: sn.history, turnStarts: sn.turnStarts });
+      } else flushAutosave(snapRef.current());
+    };
     const onVis = () => document.visibilityState === 'hidden' && flush();
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onVis);
@@ -958,7 +974,7 @@ function Board({
     <div className="modal-bg">
       <div className="modal center">
         <h2>{s.winner === 'draw' ? '무승부!' : `${s.players[s.winner].name} 승리!`}</h2>
-        <button className="primary big" onClick={onExit}>대전 화면으로</button>
+        <button className="primary big" onClick={() => (onFinish ? onFinish(s) : onExit())}>{finishLabel ?? '대전 화면으로'}</button>
       </div>
     </div>
   );
@@ -1056,9 +1072,9 @@ function Board({
                 </div>
               )}
               <div className="row">
-                <button disabled={s.winner !== null} onClick={() => { saveNow(); setMenu(false); }}>💾 저장</button>
+                {!persist && <button disabled={s.winner !== null} onClick={() => { saveNow(); setMenu(false); }}>💾 저장</button>}
                 <button onClick={() => setMenu(false)}>계속하기</button>
-                <button className="danger" onClick={onExit}>대전 나가기</button>
+                <button className="danger" onClick={onExit}>{persist ? '지도로(전투는 저장)' : '대전 나가기'}</button>
               </div>
               <p className="muted small">나가거나 앱이 꺼져도 자동 저장돼서 대전 화면의 “이어하기”로 돌아올 수 있어요.</p>
             </div>
@@ -1200,8 +1216,8 @@ function Board({
           ))}
         </div>
         <div className="row">
-          <button disabled={s.winner !== null} onClick={saveNow}>💾 저장</button>
-          <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">나가기</button>
+          {!persist && <button disabled={s.winner !== null} onClick={saveNow}>💾 저장</button>}
+          <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">{persist ? '지도로' : '나가기'}</button>
         </div>
       </div>
       {winnerModal}
