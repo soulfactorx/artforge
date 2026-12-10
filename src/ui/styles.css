@@ -489,7 +489,7 @@ body.in-battle footer { display: none; }
 .mod-table td, .mod-table th { padding: 2px 3px; text-align: left; vertical-align: top; }
 .mod-table .range input { width: 46px; }
 .mod-table .label-in { width: 70px; }
-.num-in { width: 50px; }
+.num-in { width: 62px; }
 .card-eff { display: inline-flex; flex-wrap: wrap; gap: 3px; align-items: center; margin-top: 2px; }
 .dice-shelf { margin-top: 10px; }
 .dice-shelf summary { cursor: pointer; font-weight: 700; }
