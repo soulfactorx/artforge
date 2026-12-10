@@ -508,3 +508,16 @@ body.in-battle footer { display: none; }
 .sim-result { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; align-items: baseline; }
 .mod-table .range { white-space: nowrap; }
 .mod-table th { white-space: nowrap; }
+.dice-groups { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-bottom: 4px; }
+.dice-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.dice-group small { color: #cfd0d6; }
+.dice-group.theirs .die-face { background: #e9dcff; }
+.upset-banner { text-align: center; font-weight: 900; font-size: 1.4em; color: #ffd24a; text-shadow: 0 0 12px #ff9d00; animation: upset 0.6s ease-out; }
+@keyframes upset { 0% { transform: scale(2.2); opacity: 0; } 60% { transform: scale(0.9); opacity: 1; } 100% { transform: none; } }
+.clash-tags { position: fixed; inset: 0; pointer-events: none; z-index: 55; }
+.clash-tag { position: fixed; transform: translate(-50%, -50%); font-weight: 900; font-size: 1.35em; color: #fff; text-shadow: 0 2px 6px #000, 0 0 2px #000; animation: clash-up 1.8s ease-out forwards; white-space: nowrap; }
+.clash-tag.up { color: #7dffa8; }
+.clash-tag.down { color: #ff9a92; }
+.clash-tag.upset { color: #ffd24a; font-size: 1.7em; }
+@keyframes clash-up { 0% { opacity: 0; transform: translate(-50%, -20%) scale(0.6); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -120%); } }
+@media (prefers-reduced-motion: reduce) { .clash-tag, .upset-banner { animation: none; } }

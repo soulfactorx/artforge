@@ -401,7 +401,38 @@ function Board({
   // ───── 타격감: 상태가 바뀔 때마다 이펙트·사운드
   const boardRef = useRef<HTMLDivElement>(null);
   // ───── 주사위: 새로 굴린 결과를 잠깐 보여 줍니다(결과는 게임 시드로 이미 정해져 있고, 화면은 보여 주기만)
-  const [dice, setDice] = useState<{ seq: number; lines: string[] } | null>(null);
+  const [dice, setDice] = useState<{ seq: number; lines: string[]; rolls: NonNullable<GameState['rollFeed']>; upset?: string } | null>(null);
+  const [clash, setClash] = useState<{ seq: number; tags: { x: number; y: number; text: string; cls: string }[] } | null>(null);
+  const clashSeq = useRef(initial.lastClash?.seq ?? 0);
+  // 동시 굴림 배율: 각 유닛 위에 배율을 띄웁니다
+  useEffect(() => {
+    const c = s.lastClash;
+    const seq = c?.seq ?? 0;
+    const fresh = seq > clashSeq.current;
+    clashSeq.current = seq;
+    if (!fresh || !c) return;
+    const root = boardRef.current;
+    const tags: { x: number; y: number; text: string; cls: string }[] = [];
+    const place = (uid: string, text: string, cls: string) => {
+      const el = root?.querySelector(`[data-uid="${uid}"]`) ?? fxRects.current.get(`U${uid}`);
+      const r = el instanceof Element ? el.getBoundingClientRect() : (el as DOMRect | undefined);
+      if (r) tags.push({ x: r.left + r.width / 2, y: r.top + r.height * 0.3, text, cls });
+    };
+    for (const h of c.hits) place(h.uid, `×${h.mult}`, h.mult > 1 ? 'up' : h.mult < 1 ? 'down' : '');
+    if (c.comeback) place(c.comeback.victim, c.comeback.barrier ? '방벽 파괴!' : '역전 일격!', 'upset');
+    setClash({ seq, tags });
+    const t = setTimeout(() => setClash((x) => (x?.seq === seq ? null : x)), 1800);
+    return () => clearTimeout(t);
+  }, [s]);
+  const clashTags = clash && (
+    <div className="clash-tags" key={clash.seq} aria-hidden>
+      {clash.tags.map((t, i) => (
+        <span key={i} className={`clash-tag ${t.cls}`} style={{ left: t.x, top: t.y }}>
+          {t.text}
+        </span>
+      ))}
+    </div>
+  );
   const diceSeq = useRef(initial.lastRoll?.seq ?? 0);
   useEffect(() => {
     const seq = s.lastRoll?.seq ?? 0;
@@ -413,22 +444,30 @@ function Board({
     for (let i = s.log.length - 1; i >= 0 && found < fresh; i--) {
       const l = s.log[i];
       if (l.startsWith('🎲')) found++;
-      if (l.startsWith('🎲') || l.startsWith('🍀') || l.startsWith('→') || l.startsWith('공방 대결') || l.includes('승리 토큰')) lines.unshift(l);
+      if (l.startsWith('🎲') || l.startsWith('🍀') || l.startsWith('→') || l.startsWith('공방 대결') || l.startsWith('배율:') || l.startsWith('⚡') || l.includes('승리 토큰')) lines.unshift(l);
     }
-    setDice({ seq, lines: lines.slice(-6) });
+    const prevSeq = seq - fresh;
+    const rolls = (s.rollFeed ?? []).filter((r) => r.seq > prevSeq).slice(-4);
+    setDice({ seq, lines: lines.slice(-6), rolls, upset: lines.find((l) => l.startsWith('⚡')) });
     const t = setTimeout(() => setDice((d) => (d?.seq === seq ? null : d)), 2800);
     return () => clearTimeout(t);
   }, [s]);
   const diceToast = dice && (
     <div key={dice.seq} className="dice-toast" role="status" onClick={() => setDice(null)}>
-      {s.lastRoll && (
-        <div className="dice-faces">
-          {s.lastRoll.faces.slice(0, 10).map((f, i) => (
-            <span key={i} className="die-face" style={{ animationDelay: `${i * 60}ms` }}>{faceText(f)}</span>
-          ))}
-        </div>
-      )}
-      {dice.lines.map((l, i) => (
+      {dice.upset && <div className="upset-banner">⚡ 역전 일격!</div>}
+      <div className="dice-groups">
+        {(dice.rolls.length ? dice.rolls : s.lastRoll ? [s.lastRoll] : []).map((r) => (
+          <div key={r.seq} className={`dice-group ${r.who === me ? 'mine' : 'theirs'}`}>
+            <div className="dice-faces">
+              {r.faces.slice(0, 10).map((f, i) => (
+                <span key={i} className="die-face">{faceText(f)}</span>
+              ))}
+            </div>
+            <small>{s.players[r.who].name}</small>
+          </div>
+        ))}
+      </div>
+      {dice.lines.filter((l) => !l.startsWith('🎲')).map((l, i) => (
         <div key={i}>{l}</div>
       ))}
     </div>
@@ -1057,6 +1096,7 @@ function Board({
           {winnerModal}
       {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
       {diceToast}
+      {clashTags}
         </div>
       );
     return (
@@ -1082,6 +1122,7 @@ function Board({
         {winnerModal}
       {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
       {diceToast}
+      {clashTags}
       </div>
     );
   }
@@ -1166,6 +1207,7 @@ function Board({
       {winnerModal}
       {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
       {diceToast}
+      {clashTags}
     </div>
   );
 }

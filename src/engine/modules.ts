@@ -4,8 +4,8 @@
 import { distribution, formatDice, parseDice, readLabel, sanitizeDie, sanitizeRead, type CustomDie, type DiceSpec, type ReadMode } from './dice';
 import type { Effect, GameStyle, Rules } from './types';
 
-export type ModuleId = 'combat-dice' | 'duel' | 'dice-ether' | 'dice-draw' | 'event-table' | 'initiative' | 'dice-victory' | 'luck-token' | 'no-counter';
-export const MODULE_IDS: ModuleId[] = ['initiative', 'dice-ether', 'dice-draw', 'event-table', 'combat-dice', 'duel', 'no-counter', 'dice-victory', 'luck-token'];
+export type ModuleId = 'combat-dice' | 'duel' | 'mult-dice' | 'dice-ether' | 'dice-draw' | 'event-table' | 'initiative' | 'dice-victory' | 'luck-token' | 'no-counter';
+export const MODULE_IDS: ModuleId[] = ['initiative', 'dice-ether', 'dice-draw', 'event-table', 'combat-dice', 'duel', 'mult-dice', 'no-counter', 'dice-victory', 'luck-token'];
 
 export type HookId = 'gameStart' | 'turnStart' | 'gainEther' | 'draw' | 'damage' | 'victory' | 'anyRoll' | 'combat';
 export const HOOK_LABEL: Record<HookId, string> = {
@@ -28,7 +28,8 @@ export type ModEffect =
   | { kind: 'ether'; value: number } // 이번 턴 최대 에테르 증가량
   | { kind: 'draw'; value: number } // 추가 드로우
   | { kind: 'token'; value: number } // 승리 토큰
-  | { kind: 'card'; effect: Effect }; // 카드와 같은 효과 DSL(굴린 사람 기준)
+  | { kind: 'card'; effect: Effect } // 카드와 같은 효과 DSL(굴린 사람 기준)
+  | { kind: 'mult'; value: number }; // 공격력 배율(동시 굴림 배율)
 
 export interface TableRow {
   min: number;
@@ -45,6 +46,81 @@ export interface ModuleConfig {
   table: TableRow[];
   /** 모듈별 횟수(행운 토큰 수, 승리에 필요한 토큰 수) */
   n?: number;
+  /** 동시 굴림 배율: 완만·극적·원값(눈 그대로, 유닛 체력 ×3.5)·직접 편집 */
+  mode?: MultMode;
+  /** 동시 굴림 배율: 역전 보정 세기(없으면 보통) */
+  comeback?: Comeback;
+}
+
+export type Comeback = 'off' | 'normal' | 'strong';
+export const COMEBACK_LABEL: Record<Comeback, string> = {
+  off: '끔',
+  normal: '보통(코스트 3 이상 열세면 역전 일격 가능)',
+  strong: '강함(코스트 2 이상 열세, 상대 1~3이면 역전 일격)',
+};
+/** 역전 보정 기준: 이만큼 코스트가 낮으면 큰 보정(5 ×2, 6 ×3)과 역전 일격 */
+export const comebackGap = (c: Comeback) => (c === 'strong' ? 2 : 3);
+/** 역전 일격: 강한 쪽 눈이 이 값 이하일 때 */
+export const comebackLow = (c: Comeback) => (c === 'strong' ? 3 : 2);
+/** 역전 주사위: 내 리더 체력이 상대보다 이만큼 낮으면 두 번 굴려 높은 값 */
+export const COMEBACK_HP_GAP = 10;
+
+/** 역전 보정: 열세(Δ = 상대 코스트 − 내 코스트 ≥ 1)인 쪽의 높은 눈 배율을 올립니다 */
+export function comebackMult(mult: number, value: number, top: number, delta: number, c: Comeback): number {
+  if (c === 'off' || delta < 1) return mult;
+  if (delta >= comebackGap(c)) {
+    if (value >= top) return Math.max(mult, 3);
+    if (value === top - 1) return Math.max(mult, 2);
+    return mult;
+  }
+  return value >= top ? Math.max(mult, 2.5) : mult;
+}
+
+export type MultMode = 'gentle' | 'dramatic' | 'raw' | 'custom';
+export const MULT_MODE_LABEL: Record<MultMode, string> = {
+  gentle: '완만(1~2 ×0.5, 3~4 ×1, 5~6 ×1.5)',
+  dramatic: '극적(1 ×0, 2 ×0.5, 3~4 ×1, 5 ×1.5, 6 ×2)',
+  raw: '원값(눈 그대로 곱함, 유닛 체력 ×3.5)',
+  custom: '직접 편집',
+};
+const mul = (value: number): ModEffect => ({ kind: 'mult', value });
+export const MULT_TABLES: Record<'gentle' | 'dramatic', TableRow[]> = {
+  gentle: [
+    { min: 1, max: 2, effect: mul(0.5), label: '빗맞음' },
+    { min: 3, max: 4, effect: mul(1), label: '보통' },
+    { min: 5, max: 6, effect: mul(1.5), label: '강타' },
+  ],
+  dramatic: [
+    { min: 1, max: 1, effect: mul(0), label: '헛방' },
+    { min: 2, max: 2, effect: mul(0.5), label: '빗맞음' },
+    { min: 3, max: 4, effect: mul(1), label: '보통' },
+    { min: 5, max: 5, effect: mul(1.5), label: '강타' },
+    { min: 6, max: 6, effect: mul(2), label: '치명타' },
+  ],
+};
+/** 원값 모드에서 유닛 체력에 곱하는 값(1d6 기대값) */
+export const RAW_HEALTH_MULT = 3.5;
+
+/** 배율 × 공격력. 반올림하되 공격력 1 이상·배율 0 초과면 최소 1 */
+export function scaledPower(attack: number, mult: number): number {
+  if (attack <= 0 || mult <= 0) return 0;
+  return Math.max(1, Math.round(attack * mult));
+}
+
+/** 굴린 값 → 배율 */
+export function multFor(m: ModuleConfig, value: number): number {
+  if (m.mode === 'raw') return Math.max(0, value);
+  const e = rowFor(m, value)?.effect;
+  return e?.kind === 'mult' ? e.value : 1;
+}
+
+/** 평균 배율(1에서 벗어나면 경고). 원값은 체력 ×3.5로 맞춘 값 */
+export function averageMult(m: ModuleConfig, custom: CustomDie[] = []): number {
+  const spec = parseDice(m.dice);
+  if (!spec) return 1;
+  let e = 0;
+  for (const [v, p] of distribution(spec, m.read, custom)) e += multFor(m, v) * p;
+  return m.mode === 'raw' ? e / RAW_HEALTH_MULT : e;
 }
 
 export interface ModuleDef {
@@ -151,7 +227,7 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     usesDice: true,
     valueNote: '굴린 값',
     effects: ['damage'],
-    conflicts: ['duel'],
+    conflicts: ['duel', 'mult-dice'],
     luck: 0.18,
     defaults: { dice: '1d6', read: { type: 'sum' }, table: [row(1, 1, dmg(-1), '빗나감'), row(2, 5, null), row(6, 6, dmg(2), '치명타')] },
   },
@@ -164,9 +240,22 @@ export const MODULES: Record<ModuleId, ModuleDef> = {
     usesDice: true,
     valueNote: '공격 합계 − 방어 합계',
     effects: ['damage'],
-    conflicts: ['combat-dice'],
+    conflicts: ['combat-dice', 'mult-dice'],
     luck: 0.22,
     defaults: { dice: '1d6', read: { type: 'sum' }, table: [row(-99, -1, dmg(-1), '막힘'), row(0, 0, null, '팽팽'), row(1, 99, dmg(1), '관통')] },
+  },
+  'mult-dice': {
+    id: 'mult-dice',
+    name: '동시 굴림 배율',
+    category: 'combat',
+    hook: 'damage',
+    summary: '유닛끼리 싸우면 양쪽이 동시에 굴려 각자 공격력 × 배율만큼 피해를 줍니다. 원거리·리더 공격은 공격자만 굴리고, 마법·효과 피해에는 적용하지 않아요. 역전 보정을 켜면 코스트가 낮은 쪽이 높은 눈에서 더 큰 배율을 받고, 리더 체력이 10 이상 뒤지면 두 번 굴려 높은 값을 써요.',
+    usesDice: true,
+    valueNote: '굴린 값 → 공격력 배율',
+    effects: ['mult'],
+    conflicts: ['combat-dice', 'duel'],
+    luck: 0.3,
+    defaults: { dice: '1d6', read: { type: 'sum' }, table: MULT_TABLES.gentle, mode: 'gentle', comeback: 'normal' },
   },
   'no-counter': {
     id: 'no-counter',
@@ -238,6 +327,8 @@ export function isBadEffect(e: ModEffect | null | undefined, id: ModuleId): bool
     case 'draw':
     case 'token':
       return e.value < 0;
+    case 'mult':
+      return e.value < 1;
     case 'card': {
       const mine = e.effect.target === 'myLeader' || e.effect.target === 'allAllyUnits' || e.effect.target === 'randomAllyUnit';
       const harmful = e.effect.action === 'damage' || e.effect.action === 'debuff' || e.effect.action === 'destroy' || e.effect.action === 'freeze';
@@ -259,6 +350,8 @@ export function effectLabel(e: ModEffect | null): string {
       return `승리 토큰 +${e.value}`;
     case 'card':
       return '카드 효과';
+    case 'mult':
+      return `공격력 ×${e.value}`;
   }
 }
 
@@ -294,10 +387,15 @@ export function checkModules(r: Rules): ModuleCheck {
         out.errors.push(`'${def.name}': 주사위 표기를 읽을 수 없어요(예: 2d6, 1d8+1d4, 1d6+2).`);
         continue;
       }
-      if (def.effects.length && m.table.length) {
+      if (def.effects.length && m.table.length && m.mode !== 'raw') {
         const dist = distribution(spec, m.read, r.customDice);
         const hole = [...dist.keys()].filter((v) => !rowFor(m, v));
         if (m.id !== 'duel' && hole.length) out.warnings.push(`'${def.name}': 결과표에 없는 값 ${hole.slice(0, 6).join(', ')}${hole.length > 6 ? '…' : ''}은(는) 효과 없음으로 처리돼요.`);
+      }
+      if (m.id === 'mult-dice') {
+        const avg = averageMult(m, r.customDice);
+        if (Math.abs(avg - 1) > 0.05)
+          out.warnings.push(`'${def.name}': 평균 배율이 ×${avg.toFixed(2)}예요. 1에서 벗어나면 전투 피해가 ${avg > 1 ? '커져서 판이 빨리 끝나요' : '작아져서 판이 길어져요'}${m.mode === 'raw' ? '(원값은 1d6 기준으로 체력 ×3.5를 맞춰요)' : ''}.`);
       }
       for (const t of spec.terms) if (typeof t.die === 'string' && !(r.customDice ?? []).some((d) => d.id === t.die) && !t.die.startsWith('el-')) out.errors.push(`'${def.name}': 없는 주사위를 쓰고 있어요.`);
     }
@@ -322,7 +420,7 @@ export function moduleSummary(m: ModuleConfig, custom: CustomDie[] = []): string
 }
 
 // ───────── 검사(파일에서 읽은 값)
-const EFFECT_KINDS = ['damage', 'ether', 'draw', 'token', 'card'] as const;
+const EFFECT_KINDS = ['damage', 'ether', 'draw', 'token', 'card', 'mult'] as const;
 const int = (v: unknown, lo: number, hi: number, d = 0) => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d;
@@ -353,6 +451,9 @@ export function sanitizeModules(v: unknown, validateEffect: (e: unknown) => Effe
         if (e.kind === 'card') {
           const ce = validateEffect(e.effect);
           if (ce) effect = { kind: 'card', effect: ce };
+        } else if (e.kind === 'mult') {
+          const n = Number(e.value);
+          effect = { kind: 'mult', value: Number.isFinite(n) ? Math.round(Math.max(0, Math.min(4, n)) * 20) / 20 : 1 };
         } else effect = { kind: e.kind as 'damage', value: int(e.value, e.kind === 'damage' ? -5 : 0, 5) };
       }
       const label = typeof ro.label === 'string' ? [...ro.label.replace(/[\u0000-\u001f<>]/g, '').trim()].slice(0, 12).join('') : '';
@@ -360,6 +461,10 @@ export function sanitizeModules(v: unknown, validateEffect: (e: unknown) => Effe
     }
     const m: ModuleConfig = { id, dice, read: sanitizeRead(o.read), table };
     if (def.nRange) m.n = int(o.n, def.nRange[0], def.nRange[1], def.defaults.n ?? def.nRange[0]);
+    if (id === 'mult-dice') {
+      m.mode = (['gentle', 'dramatic', 'raw', 'custom'] as const).find((x) => x === o.mode) ?? 'custom';
+      m.comeback = (['off', 'normal', 'strong'] as const).find((x) => x === o.comeback) ?? 'normal';
+    }
     out.push(m);
   }
   return out;

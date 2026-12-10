@@ -1,5 +1,5 @@
 import type { RulePreset, Rules } from '../engine/types';
-import { defaultModule, type ModuleConfig, type ModuleId } from '../engine/modules';
+import { defaultModule, MULT_TABLES, type ModuleConfig, type ModuleId } from '../engine/modules';
 
 const mod = (id: ModuleId, over: Partial<ModuleConfig> = {}): ModuleConfig => ({ ...defaultModule(id), ...over });
 
@@ -70,6 +70,12 @@ export const BUILTIN_PRESETS: RulePreset[] = [
   }),
   P('fateDuel', '운명의 결투', '공방 대결(2d20 중 높은 값) + 반격 없음. 먼저 치고 주사위로 승부를 봅니다.', {
     modules: [mod('duel', { dice: '2d20', read: { type: 'high' }, table: [{ min: -99, max: -6, effect: { kind: 'damage', value: -2 }, label: '완벽한 방어' }, { min: -5, max: -1, effect: { kind: 'damage', value: -1 }, label: '막힘' }, { min: 0, max: 5, effect: null, label: '접전' }, { min: 6, max: 99, effect: { kind: 'damage', value: 2 }, label: '일격' }] }), mod('no-counter')],
+  }),
+  P('multDuel', '배율 결투', '동시 굴림 배율(완만) + 역전 보정 + 행운 토큰. 유닛끼리 맞붙으면 양쪽이 동시에 굴려 공격력에 배율을 곱해요. 약한 카드도 6이 나오면 역전할 수 있어요.', {
+    modules: [mod('mult-dice'), mod('luck-token')],
+  }),
+  P('upsetArena', '역전의 무대', '동시 굴림 배율(극적) + 역전 보정 강함. 코스트가 2 이상 낮은 유닛이 6, 상대가 1~3이면 역전 일격으로 바로 쓰러뜨려요.', {
+    modules: [mod('mult-dice', { mode: 'dramatic', table: structuredClone(MULT_TABLES.dramatic), comeback: 'strong' })],
   }),
   P('elementDice', '속성 주사위 파티', '속성 제한 없음. 전투 주사위로 화염 주사위 2개를 굴려 칼 면 수만큼 피해 +, 빈 면 둘이면 −1. 주사위 드로우.', {
     enforceElements: false,

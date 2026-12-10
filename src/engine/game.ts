@@ -5,7 +5,8 @@ import { needsChoice } from './designer';
 import { ELEMENT_LABEL } from './labels';
 import { nextRandom } from './rng';
 import { roll, type DiceSpec, type DieFace, type ReadMode } from './dice';
-import { effectLabel, isBadEffect, moduleOf, rowFor, specOf, type ModuleConfig, type TableRow } from './modules';
+import { comebackLow, comebackGap, comebackMult, COMEBACK_HP_GAP, effectLabel, isBadEffect, moduleOf, multFor, RAW_HEALTH_MULT, rowFor, scaledPower, specOf, type ModuleConfig, type TableRow } from './modules';
+import { distribution, valueRange } from './dice';
 import type { Card, Effect, Element, GameStyle, Keyword, LeaderDef, MutatorId, Rules, TargetKind } from './types';
 import { DAWN_STONE } from '../data/samples';
 import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
@@ -109,6 +110,10 @@ export interface GameState {
   pending?: { kind: 'block'; attacker: string; defender: PlayerId } | null;
   /** 주사위: 마지막 굴림, 통계(굴린 횟수, 굴림이 바꾼 양, 기본 피해량) */
   lastRoll?: LastRoll;
+  /** 최근 굴림들(화면에서 동시에 굴린 주사위를 함께 보여 줌) */
+  rollFeed?: LastRoll[];
+  /** 동시 굴림 배율: 마지막 전투에서 각 유닛에 뜬 배율 */
+  lastClash?: { seq: number; hits: { uid: string; mult: number; power: number }[]; comeback?: { by: string; victim: string; barrier: boolean } };
   diceStats?: { rolls: number; swing: number; base: number };
 }
 
@@ -446,6 +451,8 @@ function makeUnit(s: GameState, owner: PlayerId, card: Card): Unit {
     health = Math.max(1, health - 1);
   }
   if (s.mutators.includes('smallGiants')) health = Math.min(5, health);
+  // 동시 굴림 배율(원값): 공격력에 눈을 그대로 곱하므로 체력을 1d6 기대값만큼 올립니다
+  if (moduleOf(s.rules, 'mult-dice')?.mode === 'raw') health = Math.max(1, Math.round(health * RAW_HEALTH_MULT));
   return {
     uid: uid(s, 'u'),
     owner,
@@ -833,9 +840,49 @@ export class IllegalAction extends Error {}
 function strike(s: GameState, u: Unit, target: TargetRef, retaliate = true) {
   const p = s.players[u.owner];
   let dealt = 0;
-  const power = Math.max(0, u.attack + combatMod(s, u, target));
-  if (s.diceStats) s.diceStats.base += u.attack;
   if (moduleOf(s.rules, 'no-counter')) retaliate = false;
+  const mm = moduleOf(s.rules, 'mult-dice');
+  let power: number;
+  let counter: number | undefined;
+  if (mm) {
+    // 동시 굴림 배율: 유닛끼리 맞붙으면 양쪽이 함께 굴림. 원거리·리더 공격은 공격자만
+    const tu = target.kind === 'unit' ? findUnit(s, target.uid)?.unit : undefined;
+    const cb = mm.comeback ?? 'normal';
+    const dA = tu ? tu.card.cost - u.card.cost : 0;
+    const a = multRoll(s, u.owner, mm, u.card.name, dA);
+    power = scaledPower(u.attack, a.mult);
+    const hits = [{ uid: u.uid, mult: a.mult, power }];
+    let d: ReturnType<typeof multRoll> | undefined;
+    if (tu && retaliate) {
+      d = multRoll(s, tu.owner, mm, tu.card.name, -dA);
+      counter = scaledPower(tu.attack, d.mult);
+      hits.push({ uid: tu.uid, mult: d.mult, power: counter });
+      swing(s, Math.abs(counter - tu.attack));
+      if (s.diceStats) s.diceStats.base += tu.attack;
+    }
+    swing(s, Math.abs(power - u.attack));
+    s.lastClash = { seq: (s.lastClash?.seq ?? 0) + 1, hits };
+    log(s, `배율: ${u.card.name} ×${a.mult} → ${shown(s, power)}${tu && d ? ` / ${tu.card.name} ×${d.mult} → ${shown(s, counter!)}` : ''}`);
+    // 역전 일격: 코스트가 크게 낮은 쪽이 최대 눈, 강한 쪽이 낮은 눈이면 강한 유닛을 바로 파괴(방벽이면 방벽만)
+    if (tu && d && cb !== 'off') {
+      const gap = comebackGap(cb);
+      const low = comebackLow(cb);
+      const upset = (w: Unit, wr: ReturnType<typeof multRoll>, l: Unit, lr: ReturnType<typeof multRoll>, delta: number) =>
+        w.card.cost > 0 && delta >= gap && wr.value >= wr.top && lr.value <= low;
+      const winner = upset(u, a, tu, d, dA) ? u : upset(tu, d, u, a, -dA) ? tu : null;
+      if (winner) {
+        const victim = winner === u ? tu : u;
+        const barrier = victim.barrier;
+        if (barrier) victim.barrier = false;
+        else victim.health = 0;
+        s.lastClash.comeback = { by: winner.uid, victim: victim.uid, barrier };
+        swing(s, 6);
+        log(s, `⚡ 역전 일격! ${winner.card.name}이(가) ${victim.card.name}${barrier ? '의 방벽을 깨뜨림' : '을(를) 쓰러뜨림'}`);
+        return;
+      }
+    }
+  } else power = Math.max(0, u.attack + combatMod(s, u, target));
+  if (s.diceStats) s.diceStats.base += u.attack;
   if (target.kind === 'leader') {
     const foe = s.players[target.player];
     dealt = damageLeader(s, foe, power);
@@ -843,7 +890,7 @@ function strike(s: GameState, u: Unit, target: TargetRef, retaliate = true) {
   } else {
     const t = findUnit(s, target.uid)!.unit;
     dealt = damageUnit(s, t, power);
-    if (retaliate) damageUnit(s, u, t.attack);
+    if (retaliate) damageUnit(s, u, counter ?? t.attack);
     log(s, `${u.card.name} → ${t.card.name} 공격${power !== u.attack ? ` (피해 ${shown(s, power)})` : ''}`);
   }
   if (has(u, 'lifesteal') && dealt > 0) p.hp = Math.min(p.maxHp, p.hp + dealt);
@@ -894,6 +941,7 @@ function rollDice(s: GameState, who: PlayerId, spec: DiceSpec, read: ReadMode, l
   }
   if (s.diceStats) s.diceStats.rolls += 1;
   s.lastRoll = { seq: (s.lastRoll?.seq ?? 0) + 1, who, label, faces: r.faces, value, text };
+  s.rollFeed = [...(s.rollFeed ?? []), s.lastRoll].slice(-8);
   log(s, `🎲 ${p.name} ${label}: ${text}`);
   return { ...r, value, text };
 }
@@ -913,6 +961,32 @@ function tableRoll(s: GameState, who: PlayerId, m: ModuleConfig, label: string):
   }
   if (row && (row.effect || row.label)) log(s, `→ ${row.label ? `${row.label}: ` : ''}${effectLabel(row.effect)}`);
   return row;
+}
+
+/** 동시 굴림 배율: 자기 주사위를 굴려 배율을 정합니다. 배율 1 미만이면 행운 토큰으로 자기 주사위만 다시 굴림 */
+function multRoll(s: GameState, who: PlayerId, m: ModuleConfig, name: string, delta: number): { value: number; mult: number; top: number } {
+  const p = s.players[who];
+  const foe = s.players[other(who)];
+  const cb = m.comeback ?? 'normal';
+  const top = valueRange(distribution(specOf(m), m.read, s.rules.customDice))[1];
+  // 역전 주사위: 내 리더 체력이 상대보다 10 이상 낮으면 두 번 굴려 높은 값
+  const behind = cb !== 'off' && p.hp <= foe.hp - COMEBACK_HP_GAP;
+  const once = () => {
+    let v = rollDice(s, who, specOf(m), m.read, `배율 주사위(${name})`).value;
+    if (behind) {
+      const v2 = rollDice(s, who, specOf(m), m.read, `역전 주사위(${name})`).value;
+      v = Math.max(v, v2);
+    }
+    const base = multFor(m, v);
+    return { value: v, mult: m.mode === 'raw' ? base : comebackMult(base, v, top, delta, cb), top };
+  };
+  let r = once();
+  if (r.mult < 1 && (p.luck ?? 0) > 0) {
+    p.luck! -= 1;
+    log(s, `🍀 ${p.name}: 행운 토큰으로 자기 주사위를 다시 굴림(남은 ${p.luck})`);
+    r = once();
+  }
+  return r;
 }
 
 /** 턴 시작 모듈: 주사위 드로우, 턴 사건표, 주사위 승리 */

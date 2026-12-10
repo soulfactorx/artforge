@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chance, distribution, expectation, parseDice, photoDie, roll, formatDice, sanitizeDie } from '../src/engine/dice';
-import { checkModules, defaultModule, sanitizeModules, luckIndex, isRankedOk } from '../src/engine/modules';
+import { averageMult, checkModules, comebackMult, defaultModule, sanitizeModules, luckIndex, isRankedOk, scaledPower, MULT_TABLES } from '../src/engine/modules';
 import { emptyTotals, report, simulateOne } from '../src/engine/sim';
 import { BUILTIN_PRESETS, STANDARD_RULES } from '../src/data/presets';
 import { SAMPLE_CARDS, SAMPLE_LEADERS } from '../src/data/samples';
@@ -107,4 +107,61 @@ describe('룰 모듈', () => {
     expect(a.players[0].luck).toBeLessThanOrEqual(2);
     void applyAction;
   });
+});
+
+describe('동시 굴림 배율', () => {
+  it('공격력 × 배율, 반올림, 최소 1, 배율 0이면 0', () => {
+    expect(scaledPower(3, 0.5)).toBe(2);
+    expect(scaledPower(1, 0.5)).toBe(1);
+    expect(scaledPower(4, 1.5)).toBe(6);
+    expect(scaledPower(2, 0)).toBe(0);
+    expect(scaledPower(0, 2)).toBe(0);
+  });
+  it('완만·극적·원값의 평균 배율은 1, 벗어나면 경고', () => {
+    expect(averageMult(defaultModule('mult-dice'))).toBeCloseTo(1);
+    expect(averageMult({ ...defaultModule('mult-dice'), mode: 'dramatic', table: MULT_TABLES.dramatic })).toBeCloseTo(1);
+    expect(averageMult({ ...defaultModule('mult-dice'), mode: 'raw' })).toBeCloseTo(1);
+    const hot = { ...defaultModule('mult-dice'), mode: 'custom' as const, table: [{ min: 1, max: 6, effect: { kind: 'mult' as const, value: 2 } }] };
+    expect(checkModules({ ...STANDARD_RULES, modules: [hot] }).warnings.join()).toContain('×2.00');
+    expect(checkModules({ ...STANDARD_RULES, modules: [defaultModule('mult-dice'), defaultModule('combat-dice')] }).errors.length).toBe(1);
+  });
+  it('역전 보정: 열세인 쪽만, Δ에 따라 높은 눈 배율이 커진다', () => {
+    expect(comebackMult(1.5, 6, 6, 0, 'normal')).toBe(1.5);
+    expect(comebackMult(1.5, 6, 6, 2, 'normal')).toBe(2.5);
+    expect(comebackMult(1.5, 5, 6, 2, 'normal')).toBe(1.5);
+    expect(comebackMult(1.5, 6, 6, 3, 'normal')).toBe(3);
+    expect(comebackMult(1.5, 5, 6, 3, 'normal')).toBe(2);
+    expect(comebackMult(1.5, 5, 6, 2, 'strong')).toBe(2);
+    expect(comebackMult(1.5, 6, 6, 5, 'off')).toBe(1.5);
+  });
+  it('대전에서 배율이 적용되고, 원값 모드는 유닛 체력 ×3.5, 강함에서는 역전 일격이 나온다', () => {
+    const t = emptyTotals();
+    simulateOne(preset('multDuel'), SAMPLE_CARDS, SAMPLE_LEADERS, 4, t);
+    expect(t.rolls).toBeGreaterThan(0);
+    const raw: Rules = { ...STANDARD_RULES, modules: [{ ...defaultModule('mult-dice'), mode: 'raw' }] };
+    const la = SAMPLE_LEADERS[0];
+    const lb = SAMPLE_LEADERS[2];
+    let s = createGame(raw, { name: 'A', leader: la, deck: autoComplete([], SAMPLE_CARDS, la, null, raw, 1), isAI: true }, { name: 'B', leader: lb, deck: autoComplete([], SAMPLE_CARDS, lb, null, raw, 2), isAI: true }, 9);
+    for (let i = 0; i < 8; i++) s = aiPlayTurn(s);
+    const us = s.players.flatMap((p) => [...p.front, ...p.back]).filter((u) => u && !u.card.id.startsWith('token'));
+    expect(us.some((u) => u!.maxHealth >= Math.round(u!.card.health * 3.5))).toBe(true);
+    let upsets = 0;
+    let logs = 0;
+    for (let seed = 1; seed <= 40 && !upsets; seed++) {
+      const rules = preset('upsetArena');
+      const a = SAMPLE_LEADERS[seed % 6];
+      const b = SAMPLE_LEADERS[(seed + 3) % 6];
+      let g = createGame(rules, { name: 'A', leader: a, deck: autoComplete([], SAMPLE_CARDS, a, b.element, rules, seed), isAI: true }, { name: 'B', leader: b, deck: autoComplete([], SAMPLE_CARDS, b, a.element, rules, seed + 9), isAI: true }, seed);
+      const all: string[] = [];
+      for (let i = 0; i < 60 && g.winner === null; i++) {
+        const before = g.log.length;
+        g = aiPlayTurn(g);
+        all.push(...g.log.slice(Math.max(0, before - (g.log.length >= 200 ? 50 : 0))));
+      }
+      logs += all.filter((l) => l.startsWith('배율:')).length;
+      upsets += all.filter((l) => l.startsWith('⚡ 역전 일격')).length;
+    }
+    expect(logs).toBeGreaterThan(0);
+    expect(upsets).toBeGreaterThan(0);
+  }, 60000);
 });

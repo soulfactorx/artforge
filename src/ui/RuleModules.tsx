@@ -20,8 +20,16 @@ import {
   type ReadMode,
 } from '../engine/dice';
 import {
+  averageMult,
   CATEGORY_NAME,
   checkModules,
+  COMEBACK_LABEL,
+  comebackGap,
+  comebackLow,
+  MULT_MODE_LABEL,
+  MULT_TABLES,
+  type Comeback,
+  type MultMode,
   defaultModule,
   effectLabel,
   HOOK_LABEL,
@@ -186,6 +194,41 @@ function ModulePanel({ m, rules, onChange }: { m: ModuleConfig; rules: Rules; on
           <input type="number" min={def.nRange[0]} max={def.nRange[1]} value={m.n ?? def.defaults.n} onChange={(e) => onChange({ ...m, n: Math.max(def.nRange![0], Math.min(def.nRange![1], Math.round(Number(e.target.value) || 0))) })} />
         </label>
       )}
+      {m.id === 'mult-dice' && (
+        <div className="row wrap">
+          <label>
+            배율 모드
+            <select
+              value={m.mode ?? 'custom'}
+              onChange={(e) => {
+                const mode = e.target.value as MultMode;
+                onChange({ ...m, mode, ...(mode === 'gentle' || mode === 'dramatic' ? { table: structuredClone(MULT_TABLES[mode]), dice: '1d6', read: { type: 'sum' } } : mode === 'raw' ? { dice: '1d6', read: { type: 'sum' } } : {}) });
+              }}
+            >
+              {(Object.keys(MULT_MODE_LABEL) as MultMode[]).map((k) => (
+                <option key={k} value={k}>
+                  {MULT_MODE_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            역전 보정
+            <select value={m.comeback ?? 'normal'} onChange={(e) => onChange({ ...m, comeback: e.target.value as Comeback })}>
+              {(Object.keys(COMEBACK_LABEL) as Comeback[]).map((k) => (
+                <option key={k} value={k}>
+                  {COMEBACK_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="small muted">
+            평균 배율 ×{averageMult(m, rules.customDice).toFixed(2)}
+            {(m.comeback ?? 'normal') !== 'off' &&
+              ` · 역전 보정: 코스트가 ${comebackGap(m.comeback ?? 'normal') - 1 > 1 ? `1~${comebackGap(m.comeback ?? 'normal') - 1}` : '1'} 낮으면 최대 눈 ×2.5, ${comebackGap(m.comeback ?? 'normal')} 이상 낮으면 최대 눈 ×3·그다음 눈 ×2. 이때 최대 눈 vs 상대 1~${comebackLow(m.comeback ?? 'normal')}이면 역전 일격(토큰 제외). 리더 체력이 10 이상 뒤지면 두 번 굴려 높은 값.`}
+          </div>
+        </div>
+      )}
       {def.usesDice && (
         <>
           <div className="row wrap dice-pick">
@@ -235,7 +278,7 @@ function ModulePanel({ m, rules, onChange }: { m: ModuleConfig; rules: Rules; on
           )}
         </>
       )}
-      {def.effects.length > 0 && <TableEditor m={m} onChange={onChange} dist={dist} />}
+      {def.effects.length > 0 && m.mode !== 'raw' && <TableEditor m={m} onChange={(x) => onChange(x.id === 'mult-dice' ? { ...x, mode: 'custom' } : x)} dist={dist} />}
       <button className="link small" onClick={() => onChange(defaultModule(m.id))}>
         기본값으로
       </button>
@@ -300,7 +343,7 @@ function DistChart({ dist, m, label }: { dist: Map<number, number>; m: ModuleCon
     if (!r) return '#555a68';
     const e = r.effect;
     if (!e) return '#7d8090';
-    const sign = e.kind === 'damage' ? e.value : e.kind === 'card' ? 0 : e.value;
+    const sign = e.kind === 'mult' ? e.value - 1 : e.kind === 'damage' ? e.value : e.kind === 'card' ? 0 : e.value;
     return sign < 0 ? ROW_COLORS[0] : sign > 0 ? ROW_COLORS[2] : ROW_COLORS[3];
   };
   return (
@@ -331,6 +374,7 @@ function TableEditor({ m, onChange, dist }: { m: ModuleConfig; onChange: (m: Mod
   const setRow = (i: number, r: TableRow) => onChange({ ...m, table: m.table.map((x, j) => (j === i ? r : x)) });
   const blank = (kind: ModEffect['kind']): ModEffect =>
     kind === 'card' ? { kind: 'card', effect: { trigger: 'play', condition: { type: 'none' }, action: 'damage', target: 'enemyLeader', amount: 1 } } : ({ kind, value: 1 } as ModEffect);
+  // 배율표는 효과 없음 = ×1
   return (
     <div className="mod-table">
       <div className="small muted">결과표 {def.valueNote ? `(값 = ${def.valueNote})` : ''}</div>
@@ -360,11 +404,23 @@ function TableEditor({ m, onChange, dist }: { m: ModuleConfig; onChange: (m: Mod
                   <option value="">효과 없음</option>
                   {def.effects.map((k) => (
                     <option key={k} value={k}>
-                      {k === 'card' ? '카드 효과' : effectLabel(blank(k)).replace(/[+-]?\d+/, 'N')}
+                      {k === 'card' ? '카드 효과' : k === 'mult' ? '공격력 ×N' : effectLabel(blank(k)).replace(/[+-]?\d+/, 'N')}
                     </option>
                   ))}
                 </select>
-                {r.effect && r.effect.kind !== 'card' && (
+                {r.effect?.kind === 'mult' && (
+                  <input
+                    type="number"
+                    className="num-in"
+                    min={0}
+                    max={4}
+                    step={0.5}
+                    value={r.effect.value}
+                    aria-label="배율"
+                    onChange={(e) => setRow(i, { ...r, effect: { kind: 'mult', value: Math.round(Math.max(0, Math.min(4, Number(e.target.value) || 0)) * 20) / 20 } })}
+                  />
+                )}
+                {r.effect && r.effect.kind !== 'card' && r.effect.kind !== 'mult' && (
                   <input
                     type="number"
                     className="num-in"
