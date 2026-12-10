@@ -6,6 +6,8 @@ import { CATEGORIES, GAME_STYLES, type Category, type GameStyle, type MutatorId,
 import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
 import { actions, useApp } from '../store/store';
 import { allPresets } from './lookup';
+import { RuleModules } from './RuleModules';
+import { checkModules, isRankedOk, moduleSummary } from '../engine/modules';
 
 export function RulesPage() {
   const app = useApp();
@@ -32,7 +34,8 @@ export function RulesPage() {
       <div className="preset-list">
         {presets.map((p) => (
           <div key={p.id} className="preset">
-            <b>{p.name}</b> {p.builtin && <span className="tag">공식</span>}
+            <b>{p.name}</b> {p.builtin && <span className="tag">공식</span>}{' '}
+            {!isRankedOk(p.rules) && <span className="tag warn" title="룰 모듈을 써서 랭크전에는 쓰지 않아요">🎲 모듈 · 랭크 제외</span>}
             <div className="muted">{p.description}</div>
             <div className="small">{ruleSummary(p.rules)}</div>
             <div className="row">
@@ -141,9 +144,12 @@ export function RulesPage() {
               </label>
             ))}
           </div>
+          <RuleModules rules={edit.rules} onChange={(rules) => setEdit({ ...edit, rules })} myCards={app.cards} />
           <div className="row">
             <button
               className="primary"
+              disabled={checkModules(edit.rules).errors.length > 0}
+              title={checkModules(edit.rules).errors.length ? '룰 모듈 충돌을 먼저 풀어 주세요' : ''}
               onClick={() => {
                 actions.savePreset({ ...edit, builtin: false, rules: clampRules(edit.rules) });
                 setEdit(null);
@@ -174,6 +180,7 @@ export function ruleSummary(r: Rules): string {
   for (const [c, v] of Object.entries(r.costMod ?? {})) if (v) parts.push(`${CATEGORY_LABEL[c as Category]} 코스트 ${v > 0 ? '+' : ''}${v}`);
   for (const m of r.mutators ?? []) parts.push(MUTATORS[m].name);
   if (r.chaosEvery) parts.push(`${r.chaosEvery}라운드마다 변이 추가`);
+  for (const m of r.modules ?? []) parts.push(moduleSummary(m, r.customDice));
   parts.push(r.turnSeconds ? `턴 ${r.turnSeconds}초` : '시간 무제한');
   return parts.join(' · ');
 }

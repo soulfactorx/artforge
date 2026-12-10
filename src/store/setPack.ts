@@ -18,8 +18,10 @@ import {
   validateCard,
   validateLeader,
   validatePlayer,
+  effectOrNull,
 } from '../ai/playerPack';
 import { EFFECT_IDS } from '../fx/effects';
+import { sanitizeCustomDice, sanitizeModules } from '../engine/modules';
 import { SOUND_IDS } from '../fx/sound';
 import { BG_PRESETS } from '../ui/backgrounds';
 import type { CardFx, CustomBackground } from './store';
@@ -148,6 +150,11 @@ function validateRules(v: unknown, what: string): Rules {
     for (const c of CATEGORIES) if (m[c] !== undefined) r.costMod[c] = int(m[c], -2, 2, `${what} 코스트 보정`);
   }
   if (o.mutators !== undefined) r.mutators = [...new Set(list(o.mutators, MUTATORS.length, `${what} 변이 규칙`).map((x) => oneOf(x, MUTATORS, `${what} 변이 규칙`)))];
+  if (o.chaosEvery !== undefined) r.chaosEvery = int(o.chaosEvery, 0, 10, `${what} 변이 추가`);
+  const dice = sanitizeCustomDice(o.customDice);
+  if (dice?.length) r.customDice = dice;
+  const mods = sanitizeModules(o.modules, effectOrNull, dice);
+  if (mods?.length) r.modules = mods;
   return clampRules(r);
 }
 

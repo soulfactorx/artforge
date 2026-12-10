@@ -23,6 +23,9 @@ export function traitsFromVision(formula: CardTraits, v: VisionResult): { traits
     name: v.names[0] || formula.name,
     flavor: v.flavor || formula.flavor,
   };
+  const diceWords = /주사위|카드|복권|보드게임|게임|도박|룰렛|슬롯/;
+  const diceSeen = [v.subject, ...v.tags].some((t) => diceWords.test(t));
+  traits.dice = diceSeen || aggression >= 0.75 || !!formula.dice;
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   const notes = [
     `AI: 피사체 "${v.subject}", 분위기 ${v.mood || '-'}, 포즈 ${v.pose || '-'}`,
@@ -34,5 +37,6 @@ export function traitsFromVision(formula: CardTraits, v: VisionResult): { traits
     `이름 후보: ${v.names.join(' · ')}`,
   ];
   if (v.private_only) notes.push(`개인용으로 표시: ${v.private_reasons.map((r) => PRIVACY_REASON_LABEL[r]).join(', ') || '사유 미기재'}${v.private_note ? ` — ${v.private_note}` : ''}`);
+  if (traits.dice) notes.push(diceSeen ? '주사위 성향: 주사위·카드·복권 같은 게임 소품이 보여 피해 효과가 주사위 피해로 나와요' : '주사위 성향: 아주 역동적인 장면이라 피해 효과가 주사위 피해로 나와요');
   return { traits, notes };
 }

@@ -1,4 +1,7 @@
 import type { RulePreset, Rules } from '../engine/types';
+import { defaultModule, type ModuleConfig, type ModuleId } from '../engine/modules';
+
+const mod = (id: ModuleId, over: Partial<ModuleConfig> = {}): ModuleConfig => ({ ...defaultModule(id), ...over });
 
 export const STANDARD_RULES: Rules = {
   leaderHp: 30,
@@ -57,6 +60,23 @@ export const BUILTIN_PRESETS: RulePreset[] = [
   }),
   P('tributeDuel', '제물 소환 결투', '제물 소환형. 에테르 없이 한 턴에 한 번 소환, 코스트 5~6은 제물 1, 7 이상은 제물 2. 마법은 덮어 두면 함정. 생명력 8000(수치 500배 표시).', {
     style: 'tribute', statScale: 500, leaderHp: 16, startHandFirst: 5, startHandSecond: 5, handLimit: 8, turnSeconds: 90,
+  }),
+  // ── 룰 모듈(주사위) 프리셋: 캐주얼·친구 대전용, 랭크전 제외
+  P('diceArena', '주사위 아레나', '스탠다드 + 전투 주사위(1d6: 1이면 −1, 6이면 +2) + 행운 토큰 2개 + 선공 대결(1d20).', {
+    modules: [mod('initiative'), mod('combat-dice'), mod('luck-token')],
+  }),
+  P('boardgameNight', '보드게임 나이트', '주사위 에테르(1d4) + 턴 사건표(2d6) + 주사위 승리(3d6 트리플 3번). 매 턴 무슨 일이 생길지 몰라요.', {
+    modules: [mod('dice-ether'), mod('event-table'), mod('dice-victory')],
+  }),
+  P('fateDuel', '운명의 결투', '공방 대결(2d20 중 높은 값) + 반격 없음. 먼저 치고 주사위로 승부를 봅니다.', {
+    modules: [mod('duel', { dice: '2d20', read: { type: 'high' }, table: [{ min: -99, max: -6, effect: { kind: 'damage', value: -2 }, label: '완벽한 방어' }, { min: -5, max: -1, effect: { kind: 'damage', value: -1 }, label: '막힘' }, { min: 0, max: 5, effect: null, label: '접전' }, { min: 6, max: 99, effect: { kind: 'damage', value: 2 }, label: '일격' }] }), mod('no-counter')],
+  }),
+  P('elementDice', '속성 주사위 파티', '속성 제한 없음. 전투 주사위로 화염 주사위 2개를 굴려 칼 면 수만큼 피해 +, 빈 면 둘이면 −1. 주사위 드로우.', {
+    enforceElements: false,
+    modules: [
+      mod('combat-dice', { dice: '2d[el-fire]', read: { type: 'symbol', symbol: 'sword' }, table: [{ min: 0, max: 0, effect: { kind: 'damage', value: -1 }, label: '헛손질' }, { min: 1, max: 1, effect: null }, { min: 2, max: 2, effect: { kind: 'damage', value: 2 }, label: '쌍검' }] }),
+      mod('dice-draw'),
+    ],
   }),
   P('landDuel', '대지 결투', '대지 자원형. 덱에 대지가 섞여 들어가고 한 턴에 한 장 놓아 에테르를 늘려요. 공격은 리더만 노리고 막는 쪽이 자기 유닛으로 막을지 정해요. 마법은 상대 공격 중에도 즉시 사용.', {
     style: 'land', leaderHp: 20, startEther: 0, etherPerTurn: 0, maxEther: 15, startHandFirst: 7, startHandSecond: 7, handLimit: 10, turnSeconds: 90,

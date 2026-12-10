@@ -218,7 +218,8 @@ export function rankActions(s: GameState, profile: AiProfile = DEFAULT_PROFILE):
   const me = actor(s);
   const w = WEIGHTS[profile.style];
   // 기록(log)을 비운 복사본으로 시뮬레이션해 복제 비용을 줄입니다
-  const lean: GameState = { ...s, log: [] };
+  // 난수 상태를 섞어 둬서 AI가 앞으로 나올 주사위·무작위 결과를 미리 보지 못하게 합니다
+  const lean: GameState = { ...s, log: [], rng: (s.rng ^ 0x9e3779b9) >>> 0 };
   const base = evaluate(lean, me, w);
   const out: ScoredAction[] = [];
   for (const action of legalActions(s)) {

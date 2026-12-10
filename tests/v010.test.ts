@@ -99,6 +99,15 @@ describe('전체 세트 파일', () => {
       backgrounds: [{ id: 'bg_1', name: '바다', dataUrl: 'data:image/jpeg;base64,/9j/BBBB' }],
     };
   };
+  it('룰 모듈·커스텀 주사위가 있는 규칙도 그대로 주고받는다', () => {
+    const src = source();
+    const die = { id: 'die_abc', name: '내 주사위', kind: 'custom' as const, faces: [{ value: 1, symbol: 'sword' as const }, { value: 2, symbol: 'shield' as const }] };
+    const arena = BUILTIN_PRESETS.find((p) => p.id === 'boardgameNight')!.rules;
+    src.presets = [{ id: 'preset_d', name: '주사위 판', description: '', rules: { ...arena, customDice: [die], modules: [...arena.modules!, { id: 'combat-dice', dice: '2d[die_abc]', read: { type: 'symbol', symbol: 'sword' }, table: [{ min: 2, max: 2, effect: { kind: 'damage', value: 2 } }] }] } }];
+    const r = parseSet(JSON.stringify(buildSet(src, DEFAULT_SETTINGS, { origin: false, backgrounds: false, settings: false }, '0.17.0')), ctx());
+    expect(r.presets[0].rules.modules).toEqual(src.presets[0].rules.modules);
+    expect(r.presets[0].rules.customDice).toEqual([die]);
+  });
   it('내보내기에는 API 키·모델·생성 근거(기본)가 없고, 가져오면 그대로 돌아온다', () => {
     const src = source();
     const pack = buildSet(src, { ...DEFAULT_SETTINGS, background: 'custom:bg_1' }, { origin: false, backgrounds: true, settings: true }, '0.10.0');

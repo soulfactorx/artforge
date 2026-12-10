@@ -3,6 +3,8 @@
 
 import type { CardTraits, DesignOptions } from './designer';
 import type { CardPrivacy } from './privacy';
+import type { ModuleConfig } from './modules';
+import type { CustomDie } from './dice';
 
 export type Element = 'fire' | 'water' | 'forest' | 'light' | 'shadow' | 'steel' | 'neutral';
 export const ELEMENTS: Element[] = ['fire', 'water', 'forest', 'light', 'shadow', 'steel', 'neutral'];
@@ -41,7 +43,9 @@ export type Action =
   | 'bounce'
   | 'destroy'
   | 'gainEther'
-  | 'armor';
+  | 'armor'
+  /** 주사위 피해: amount개의 amount2면 주사위 합만큼 피해 */
+  | 'rollDamage';
 
 export type TargetKind =
   | 'self' // 이 유닛
@@ -190,6 +194,10 @@ export interface Rules {
   mutators?: MutatorId[];
   /** N라운드마다 변이 규칙을 하나씩 무작위로 추가(0 = 끔) */
   chaosEvery?: number;
+  /** 8.5 룰 모듈(주사위 등). 없으면 공식 구성 */
+  modules?: ModuleConfig[];
+  /** 이 규칙에서 쓰는 커스텀·사진 주사위 */
+  customDice?: CustomDie[];
 }
 
 export interface RulePreset {

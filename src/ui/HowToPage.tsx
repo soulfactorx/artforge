@@ -1,4 +1,5 @@
 // 처음 하는 사람을 위한 게임 설명
+import { MODULE_IDS, MODULES } from '../engine/modules';
 import { KEYWORD_LABEL, KEYWORD_RULE, STYLE_DESC, STYLE_LABEL } from '../engine/labels';
 import { GAME_STYLES, type Keyword } from '../engine/types';
 import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
@@ -17,6 +18,7 @@ const TOC: [string, string][] = [
   ['howto-ai', 'AI 상대·되돌리기'],
   ['howto-styles', '대전 방식'],
   ['howto-rules', '규칙 프리셋'],
+  ['howto-dice', '주사위와 룰 모듈'],
   ['howto-controls', '조작법'],
   ['howto-settings', '꾸미기·백업·디버그'],
 ];
@@ -260,6 +262,36 @@ export function HowToPage({ go }: { go: (p: Page) => void }) {
             ))}
           </tbody>
         </table>
+      </section>
+
+      <section id="howto-dice">
+        <h3>주사위와 룰 모듈</h3>
+        <p>
+          규칙은 <b>코어</b>(턴 진행·카드 사용·유닛 전투)와 끼웠다 뺄 수 있는 <b>모듈</b>로 되어 있어요. <button className="link" onClick={() => go('rules')}>규칙</button>에서 규칙을 만들거나 복사하면
+          편집 화면 아래 “룰 모듈”에서 왼쪽 서랍의 모듈을 끌어다 놓거나 ＋로 넣습니다. 모듈을 고르면 주사위 종류·개수와 읽는 방식, 확률 분포 그래프, 결과표(값 구간마다 일어나는 일)를 바꿀 수 있어요.
+        </p>
+        <table className="kv">
+          <tbody>
+            {MODULE_IDS.map((id) => (
+              <tr key={id}>
+                <th>{MODULES[id].name}</th>
+                <td>{MODULES[id].summary}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p>
+          <b>주사위:</b> d4·d6·d8·d10·d12·d20과 섞어 쓰기(1d8+1d4), 고정값 더하기(1d6+2)를 지원해요. 읽는 방식은 합, 높은 값(유리), 낮은 값(불리), 성공 개수, 같은 눈 묶음(족보), 폭발(최대값이면 한 번 더, 최대 3회), 면 기호 세기예요.
+          면마다 숫자·기호(⚔️ 칼, 🛡️ 방패, ⭐ 별, ◻️ 빈 면)·속성을 정하는 <b>커스텀 주사위</b>, 내 카드 6장으로 만드는 <b>사진 주사위</b>, 속성마다 면 구성이 다른 <b>속성 주사위</b>도 쓸 수 있습니다.
+        </p>
+        <p>
+          함께 쓸 수 없는 모듈을 넣으면 경고와 함께 뺄 모듈을 제안하고, 충돌이 풀릴 때까지 저장되지 않아요. “AI끼리 돌려 보기”로 평균 게임 길이, 선공 승률, 운 지수를 확인하세요.
+          모듈을 쓴 규칙은 캐주얼·친구 대전용이고 랭크전에는 공식 구성만 씁니다.
+        </p>
+        <p>
+          <b>카드의 주사위 효과:</b> “🎲 선택한 적에게 피해 1d6”처럼 굴린 값만큼 피해를 줍니다. 모듈이 꺼져 있어도 동작하고, 예산은 기대값 × 0.9로 계산해요(1d6 = 3.5 × 0.9). 아주 역동적인 사진이나 주사위·카드·복권 같은 게임 소품이 찍힌 사진에서 나옵니다.
+          모든 굴림은 게임 시드로 정해져서 되돌리기·이어하기를 해도 결과가 같고, 화면의 주사위는 그 결과를 보여 주기만 해요. AI도 앞으로 나올 굴림을 미리 보지 못합니다.
+        </p>
       </section>
 
       <section id="howto-controls">

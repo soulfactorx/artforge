@@ -21,6 +21,8 @@ export interface CardTraits {
   tags: string[];
   name: string;
   flavor: string;
+  /** 주사위 효과 성향(역동적이거나 주사위·카드·복권이 찍힌 이미지). 피해 효과를 주사위 피해로 */
+  dice?: boolean;
 }
 
 export interface DesignOptions {
@@ -61,6 +63,11 @@ const ELEMENT_KEYWORDS: Record<Element, Keyword[]> = {
 };
 
 type Template = { action: Action; target: TargetKind };
+
+/** 카드 주사위 피해에 쓰는 조합(개수, 면 수) */
+const DICE_CHOICES: [number, number][] = [[1, 4], [1, 6], [1, 8], [2, 4], [1, 10], [1, 12], [2, 6], [2, 8], [3, 6], [2, 10], [3, 8]];
+/** 주사위 성향이면 피해 효과를 주사위 피해로 바꿉니다 */
+const diced = (t: Template, traits: CardTraits): Template => (traits.dice && t.action === 'damage' ? { action: 'rollDamage', target: t.target } : t);
 
 const UNIT_PLAY: Record<Element, Template[]> = {
   fire: [{ action: 'damage', target: 'randomEnemy' }, { action: 'damage', target: 'chosenEnemyUnit' }],
@@ -145,6 +152,15 @@ export function fitEffect(
       }
       return null;
     }
+    case 'rollDamage': {
+      // 기대값이 가장 큰 주사위 조합 중 예산에 들어가는 것
+      let best: Effect | null = null;
+      for (const [n, sides] of DICE_CHOICES) {
+        const e = probe(n, sides);
+        if (effectBaseValue(e) <= raw + 0.01 && (!best || effectBaseValue(e) > effectBaseValue(best))) best = e;
+      }
+      return best;
+    }
     default: {
       const per = effectBaseValue(probe(1));
       const amount = Math.floor(raw / per + 1e-9);
@@ -189,7 +205,7 @@ function buildSpellEffects(rng: Rng, traits: CardTraits, cost: number, rarity: R
     if (t.target === 'allEnemyUnits') return cost >= 3;
     return true;
   });
-  const main = pool[traits.seed % pool.length];
+  const main = diced(pool[traits.seed % pool.length], traits);
   const effects: Effect[] = [];
   const share = rarity === 'common' ? 1 : 0.75;
   const first = fitEffect(main, budget * share, 'play', { type: 'none' }, { count: traits.count, aggression: traits.aggression });
@@ -235,7 +251,7 @@ function buildUnitEffects(rng: Rng, traits: CardTraits, cost: number, rarity: Ra
   for (let i = 0; i < slots && room >= 1; i++) {
     const isDeath = i === 1 || (traits.element === 'shadow' && rarity !== 'legendary');
     const pool = (isDeath ? UNIT_DEATH : UNIT_PLAY)[traits.element];
-    const normal = pool[(traits.seed >>> (i * 3)) % pool.length];
+    const normal = diced(pool[(traits.seed >>> (i * 3)) % pool.length], traits);
     const t = swarmFirst && i === 0 ? SUMMON : normal;
     const useTag = rarity !== 'rare' && !!tag && i === 0 && rng.next() < 0.5;
     const cond: Condition = useTag ? { type: 'allyTag', tag } : { type: 'none' };

@@ -45,6 +45,7 @@ import {
   type Unit,
 } from '../engine/game';
 import { effectText, ELEMENT_COLOR, ELEMENT_LABEL } from '../engine/labels';
+import { faceText } from '../engine/dice';
 import { seedFrom } from '../engine/rng';
 import type { Card, Element } from '../engine/types';
 import { SAMPLE_CARDS, SAMPLE_LEADERS } from '../data/samples';
@@ -399,6 +400,40 @@ function Board({
 
   // ───── 타격감: 상태가 바뀔 때마다 이펙트·사운드
   const boardRef = useRef<HTMLDivElement>(null);
+  // ───── 주사위: 새로 굴린 결과를 잠깐 보여 줍니다(결과는 게임 시드로 이미 정해져 있고, 화면은 보여 주기만)
+  const [dice, setDice] = useState<{ seq: number; lines: string[] } | null>(null);
+  const diceSeq = useRef(initial.lastRoll?.seq ?? 0);
+  useEffect(() => {
+    const seq = s.lastRoll?.seq ?? 0;
+    const fresh = seq - diceSeq.current;
+    diceSeq.current = seq;
+    if (fresh <= 0) return;
+    const lines: string[] = [];
+    let found = 0;
+    for (let i = s.log.length - 1; i >= 0 && found < fresh; i--) {
+      const l = s.log[i];
+      if (l.startsWith('🎲')) found++;
+      if (l.startsWith('🎲') || l.startsWith('🍀') || l.startsWith('→') || l.startsWith('공방 대결') || l.includes('승리 토큰')) lines.unshift(l);
+    }
+    setDice({ seq, lines: lines.slice(-6) });
+    const t = setTimeout(() => setDice((d) => (d?.seq === seq ? null : d)), 2800);
+    return () => clearTimeout(t);
+  }, [s]);
+  const diceToast = dice && (
+    <div key={dice.seq} className="dice-toast" role="status" onClick={() => setDice(null)}>
+      {s.lastRoll && (
+        <div className="dice-faces">
+          {s.lastRoll.faces.slice(0, 10).map((f, i) => (
+            <span key={i} className="die-face" style={{ animationDelay: `${i * 60}ms` }}>{faceText(f)}</span>
+          ))}
+        </div>
+      )}
+      {dice.lines.map((l, i) => (
+        <div key={i}>{l}</div>
+      ))}
+    </div>
+  );
+
   const fxPrev = useRef<GameState>(initial);
   const fxAction = useRef<{ from: GameState; action: GameAction } | null>(null);
   const fxSkip = useRef(false);
@@ -790,6 +825,8 @@ function Board({
             {style === 'evolve' && (P.evo ?? 0) > 0 && (
               <span title="진화 포인트">🌟 {P.evo}{evolveWait(s, side) ? ` (${evolveWait(s, side)}턴 뒤)` : ''}</span>
             )}
+            {P.luck !== undefined && <span title="행운 토큰: 나쁜 굴림을 자동으로 다시 굴림">🍀 {P.luck}</span>}
+            {P.victoryTokens !== undefined && <span title="주사위 승리 토큰">🏆 {P.victoryTokens}/{s.rules.modules?.find((m) => m.id === 'dice-victory')?.n ?? 3}</span>}
             <span>🂠 {P.deck.length}</span>
             <span>✋ {P.hand.length}</span>
           </div>
@@ -1019,6 +1056,7 @@ function Board({
           {overlaysM}
           {winnerModal}
       {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
+      {diceToast}
         </div>
       );
     return (
@@ -1043,6 +1081,7 @@ function Board({
         {overlaysM}
         {winnerModal}
       {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
+      {diceToast}
       </div>
     );
   }
@@ -1126,6 +1165,7 @@ function Board({
       </div>
       {winnerModal}
       {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
+      {diceToast}
     </div>
   );
 }

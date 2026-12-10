@@ -23,10 +23,16 @@ export const isUnit = (c: Category) => c === 'character' || c === 'beast';
 const SINGLE = new Set(['self', 'chosenEnemy', 'chosenEnemyUnit', 'chosenAllyUnit', 'randomAllyUnit', 'randomEnemyUnit', 'myLeader', 'enemyLeader', 'randomEnemy']);
 
 /** 6.1 효과 단가표: 효과 1개의 기본 가치 E */
+/** 주사위 효과의 기대값(1d6 = 3.5) */
+export const diceEV = (count: number, sides: number) => (count * (sides + 1)) / 2;
+/** 주사위 효과는 기대값 × 0.9로 계산합니다(운에 기대는 만큼 조금 싸게) */
+export const DICE_VALUE_RATE = 0.9;
+
 export function effectBaseValue(e: Effect): number {
-  const n = e.amount;
+  const n = e.action === 'rollDamage' ? diceEV(e.amount, e.amount2 ?? 6) * DICE_VALUE_RATE : e.amount;
   switch (e.action) {
     case 'damage':
+    case 'rollDamage':
       if (e.target === 'allEnemyUnits') return 3 * n;
       if (e.target === 'chosenEnemy' || e.target === 'chosenEnemyUnit') return 1.5 * n;
       return 1 * n;

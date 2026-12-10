@@ -236,6 +236,8 @@ export function traitsFromFormula(f: PixelFeatures, meta: FileMeta | null, hash:
     name: nameFrom(meta, cat.category, el.element, hash, night),
     flavor: flavorFrom(meta, f),
   };
+  // 주사위 성향: 아주 역동적인 이미지 중 일부(해시로 정해서 같은 사진은 항상 같음)
+  if (agg.aggression >= 0.7 && traits.seed % 3 === 0) traits.dice = true;
   const notes = [
     `카테고리: ${cat.why}`,
     `속성: ${el.why}`,
@@ -246,5 +248,6 @@ export function traitsFromFormula(f: PixelFeatures, meta: FileMeta | null, hash:
     ...tg.why.map((w) => `태그: ${w}`),
     `개체 수(토큰 소환 수): 주요 색 덩어리 ${count}개`,
   ];
+  if (traits.dice) notes.push('주사위 성향: 공격 성향이 아주 높아(70% 이상) 피해 효과가 주사위 피해로 나와요');
   return { traits, notes };
 }

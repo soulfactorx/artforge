@@ -27,7 +27,7 @@ const MAX_CARDS = 60;
 
 export const KEYWORDS: Keyword[] = ['guard', 'charge', 'rush', 'ranged', 'barrier', 'lifesteal', 'stealth', 'growth'];
 const TRIGGERS: Trigger[] = ['play', 'death', 'turnStart', 'turnEnd'];
-const ACTIONS: Action[] = ['damage', 'heal', 'draw', 'buff', 'debuff', 'summon', 'freeze', 'grantBarrier', 'bounce', 'destroy', 'gainEther', 'armor'];
+const ACTIONS: Action[] = ['damage', 'heal', 'draw', 'buff', 'debuff', 'summon', 'freeze', 'grantBarrier', 'bounce', 'destroy', 'gainEther', 'armor', 'rollDamage'];
 const TARGETS: TargetKind[] = [
   'self',
   'chosenEnemy',
@@ -162,7 +162,20 @@ function effect(v: unknown, what: string): Effect {
   if (o.amount2 !== undefined) e.amount2 = int(o.amount2, 0, 20, `${what} 수치2`);
   if (o.amount3 !== undefined) e.amount3 = int(o.amount3, 0, 20, `${what} 수치3`);
   if (o.tag !== undefined) e.tag = cleanText(o.tag, 12, `${what} 태그`);
+  if (e.action === 'rollDamage') {
+    if (e.amount < 1 || e.amount > 3) throw new PackError(`${what}: 주사위는 1~3개까지입니다`);
+    if (![4, 6, 8, 10, 12, 20].includes(e.amount2 ?? 6)) throw new PackError(`${what}: 주사위 면 수는 4·6·8·10·12·20 중 하나여야 합니다`);
+  }
   return e;
+}
+
+/** 규칙 모듈의 사건표처럼 틀린 효과를 버려야 할 때 쓰는 검사(예외 대신 null) */
+export function effectOrNull(v: unknown): Effect | null {
+  try {
+    return effect(v, '효과');
+  } catch {
+    return null;
+  }
 }
 
 export function list(v: unknown, max: number, what: string): unknown[] {

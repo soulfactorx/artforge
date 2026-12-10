@@ -19,6 +19,7 @@ const base = process.env.BASE_PATH ?? './';
 
 export default defineConfig({
   base,
+  worker: { format: 'es' },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __BUILD_SHA__: JSON.stringify(sha),

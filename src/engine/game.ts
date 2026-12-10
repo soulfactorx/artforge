@@ -4,6 +4,8 @@ import { isUnit } from './budget';
 import { needsChoice } from './designer';
 import { ELEMENT_LABEL } from './labels';
 import { nextRandom } from './rng';
+import { roll, type DiceSpec, type DieFace, type ReadMode } from './dice';
+import { effectLabel, isBadEffect, moduleOf, rowFor, specOf, type ModuleConfig, type TableRow } from './modules';
 import type { Card, Effect, Element, GameStyle, Keyword, LeaderDef, MutatorId, Rules, TargetKind } from './types';
 import { DAWN_STONE } from '../data/samples';
 import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
@@ -73,6 +75,22 @@ export interface PlayerState {
   /** 대지 자원형: 깔아 둔 대지 수, 마지막으로 대지를 놓은 턴 */
   lands?: number;
   landTurn?: number;
+  /** 행운 토큰: 남은 다시 굴리기, 최솟값 연속 횟수, 다음 굴림 보정 */
+  luck?: number;
+  lowStreak?: number;
+  rollBonus?: number;
+  /** 주사위 승리: 모은 토큰 */
+  victoryTokens?: number;
+}
+
+/** 화면에 보여 줄 마지막 굴림 */
+export interface LastRoll {
+  seq: number;
+  who: PlayerId;
+  label: string;
+  faces: DieFace[];
+  value: number;
+  text: string;
 }
 
 export interface GameState {
@@ -89,6 +107,9 @@ export interface GameState {
   mutators: MutatorId[];
   /** 대지 자원형: 공격 선언 후 막는 쪽의 결정을 기다리는 중 */
   pending?: { kind: 'block'; attacker: string; defender: PlayerId } | null;
+  /** 주사위: 마지막 굴림, 통계(굴린 횟수, 굴림이 바꾼 양, 기본 피해량) */
+  lastRoll?: LastRoll;
+  diceStats?: { rolls: number; swing: number; base: number };
 }
 
 export type TargetRef = { kind: 'leader'; player: PlayerId } | { kind: 'unit'; uid: string };
@@ -231,8 +252,25 @@ export function createGame(rules: Rules, a: PlayerSetup, b: PlayerSetup, seed: n
       [p.deck[i], p.deck[j]] = [p.deck[j], p.deck[i]];
     }
   }
-  // 선공은 무작위
-  s.current = rand(s) < 0.5 ? 0 : 1;
+  const mods = rules.modules ?? [];
+  if (mods.length) s.diceStats = { rolls: 0, swing: 0, base: 0 };
+  const luck = moduleOf(rules, 'luck-token');
+  if (luck) for (const p of s.players) p.luck = luck.n ?? 2;
+  if (moduleOf(rules, 'dice-victory')) for (const p of s.players) p.victoryTokens = 0;
+  // 선공은 무작위(선공 대결 모듈이면 주사위가 높은 쪽)
+  const ini = moduleOf(rules, 'initiative');
+  if (ini) {
+    let decided = false;
+    for (let i = 0; i < 6 && !decided; i++) {
+      const a = rollDice(s, 0, specOf(ini), ini.read, '선공 대결').value;
+      const b = rollDice(s, 1, specOf(ini), ini.read, '선공 대결').value;
+      if (a !== b) {
+        s.current = a > b ? 0 : 1;
+        decided = true;
+      }
+    }
+    if (!decided) s.current = rand(s) < 0.5 ? 0 : 1;
+  } else s.current = rand(s) < 0.5 ? 0 : 1;
   const first = s.players[s.current];
   const second = s.players[other(s.current)];
   for (let i = 0; i < rules.startHandFirst; i++) draw(s, first);
@@ -304,11 +342,23 @@ function startTurn(s: GameState) {
     p.maxEther = 99;
     p.ether = 99;
   } else {
-    if (style !== 'land') p.maxEther = Math.min(s.rules.maxEther, p.maxEther + s.rules.etherPerTurn);
+    if (style !== 'land') {
+      let gain = s.rules.etherPerTurn;
+      const de = moduleOf(s.rules, 'dice-ether');
+      // 첫 턴은 시작 에테르 그대로, 그다음부터 주사위로 늘어나는 양을 정합니다
+      if (de && p.maxEther >= s.rules.startEther) {
+        const row = tableRoll(s, p.id, de, '주사위 에테르');
+        gain = row?.effect?.kind === 'ether' ? row.effect.value : 0;
+        swing(s, Math.abs(gain - s.rules.etherPerTurn));
+      }
+      p.maxEther = Math.min(s.rules.maxEther, p.maxEther + gain);
+    }
     p.ether = p.maxEther + (s.mutators.includes('abundance') ? 1 : 0);
   }
   const draws = s.rules.drawPerTurn + (s.mutators.includes('doubleDraw') ? 1 : 0);
   for (let i = 0; i < draws; i++) draw(s, p);
+  turnStartModules(s, p);
+  if (s.winner !== null) return;
   for (const u of units(p)) u.attacksUsed = 0;
   for (const u of units(p)) for (const e of u.card.effects) if (e.trigger === 'turnStart') resolveEffect(s, p.id, e, u);
   checkWinner(s);
@@ -516,6 +566,15 @@ function applyOnce(s: GameState, me: PlayerId, e: Effect, mine: PlayerState, foe
         if (h.unit) damageUnit(s, h.unit, e.amount);
         else if (h.leader) damageLeader(s, h.leader, e.amount);
         log(s, `${name(h)}에게 피해 ${shown(s, e.amount)}`);
+      }
+      break;
+    case 'rollDamage':
+      for (const h of hits) {
+        const sides = e.amount2 ?? 6;
+        const r = rollDice(s, me, { terms: [{ die: sides, count: e.amount }], bonus: 0 }, { type: 'sum' }, `${e.amount}d${sides}`);
+        if (h.unit) damageUnit(s, h.unit, r.value);
+        else if (h.leader) damageLeader(s, h.leader, r.value);
+        log(s, `${name(h)}에게 피해 ${shown(s, r.value)}`);
       }
       break;
     case 'heal':
@@ -774,15 +833,18 @@ export class IllegalAction extends Error {}
 function strike(s: GameState, u: Unit, target: TargetRef, retaliate = true) {
   const p = s.players[u.owner];
   let dealt = 0;
+  const power = Math.max(0, u.attack + combatMod(s, u, target));
+  if (s.diceStats) s.diceStats.base += u.attack;
+  if (moduleOf(s.rules, 'no-counter')) retaliate = false;
   if (target.kind === 'leader') {
     const foe = s.players[target.player];
-    dealt = damageLeader(s, foe, u.attack);
-    log(s, `${u.card.name} → ${foe.name} 리더 ${shown(s, u.attack)} 피해`);
+    dealt = damageLeader(s, foe, power);
+    log(s, `${u.card.name} → ${foe.name} 리더 ${shown(s, power)} 피해`);
   } else {
     const t = findUnit(s, target.uid)!.unit;
-    dealt = damageUnit(s, t, u.attack);
+    dealt = damageUnit(s, t, power);
     if (retaliate) damageUnit(s, u, t.attack);
-    log(s, `${u.card.name} → ${t.card.name} 공격`);
+    log(s, `${u.card.name} → ${t.card.name} 공격${power !== u.attack ? ` (피해 ${shown(s, power)})` : ''}`);
   }
   if (has(u, 'lifesteal') && dealt > 0) p.hp = Math.min(p.maxHp, p.hp + dealt);
 }
@@ -806,6 +868,131 @@ function springTrap(s: GameState, attacker: Unit): boolean {
     return true;
   }
   return false;
+}
+
+// ───────────────────────── 룰 모듈·주사위(8.5)
+
+/** 주사위 굴리기: 게임 시드로 계산, 기록하고 화면용 마지막 굴림을 남깁니다 */
+function rollDice(s: GameState, who: PlayerId, spec: DiceSpec, read: ReadMode, label: string) {
+  const p = s.players[who];
+  const r = roll(spec, read, () => rand(s), s.rules.customDice);
+  let value = r.value;
+  let text = r.text;
+  if (p.rollBonus) {
+    value += p.rollBonus;
+    text += ` +${p.rollBonus}(행운 보정) = ${value}`;
+    p.rollBonus = 0;
+  }
+  if (p.luck !== undefined) {
+    // 최솟값이 2번 연속 나오면 다음 굴림 +1
+    const allLow = r.faces.length > 0 && r.faces.every((f) => f.value <= 1);
+    p.lowStreak = allLow ? (p.lowStreak ?? 0) + 1 : 0;
+    if (p.lowStreak >= 2) {
+      p.rollBonus = 1;
+      p.lowStreak = 0;
+    }
+  }
+  if (s.diceStats) s.diceStats.rolls += 1;
+  s.lastRoll = { seq: (s.lastRoll?.seq ?? 0) + 1, who, label, faces: r.faces, value, text };
+  log(s, `🎲 ${p.name} ${label}: ${text}`);
+  return { ...r, value, text };
+}
+
+function swing(s: GameState, n: number) {
+  if (s.diceStats) s.diceStats.swing += Math.abs(n);
+}
+
+/** 모듈 주사위를 굴려 결과표 한 칸을 고릅니다. 나쁜 결과면 행운 토큰으로 자동 다시 굴림 */
+function tableRoll(s: GameState, who: PlayerId, m: ModuleConfig, label: string): TableRow | undefined {
+  const p = s.players[who];
+  let row = rowFor(m, rollDice(s, who, specOf(m), m.read, label).value);
+  if (isBadEffect(row?.effect, m.id) && (p.luck ?? 0) > 0) {
+    p.luck! -= 1;
+    log(s, `🍀 ${p.name}: 행운 토큰으로 다시 굴림(남은 ${p.luck})`);
+    row = rowFor(m, rollDice(s, who, specOf(m), m.read, label).value);
+  }
+  if (row && (row.effect || row.label)) log(s, `→ ${row.label ? `${row.label}: ` : ''}${effectLabel(row.effect)}`);
+  return row;
+}
+
+/** 턴 시작 모듈: 주사위 드로우, 턴 사건표, 주사위 승리 */
+function turnStartModules(s: GameState, p: PlayerState) {
+  const dd = moduleOf(s.rules, 'dice-draw');
+  if (dd) {
+    const row = tableRoll(s, p.id, dd, '주사위 드로우');
+    const n = row?.effect?.kind === 'draw' ? row.effect.value : 0;
+    for (let i = 0; i < n; i++) draw(s, p);
+    swing(s, n * 2);
+  }
+  const ev = moduleOf(s.rules, 'event-table');
+  if (ev) {
+    const row = tableRoll(s, p.id, ev, '턴 사건');
+    const e = row?.effect;
+    if (e?.kind === 'card') {
+      resolveEffect(s, p.id, e.effect);
+      swing(s, 2);
+    } else if (e?.kind === 'draw') {
+      for (let i = 0; i < e.value; i++) draw(s, p);
+      swing(s, e.value * 2);
+    } else if (e?.kind === 'ether') {
+      p.ether += e.value;
+      swing(s, e.value);
+    }
+    cleanupDead(s);
+    if (checkWinner(s)) return;
+  }
+  const dv = moduleOf(s.rules, 'dice-victory');
+  if (dv) {
+    const row = tableRoll(s, p.id, dv, '주사위 승리');
+    if (row?.effect?.kind === 'token' && row.effect.value) {
+      p.victoryTokens = Math.max(0, (p.victoryTokens ?? 0) + row.effect.value);
+      log(s, `${p.name}: 승리 토큰 ${p.victoryTokens}/${dv.n ?? 3}`);
+      swing(s, 3);
+      if (p.victoryTokens >= (dv.n ?? 3)) {
+        s.winner = p.id;
+        log(s, `${p.name} 주사위 승리!`);
+      }
+    }
+  }
+}
+
+/** 피해 계산 모듈: 전투 주사위, 공방 대결 */
+function combatMod(s: GameState, u: Unit, target: TargetRef): number {
+  const cd = moduleOf(s.rules, 'combat-dice');
+  if (cd) {
+    const row = tableRoll(s, u.owner, cd, `전투 주사위(${u.card.name})`);
+    const v = row?.effect?.kind === 'damage' ? row.effect.value : 0;
+    swing(s, v);
+    return v;
+  }
+  const du = moduleOf(s.rules, 'duel');
+  if (du) {
+    const att = s.players[u.owner];
+    const defId = other(u.owner);
+    const def = s.players[defId];
+    const t = target.kind === 'unit' ? findUnit(s, target.uid)?.unit : undefined;
+    const guard = t ? Math.floor(t.health / 2) : Math.floor(def.armor / 2);
+    let a = rollDice(s, u.owner, specOf(du), du.read, `공방 대결 공격(${u.card.name})`).value + u.attack;
+    let d = rollDice(s, defId, specOf(du), du.read, `공방 대결 방어(${t ? t.card.name : '리더'})`).value + guard;
+    let row = rowFor(du, a - d);
+    const bad = (r: TableRow | undefined) => r?.effect?.kind === 'damage' ? r.effect.value : 0;
+    if (bad(row) < 0 && (att.luck ?? 0) > 0) {
+      att.luck! -= 1;
+      log(s, `🍀 ${att.name}: 행운 토큰으로 다시 굴림(남은 ${att.luck})`);
+      a = rollDice(s, u.owner, specOf(du), du.read, '공방 대결 공격').value + u.attack;
+      row = rowFor(du, a - d);
+    } else if (bad(row) > 0 && (def.luck ?? 0) > 0) {
+      def.luck! -= 1;
+      log(s, `🍀 ${def.name}: 행운 토큰으로 다시 굴림(남은 ${def.luck})`);
+      d = rollDice(s, defId, specOf(du), du.read, '공방 대결 방어').value + guard;
+      row = rowFor(du, a - d);
+    }
+    const v = bad(row);
+    log(s, `공방 대결 ${a} vs ${d} → ${row?.label ? `${row.label}: ` : ''}${effectLabel(row?.effect ?? null)}`);
+    swing(s, v);
+    return v;
+  }
+  return 0;
 }
 
 export function applyAction(prev: GameState, action: GameAction): GameState {

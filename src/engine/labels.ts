@@ -63,7 +63,7 @@ const TRIGGER_LABEL: Record<Trigger, string> = {
   turnEnd: '내 턴 종료',
 };
 
-const TARGET_LABEL: Record<TargetKind, string> = {
+export const TARGET_LABEL: Record<TargetKind, string> = {
   self: '이 유닛',
   chosenEnemy: '선택한 적',
   chosenEnemyUnit: '적 유닛 하나',
@@ -98,6 +98,7 @@ function actionText(e: Effect, k = 1): string {
     destroy: () => `${t} 파괴`,
     gainEther: () => `이번 턴 에테르 +${e.amount}`,
     armor: () => `내 리더 방어도 +${e.amount * k}`,
+    rollDamage: () => `🎲 ${t}에게 피해 ${e.amount}d${e.amount2 ?? 6}${k !== 1 ? `×${k}` : ''}`,
   };
   return a[e.action]();
 }
