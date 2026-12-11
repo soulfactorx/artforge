@@ -168,6 +168,68 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
     setGame(snap.state);
   };
 
+  const canStart = !!r0.setup && !!r1.setup && r0.errors.length === 0 && r1.errors.length === 0;
+  const startBattle = () => {
+          const a = { ...r0.setup!, isAI: false };
+          const b = { ...r1.setup!, isAI: mode === 'ai' };
+          let foe = b;
+          if (mode === 'ai') {
+            // 랜덤 상대는 지금 규칙에 맞는 덱을 가진(또는 덱이 없는) 플레이어 중에서 고릅니다
+            const pool =
+              aiChoice.personaId === 'random' && aiChoice.useDeck
+                ? allPlayers(app).filter((p) => !p.deckId || !allDecks(app).some((d) => d.id === p.deckId) || resolveSeat({ name: '', choice: { kind: 'deck', deckId: p.deckId } }, 29).errors.length === 0)
+                : allPlayers(app);
+            const resolved = resolveAi(aiChoice, app.models, pool.length ? pool : allPlayers(app));
+            const ownDeck = aiChoice.useDeck && resolved.persona.deckId && allDecks(app).some((d) => d.id === resolved.persona.deckId);
+            if (ownDeck) {
+              const r = resolveSeat({ name: seats[1].name, choice: { kind: 'deck', deckId: resolved.persona.deckId! } }, 29);
+              if (!r.setup || r.errors.length) {
+                setStartError(`${resolved.persona.name}의 덱이 지금 규칙에 맞지 않습니다: ${r.errors.join(', ')} · 다른 규칙을 고르거나 "플레이어의 덱 사용"을 끄세요.`);
+                return;
+              }
+              foe = { ...r.setup, isAI: true };
+            }
+            setAi(resolved);
+            foe.name = `${resolved.persona.emoji} ${resolved.persona.name}`;
+          }
+          setStartError('');
+          setSession(null);
+          setResumeNote('');
+          setGame(createGame(rules, a, foe, seedFrom(String(Date.now()))));
+  };
+  const deckSelect = (i: 0 | 1) => (
+    <select
+      value={seats[i].choice.kind === 'deck' ? `deck:${seats[i].choice.deckId}` : `sample:${seats[i].choice.leaderId}`}
+      onChange={(e) => {
+        const [k, id] = e.target.value.split(':');
+        const choice: DeckChoice = k === 'deck' ? { kind: 'deck', deckId: id } : { kind: 'sample', leaderId: id };
+        const next: [Seat, Seat] = [...seats] as [Seat, Seat];
+        next[i] = { ...seats[i], choice };
+        setSeats(next);
+        // 샘플 덱에는 어울리는 규칙이 있으니 같이 맞춰 줍니다
+        const picked = k === 'deck' ? allDecks(app).find((d) => d.id === id) : undefined;
+        if (picked?.presetId && presets.some((p) => p.id === picked.presetId)) setPresetId(picked.presetId);
+      }}
+    >
+      <optgroup label="내 덱">
+        {app.decks.map((d) => (
+          <option key={d.id} value={`deck:${d.id}`}>{d.name}</option>
+        ))}
+      </optgroup>
+      <optgroup label="스타터·샘플 덱">
+        {sampleDecks().map((d) => (
+          <option key={d.id} value={`deck:${d.id}`}>
+            {d.name} ({presets.find((p) => p.id === d.presetId)?.name ?? ''})
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="리더별 자동 구성 (현재 규칙에 맞춰)">
+        {leaders.map((l) => (
+          <option key={l.id} value={`sample:${l.id}`}>{l.name} ({ELEMENT_LABEL[l.element]})</option>
+        ))}
+      </optgroup>
+    </select>
+  );
   const seatEditor = (i: 0 | 1, r: { errors: string[] }) => (
     <div className="box seat">
       {i === 1 && overrideDeck && <p className="notice small">{pickedPlayer!.name}은(는) 자기 덱 “{overrideDeck.name}”을 씁니다. 아래 덱은 “플레이어의 덱 사용”을 끄면 씁니다.</p>}
@@ -178,37 +240,7 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
       </label>
       <label>
         덱
-        <select
-          value={seats[i].choice.kind === 'deck' ? `deck:${seats[i].choice.deckId}` : `sample:${seats[i].choice.leaderId}`}
-          onChange={(e) => {
-            const [k, id] = e.target.value.split(':');
-            const choice: DeckChoice = k === 'deck' ? { kind: 'deck', deckId: id } : { kind: 'sample', leaderId: id };
-            const next: [Seat, Seat] = [...seats] as [Seat, Seat];
-            next[i] = { ...seats[i], choice };
-            setSeats(next);
-            // 샘플 덱에는 어울리는 규칙이 있으니 같이 맞춰 줍니다
-            const picked = k === 'deck' ? allDecks(app).find((d) => d.id === id) : undefined;
-            if (picked?.presetId && presets.some((p) => p.id === picked.presetId)) setPresetId(picked.presetId);
-          }}
-        >
-          <optgroup label="내 덱">
-            {app.decks.map((d) => (
-              <option key={d.id} value={`deck:${d.id}`}>{d.name}</option>
-            ))}
-          </optgroup>
-          <optgroup label="스타터·샘플 덱">
-            {sampleDecks().map((d) => (
-              <option key={d.id} value={`deck:${d.id}`}>
-                {d.name} ({presets.find((p) => p.id === d.presetId)?.name ?? ''})
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="리더별 자동 구성 (현재 규칙에 맞춰)">
-            {leaders.map((l) => (
-              <option key={l.id} value={`sample:${l.id}`}>{l.name} ({ELEMENT_LABEL[l.element]})</option>
-            ))}
-          </optgroup>
-        </select>
+        {deckSelect(i)}
       </label>
       {r.errors.map((e) => (
         <div key={e} className="error">{e}</div>
@@ -222,7 +254,7 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
       <div className={`tut-box ${settingsTop.tutorialDone >= 3 ? 'done' : ''}`}>
         <b>🎓 튜토리얼</b>
         <small className="muted">
-          {settingsTop.tutorialDone >= 3 ? ' 세 판 모두 마쳤어요. 다시 해 볼 수 있어요.' : ' 처음이라면 세 판으로 규칙을 익혀 보세요. 한 판에 3~5분.'}
+          {settingsTop.tutorialDone >= 3 ? ' 모두 마쳤어요.' : ' 처음이라면 세 판으로 규칙을 익혀 보세요. 한 판에 3~5분.'}
         </small>
         <div className="row wrap">
           {TUTORIALS.map((t) => (
@@ -237,11 +269,37 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
         </div>
       </div>
       <SavedBattles onResume={resumeFrom} />
-      <div className="row">
+      <div className="quick-start box">
         <div className="mode-switch">
           <button className={mode === 'ai' ? 'on' : ''} onClick={() => setMode('ai')}>AI 대전 <small>성격·난이도 선택</small></button>
           <button className={mode === 'hotseat' ? 'on' : ''} onClick={() => setMode('hotseat')}>핫시트 2인 <small>한 기기에서 번갈아</small></button>
         </div>
+        <div className="quick-row">
+          <label>
+            내 덱
+            {deckSelect(0)}
+          </label>
+          <span className="quick-vs">VS</span>
+          {mode === 'ai' ? (
+            <span className="quick-foe">{aiChoice.personaId === 'random' ? '🎲 랜덤 상대' : (() => { const pl = allPlayers(app).find((p) => p.id === aiChoice.personaId); return pl ? `${pl.emoji} ${pl.name}` : '상대'; })()}<small>{overrideDeck ? ` · ${overrideDeck.name}` : ''}</small></span>
+          ) : (
+            <label>
+              상대 덱
+              {deckSelect(1)}
+            </label>
+          )}
+        </div>
+        {[...r0.errors, ...r1.errors].map((e) => (
+          <div key={e} className="error small">{e}</div>
+        ))}
+        {startError && <p className="error">{startError}</p>}
+        <button className="primary big" disabled={!canStart} onClick={startBattle}>
+          대전 시작
+        </button>
+      </div>
+      <details className="more-setup">
+        <summary>대전 설정 더 보기 <small className="muted">상대 고르기 · 이름 · 배경 · 되돌리기</small></summary>
+      <div className="row">
         {presets.length > 1 && <label>
           규칙
           <select value={presetId} onChange={(e) => setPresetId(e.target.value)}>
@@ -292,48 +350,13 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
           goPlayers={() => go('players')}
         />
       )}
-      {startError && <p className="error">{startError}</p>}
       <div className="seats">
         {seatEditor(0, r0)}
         <div className="vs">VS</div>
         {seatEditor(1, r1)}
       </div>
-      <button
-        className="primary big"
-        disabled={!r0.setup || !r1.setup || r0.errors.length > 0 || r1.errors.length > 0}
-        onClick={() => {
-          const a = { ...r0.setup!, isAI: false };
-          const b = { ...r1.setup!, isAI: mode === 'ai' };
-          let foe = b;
-          if (mode === 'ai') {
-            // 랜덤 상대는 지금 규칙에 맞는 덱을 가진(또는 덱이 없는) 플레이어 중에서 고릅니다
-            const pool =
-              aiChoice.personaId === 'random' && aiChoice.useDeck
-                ? allPlayers(app).filter((p) => !p.deckId || !allDecks(app).some((d) => d.id === p.deckId) || resolveSeat({ name: '', choice: { kind: 'deck', deckId: p.deckId } }, 29).errors.length === 0)
-                : allPlayers(app);
-            const resolved = resolveAi(aiChoice, app.models, pool.length ? pool : allPlayers(app));
-            const ownDeck = aiChoice.useDeck && resolved.persona.deckId && allDecks(app).some((d) => d.id === resolved.persona.deckId);
-            if (ownDeck) {
-              const r = resolveSeat({ name: seats[1].name, choice: { kind: 'deck', deckId: resolved.persona.deckId! } }, 29);
-              if (!r.setup || r.errors.length) {
-                setStartError(`${resolved.persona.name}의 덱이 지금 규칙에 맞지 않습니다: ${r.errors.join(', ')} · 다른 규칙을 고르거나 "플레이어의 덱 사용"을 끄세요.`);
-                return;
-              }
-              foe = { ...r.setup, isAI: true };
-            }
-            setAi(resolved);
-            foe.name = `${resolved.persona.emoji} ${resolved.persona.name}`;
-          }
-          setStartError('');
-          setSession(null);
-          setResumeNote('');
-          setGame(createGame(rules, a, foe, seedFrom(String(Date.now()))));
-        }}
-      >
-        대전 시작
-      </button>
-      <p className="muted">온라인 친구 대전(방 코드)은 대전 서버가 필요해 다음 단계에서 추가됩니다. 규칙 엔진은 이미 서버에서 그대로 쓸 수 있게 만들어져 있습니다.</p>
-      <p className="muted small">카드 수: 내 카드 {app.cards.length}장 + 샘플 {allCards(app).length - app.cards.length}장</p>
+        <p className="muted small">온라인 친구 대전(방 코드)은 대전 서버가 필요해 다음 단계에서 추가됩니다. 카드 수: 내 카드 {app.cards.length}장 + 샘플 {allCards(app).length - app.cards.length}장</p>
+      </details>
     </div>
   );
 }
@@ -388,7 +411,7 @@ export function Board({
   const [handoff, setHandoff] = useState(mode === 'hotseat');
   const [left, setLeft] = useState(s.rules.turnSeconds);
   const logRef = useRef<HTMLDivElement>(null);
-  const mobile = useMedia('(max-width: 800px), (max-height: 520px)');
+  const mobile = useMedia('(max-width: 800px), (max-height: 520px), (orientation: portrait) and (max-width: 1100px)');
   const land = useMedia('(orientation: landscape) and (max-height: 520px)');
   const [peek, setPeek] = useState<Card | null>(null);
   // 플레이 기록 한 줄에 나온 카드들(여럿이면 탭으로 바꿔 봄)
@@ -626,6 +649,12 @@ export function Board({
       let next = cur;
       if (over > 0) next = cur - over / 5.4 - 1;
       else if (over < -10 && cur < 210) next = Math.min(210, cur + -over / 5.4 - 1);
+      // 폭도 맞춥니다(태블릿 세로처럼 좁고 긴 화면에서 전장이 옆으로 넘치지 않게)
+      const field = main.querySelector<HTMLElement>('.board-row.field');
+      if (field) {
+        const cols = field.children.length || 5;
+        next = Math.min(next, Math.floor((main.clientWidth - 16 - 6 * (cols - 1)) / (cols * 0.667)));
+      }
       next = Math.max(64, Math.min(210, Math.floor(next)));
       // 아주 낮은 창: 최소 크기로도 넘치면 잘리지 않게 세로 스크롤 허용
       el.classList.toggle('fit-scroll', cur <= 64 && over > 0);
@@ -1194,7 +1223,7 @@ export function Board({
           <div className="modal center mulligan">
             <h2>시작 손패</h2>
             <p className="small">바꾸고 싶은 카드를 누르세요. 한 번만 바꿀 수 있어요. {s.players[me].hand.some((h) => h.ace) && '☆ 표시는 에이스 카드예요.'}</p>
-            <div className="mull-hand">
+            <div className="mull-hand" style={{ '--n': s.players[me].hand.length } as CSSProperties}>
               {s.players[me].hand.map((h) => (
                 <div key={h.iid} className={`mull-card ${mullSel.includes(h.iid) ? 'out' : ''}`}>
                   <CardView
@@ -1314,6 +1343,7 @@ export function Board({
         {menu && (
           <div className="modal-bg" onClick={() => setMenu(false)}>
             <div className="modal menu-m" onClick={(e) => e.stopPropagation()}>
+              <div className="menu-ctl">
               {s.mutators.length > 0 && (
                 <>
                   <h4>변이 규칙</h4>
@@ -1338,11 +1368,6 @@ export function Board({
                   <p className="small">{P.leader.skillName} ({s.rules.skillCost} 에테르): {effectText(P.leader.skill, { bare: true })}</p>
                 </>
               )}
-              <h4>기록</h4>
-              <div className="log" ref={logRef}>
-                {logLines}
-              </div>
-              <p className="muted small">팁: 카드를 길게 누르거나 고른 뒤 ⓘ를 누르면 카드 설명을 크게 볼 수 있어요.</p>
               {allowUndo && (
                 <div className="row">
                   <button disabled={!canUndoAction} onClick={() => { undoAction(); setMenu(false); }}>↶ 한 수 되돌리기</button>
@@ -1354,7 +1379,14 @@ export function Board({
                 <button onClick={() => setMenu(false)}>계속하기</button>
                 <button className="danger" onClick={onExit}>{tut > 0 ? '튜토리얼 나가기' : persist ? '지도로(전투는 저장)' : '대전 나가기'}</button>
               </div>
-              <p className="muted small">나가거나 앱이 꺼져도 자동 저장돼서 대전 화면의 “이어하기”로 돌아올 수 있어요.</p>
+              <p className="muted small">나가도 자동 저장돼서 “이어하기”로 돌아올 수 있어요. 카드를 길게 누르거나 기록 줄을 누르면 카드를 크게 볼 수 있어요.</p>
+              </div>
+              <div className="menu-log">
+              <h4>기록</h4>
+              <div className="log" ref={logRef}>
+                {logLines}
+              </div>
+              </div>
             </div>
           </div>
         )}

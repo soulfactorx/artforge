@@ -232,13 +232,21 @@ h4 { margin: 12px 0 4px; }
 .crop-tools input[type='range'] { flex: 1; }
 .version { font-size: 0.6em; font-weight: 600; color: var(--muted); margin-left: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 1px 6px; vertical-align: middle; }
 .install-btn { margin-left: auto; border-color: var(--accent); color: var(--accent); white-space: nowrap; }
-/* 좁은 화면: 로고·설치 버튼 한 줄 + 메뉴는 가로로 밀어 보는 한 줄(화면 위쪽을 덜 차지) */
+/* 좁은 화면: 로고·설치 버튼 한 줄 + 메뉴는 밀지 않아도 다 보이게 여러 줄로 */
 @media (max-width: 800px) {
   header { gap: 4px 10px; padding: 6px 10px; }
   header .install-btn { order: 1; padding: 4px 10px; font-size: 0.9em; }
-  header nav { order: 2; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  header nav::-webkit-scrollbar { display: none; }
-  header nav button { flex: none; white-space: nowrap; padding: 6px 10px; }
+  header nav { order: 2; width: 100%; flex-wrap: wrap; gap: 2px; justify-content: center; }
+  header nav button { flex: none; white-space: nowrap; padding: 4px 8px; font-size: 13.5px; }
+}
+/* 낮은 가로 화면: 로고와 메뉴를 한 줄에, 작게 */
+@media (orientation: landscape) and (max-height: 600px) {
+  header { flex-wrap: nowrap; padding: 4px 10px; gap: 8px; position: static; }
+  header .logo small, header .version { display: none; }
+  header nav { order: 0; width: auto; flex: 1; flex-wrap: wrap; justify-content: flex-start; }
+  header nav button { padding: 3px 7px; font-size: 13px; }
+  header .install-btn { padding: 3px 8px; font-size: 0.8em; }
+  .page > h2 { display: none; }
 }
 .install-guide { max-width: 520px; }
 .install-guide ol { line-height: 1.6; padding-left: 20px; }
@@ -261,7 +269,7 @@ footer a { color: var(--muted); }
 .rule-editor { scroll-margin-top: 70px; }
 
 /* ───── 모바일 대전: 스크롤 없이 한 화면 */
-@media (max-width: 800px), (max-height: 520px) {
+@media (max-width: 800px), (max-height: 520px), (orientation: portrait) and (max-width: 1100px) {
   body.in-battle header, body.in-battle footer { display: none; }
 }
 .battle-m {
@@ -708,3 +716,80 @@ body.in-battle footer { display: none; }
 .land .midline-m .coach { white-space: normal; font-size: 0.95em; line-height: 1.25; }
 .land .midline-m .mid-info { white-space: normal; }
 .battle.fit .midline .coach { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ───── v0.23.3: 어느 화면에서도 한 화면 안에 */
+/* 카드 상세보기: 화면 높이에 맞춰 카드 크기를 줄입니다 */
+.peek .card-detail { max-width: none; width: auto; }
+.peek .card-lg { --ph: clamp(220px, calc(100dvh - 170px), 390px); height: var(--ph); width: calc(var(--ph) * 2 / 3); font-size: calc(var(--ph) * 0.0359); }
+.peek .card-terms { width: calc(var(--ph, 390px) * 2 / 3); max-width: calc(100vw - 32px); }
+.peek:has(.peek-tabs) .card-lg { --ph: clamp(200px, calc(100dvh - 210px), 390px); }
+/* 손패 바꾸기 카드도 화면 높이에 맞춤 */
+.mulligan .mull-hand { flex-wrap: nowrap; }
+.mulligan .card-md { --ch: max(96px, min(calc(100dvh - 210px), 225px, calc((100vw - 72px - (var(--n, 4) - 1) * 10px) / var(--n, 4) * 1.5))); height: var(--ch); width: calc(var(--ch) * 2 / 3); font-size: calc(var(--ch) * 0.049); }
+.awaken-art { width: min(62vw, 340px, 52dvh); }
+/* 모바일 메뉴: 조작은 아래, 기록은 남는 높이만큼 */
+.menu-m { display: flex; flex-direction: column; gap: 8px; max-height: calc(100dvh - 32px); overflow: hidden; }
+.menu-m .menu-log { order: -1; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.menu-m .menu-log h4 { margin: 0 0 4px; }
+.menu-m .menu-log .log { flex: 1; min-height: 60px; max-height: none; }
+.menu-m .menu-ctl { flex: none; }
+.menu-m .menu-ctl p { margin: 4px 0; }
+
+/* 낮은 가로 화면(휴대폰 가로) */
+@media (orientation: landscape) and (max-height: 600px) {
+  .modal-bg { padding: 6px; }
+  .modal { max-height: calc(100dvh - 12px); padding: 10px 14px; }
+  .modal h2 { margin: 2px 0 6px; font-size: 1.2em; }
+  .tut-intro { max-width: min(680px, 94vw); font-size: 0.9em; }
+  .tut-intro ul { margin: 6px 0 8px; line-height: 1.4; }
+  .tut-intro p { margin: 4px 0; }
+  .tut-intro .big { padding: 8px; }
+  .mulligan p { margin: 2px 0; }
+  .mulligan .mull-hand { margin: 6px 0; }
+  .mulligan .card-md { --ch: max(96px, min(calc(100dvh - 150px), 225px)); }
+  .mulligan .big { padding: 8px 18px; }
+  /* 상세보기: 카드 왼쪽, 용어 설명 오른쪽 */
+  .peek { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; max-width: 96vw; }
+  .peek .card-detail { flex-direction: row; align-items: center; gap: 12px; }
+  .peek .card-lg { --ph: calc(100dvh - 24px); }
+  .peek:has(.peek-tabs) .card-lg { --ph: calc(100dvh - 24px); }
+  .peek .card-terms { width: min(260px, 36vw); }
+  .peek .peek-tabs { flex-direction: column; margin: 0; order: 2; }
+  .peek > small { display: none; }
+  /* 메뉴: 왼쪽 조작, 오른쪽 기록 */
+  .menu-m { flex-direction: row; max-width: min(900px, 96vw); }
+  .menu-m .menu-log { order: 2; }
+  .menu-m .menu-ctl { width: 42%; overflow: hidden; }
+}
+
+/* 대전 준비: 빠른 시작 한 상자 + 나머지는 접기 */
+.quick-start { display: flex; flex-direction: column; gap: 10px; margin: 8px 0; }
+.quick-start .mode-switch { margin: 0; }
+.quick-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.quick-row label { flex: 1; min-width: 180px; }
+.quick-row select { width: 100%; }
+.quick-vs { font-weight: 800; color: var(--accent); padding-bottom: 8px; }
+.quick-foe { flex: 1; min-width: 150px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+.quick-start .big { align-self: stretch; }
+.more-setup { margin: 8px 0; }
+.more-setup > summary { cursor: pointer; padding: 6px 0; font-weight: 700; }
+.tut-box.done { padding: 6px 10px; }
+.tut-box.done .row { margin-top: 4px; }
+.tut-box.done button { padding: 4px 8px; font-size: 0.85em; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .tut-box { margin: 4px 0 6px; padding: 6px 10px; }
+  .tut-box .row { margin-top: 4px; }
+  .tut-box button { padding: 5px 10px; }
+  .quick-start { flex-direction: row; flex-wrap: wrap; align-items: flex-end; padding: 8px 10px; gap: 8px; }
+  .quick-start .mode-switch button { padding: 4px 10px; }
+  .quick-start .mode-switch small { display: none; }
+  .quick-row { flex: 1; flex-wrap: nowrap; }
+  .quick-row label { min-width: 0; }
+  .quick-start .big { align-self: auto; padding: 10px 18px; }
+}
+.mulligan .row.center { justify-content: center; }
+/* 태블릿 세로: 전장을 한 줄 5칸으로, 카드는 폭과 높이에 맞춰 크게 */
+@media (min-width: 600px) and (orientation: portrait) {
+  .battle-m:not(.land) { --uh: clamp(80px, min(calc((100vw - 60px) / 5 * 1.5), calc((100dvh - 200px) / 3.2)), 230px); }
+  .battle-m:not(.land) .board-row.field { grid-template-columns: repeat(var(--cols), auto); }
+}
