@@ -14,6 +14,14 @@ export interface Settings {
   volume: number;
   debug: boolean;
   showTokenToast: boolean;
+  /** 실험실: 확장 기능(룰 편집기·룰 모듈·주사위·모험 모드·예전 카드 체계)을 켭니다 */
+  lab: boolean;
+  /** 판 안 추천 행동 힌트(처음 10판 동안 켜짐) */
+  hints: boolean;
+  /** 지금까지 끝낸 대전 수(힌트 자동 끄기용) */
+  gamesPlayed: number;
+  /** 끝낸 연습 전투(1~3) */
+  tutorialDone: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,6 +34,10 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 0.6,
   debug: false,
   showTokenToast: true,
+  lab: false,
+  hints: true,
+  gamesPlayed: 0,
+  tutorialDone: 0,
 };
 
 const KEY = 'artforge.settings.v1';

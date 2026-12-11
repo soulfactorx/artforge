@@ -1,10 +1,11 @@
-// 6절 밸런스: 스탯 예산. 코스트 c 카드의 예산은 2c + 1 (코스트 3 이하 소환수는 +1).
+// 6절 밸런스: 스탯 예산. 코스트 c 카드의 예산은 2c + 1 (코스트 3 이하 소환수는 +0.5, 설계 2.0).
 // 유닛: A + H + K + Σ(E × m) = 예산. 마법: Σ(E × m) = 예산. 장비: 증가 A + H + K + Σ(E × m) = 예산.
 import type { Card, Category, Effect, Keyword } from './types';
 
-/** 소환수 물량 보너스: 코스트 3 이하 소환수는 예산 +1(싸고 튼튼한 무리) */
+/** 소환수 물량 보너스: 코스트 3 이하 소환수는 예산 +0.5(싸고 튼튼한 무리) */
 export const BEAST_SWARM_MAX_COST = 3;
-export const budgetFor = (cost: number, category?: Category) => 2 * cost + 1 + (category === 'beast' && cost <= BEAST_SWARM_MAX_COST ? 1 : 0);
+export const BEAST_SWARM_BONUS = 0.5;
+export const budgetFor = (cost: number, category?: Category) => 2 * cost + 1 + (category === 'beast' && cost <= BEAST_SWARM_MAX_COST ? BEAST_SWARM_BONUS : 0);
 
 /** 4.1 키워드 예산 비용 */
 export const KEYWORD_COST: Record<Keyword, number> = {
@@ -64,7 +65,7 @@ export function effectBaseValue(e: Effect): number {
   }
 }
 
-/** 조건 배율 m: 연쇄 0.7, 공명 0.6, 동료 0.6, 잔향 0.8, 무조건 1 */
+/** 조건 배율 m: 연쇄 0.7, 공명 0.6, 함께 0.6, 잔향 0.8, 무조건 1 */
 export function effectMultiplier(e: Effect): number {
   let m = 1;
   if (e.trigger === 'death') m *= 0.8;

@@ -105,7 +105,7 @@ function actionText(e: Effect, k = 1): string {
 
 /** 효과 DSL을 화면 문장으로 바꿉니다. 마법·리더 스킬은 트리거 표기를 생략합니다. */
 export function effectText(e: Effect, opts: { bare?: boolean; scale?: number } = {}): string {
-  const cond = e.condition.type === 'allyTag' ? `동료[${e.condition.tag}] ` : '';
+  const cond = e.condition.type === 'allyTag' ? `함께[${e.condition.tag}] ` : '';
   const body = actionText(e, opts.scale ?? 1);
   return opts.bare ? cond + body : `${cond}${TRIGGER_LABEL[e.trigger]}: ${body}`;
 }

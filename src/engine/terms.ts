@@ -21,9 +21,9 @@ const TRIGGER_TERM: Record<Trigger, Term> = {
 
 export const TERM_ALLY_TAG: Term = {
   id: 'ally-tag',
-  label: '동료[태그]',
+  label: '함께[태그]',
   kind: 'trigger',
-  text: '같은 태그(예: [고양이], [밤])를 가진 다른 아군 유닛이 전장에 있을 때만 일어납니다. 비슷한 사진끼리 모으면 강해집니다.',
+  text: '같은 태그(예: [고양이], [바다])를 가진 다른 아군 유닛이 보드에 있을 때만 일어납니다. 같은 앨범 사진끼리 모으면 강해집니다.',
 };
 
 export const TERM_DICE: Term = {

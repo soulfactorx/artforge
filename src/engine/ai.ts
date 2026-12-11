@@ -6,6 +6,7 @@ import {
   attackTargets,
   canAttack,
   canPlay,
+  effectiveCost,
   canUseSkill,
   choiceTargets,
   findUnit,
@@ -115,8 +116,29 @@ export function classicNextAction(s: GameState): GameAction {
   return choosePlay(s) ?? chooseSkill(s) ?? chooseAttack(s) ?? { type: 'endTurn' };
 }
 
+/** 코어 규칙 멀리건: 첫 턴에 코스트 5 이상 카드를 바꿉니다(에이스는 남김) */
+export function aiMulligan(s: GameState): GameAction | null {
+  if (s.pending) return null;
+  const p = s.players[s.current];
+  if (!p.mulligan) return null;
+  return { type: 'mulligan', iids: p.hand.filter((h) => !h.ace && h.card.cost >= 5).map((h) => h.iid) };
+}
+
+/** 여명석(에테르 +1)은 한 수 앞만 보는 평가로는 손해로 보이니, 그걸로 더 비싼 카드를 낼 수 있을 때 씁니다 */
+export function aiDawnStone(s: GameState): GameAction | null {
+  if (s.pending) return null;
+  const p = s.players[s.current];
+  const stone = p.hand.find((h) => h.card.cost === 0 && h.card.effects.length === 1 && h.card.effects[0].action === 'gainEther' && canPlay(s, h));
+  if (!stone) return null;
+  const opens = p.hand.some((h) => h !== stone && effectiveCost(s, h.card) === p.ether + stone.card.effects[0].amount);
+  const nothingNow = !p.hand.some((h) => h !== stone && canPlay(s, h));
+  return opens && (nothingNow || p.ether >= 1) ? { type: 'play', iid: stone.iid } : null;
+}
+
 /** 다음 한 수. 둘 게 없으면 턴 종료 */
 export function aiNextAction(s: GameState, profile?: AiProfile): GameAction {
+  const m = aiMulligan(s) ?? aiDawnStone(s);
+  if (m) return m;
   try {
     return profileNextAction(s, profile ?? DEFAULT_PROFILE);
   } catch {

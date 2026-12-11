@@ -2,13 +2,13 @@
 import { allocateStats } from '../engine/budget';
 import type { Action, Card, Category, Effect, Element, Keyword, LeaderDef, Rarity, TargetKind, Trigger } from '../engine/types';
 
-function fx(action: Action, target: TargetKind, amount: number, extra: Partial<Effect> & { trigger?: Trigger } = {}): Effect {
+export function fx(action: Action, target: TargetKind, amount: number, extra: Partial<Effect> & { trigger?: Trigger } = {}): Effect {
   return { trigger: 'play', condition: { type: 'none' }, action, target, amount, ...extra };
 }
-const death = (e: Effect): Effect => ({ ...e, trigger: 'death' });
-const ally = (tag: string, e: Effect): Effect => ({ ...e, condition: { type: 'allyTag', tag } });
+export const death = (e: Effect): Effect => ({ ...e, trigger: 'death' });
+export const ally = (tag: string, e: Effect): Effect => ({ ...e, condition: { type: 'allyTag', tag } });
 
-interface Spec {
+export interface Spec {
   id: string;
   name: string;
   emoji: string;
@@ -23,12 +23,12 @@ interface Spec {
   rarity?: Rarity;
 }
 
-function make(s: Spec): Card {
+export function make(s: Spec, prefix = 'sample_'): Card {
   const kws = s.kw ?? [];
   const effects = s.fx ?? [];
   const stats = allocateStats(s.cat, s.cost, kws, effects, s.agg ?? 0.5);
   return {
-    id: `sample_${s.id}`,
+    id: `${prefix}${s.id}`,
     name: s.name,
     category: s.cat,
     element: s.el,
@@ -182,7 +182,7 @@ const SPECS: Spec[] = [
   { id: 'umbrella_stand', name: '우산꽂이 기사', emoji: '🗡️', cat: 'character', el: 'neutral', cost: 5, kw: ['guard'], fx: [fx('armor', 'myLeader', 3)], agg: 0.45, tags: ['사람', '집'], flavor: '현관은 내가 지킨다.' },
 ];
 
-export const SAMPLE_CARDS: Card[] = SPECS.map(make);
+export const SAMPLE_CARDS: Card[] = SPECS.map((x) => make(x));
 
 export const DAWN_STONE: Card = {
   id: 'token_dawnstone',

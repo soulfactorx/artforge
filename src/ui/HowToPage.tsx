@@ -4,6 +4,8 @@ import { KEYWORD_LABEL, KEYWORD_RULE, STYLE_DESC, STYLE_LABEL } from '../engine/
 import { GAME_STYLES, type Keyword } from '../engine/types';
 import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
 import type { Page } from './App';
+import { getSettings } from '../store/settings';
+import { CoreHowTo } from './CoreHowTo';
 
 const TOC: [string, string][] = [
   ['howto-overview', '한눈에 보기'],
@@ -25,6 +27,11 @@ const TOC: [string, string][] = [
 ];
 
 export function HowToPage({ go }: { go: (p: Page) => void }) {
+  if (!getSettings().lab) return <CoreHowTo go={go} />;
+  return <LabHowTo go={go} />;
+}
+
+function LabHowTo({ go }: { go: (p: Page) => void }) {
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   return (
     <div className="page guide howto">

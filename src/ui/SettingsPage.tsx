@@ -16,8 +16,31 @@ export function SettingsPage({ go }: { go: (p: Page) => void }) {
   return (
     <div className="page settings">
       <h2>설정</h2>
+      <div className="box">
+        <h3>대전 도움</h3>
+        <label className="check">
+          <input type="checkbox" checked={st.hints} onChange={(e) => updateSettings({ hints: e.target.checked })} />
+          추천 행동 힌트 보이기 <small>(처음 10판 동안 자동으로 켜져 있어요. 지금 {st.gamesPlayed}판)</small>
+        </label>
+        <p className="muted small">
+          연습 전투 {st.tutorialDone}/3 완료 ·{' '}
+          <button className="link" onClick={() => { updateSettings({ tutorialDone: 0 }); go('home'); }}>연습 전투 처음부터 다시</button>
+        </p>
+      </div>
       <BackgroundBox />
       <FxBox />
+      <div className="box lab-box">
+        <h3>🧪 실험실</h3>
+        <p className="small">
+          확장팩으로 미뤄 둔 기능을 켭니다: 규칙 편집기와 프리셋, 룰 모듈(주사위·동시 굴림·역전 보정), 모험 모드, 대전 방식(진화형·제물 소환형·대지 자원형),
+          예전 카드 체계(키워드 10종, 리더 스킬, 전열·후열)와 예전 샘플 카드·덱. 켜도 내 카드와 덱은 그대로예요.
+        </p>
+        <label className="check">
+          <input type="checkbox" checked={st.lab} onChange={(e) => updateSettings({ lab: e.target.checked })} />
+          실험실 기능 켜기
+        </label>
+        {st.lab && <p className="muted small">켜져 있어요. 위쪽 메뉴에 '규칙'과 '모험'이 생기고, 새로 만드는 카드는 예전 카드 체계로 만들어집니다.</p>}
+      </div>
       <div className="box">
         <h3>알림·개발</h3>
         <label className="check">

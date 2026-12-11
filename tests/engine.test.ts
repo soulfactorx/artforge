@@ -17,9 +17,10 @@ describe('스탯 예산', () => {
     }
   });
 
-  it('예시: 코스트 3 수호 냥이는 예산 7 + 소환수 물량 보너스 1 − 수호 1.5 = 6.5 → 2/4', () => {
+  it('설계 2.0: 코스트 3 수호 냥이는 예산 7 + 소환수 보너스 0.5, 수호 1.5 → 2/4', () => {
     const cat = SAMPLE_CARDS.find((c) => c.name === '낮잠 수호자 냥이')!;
     expect([cat.attack, cat.health]).toEqual([2, 4]);
+    expect(checkBudget(cat).budget).toBe(7.5);
   });
 
   it('무작위 특성으로 만든 카드 2000장도 예산과 한도를 지킨다', () => {
@@ -111,7 +112,7 @@ describe('대전', () => {
     expect(after.players[me].front[0]!.attack).toBe(beast.attack);
   });
 
-  it('소환수는 코스트 3 이하에서 예산 +1, 토큰 소환이 자주 붙는다', () => {
+  it('소환수는 코스트 3 이하에서 예산 +0.5, 토큰 소환이 자주 붙는다', () => {
     let beastSummon = 0;
     let heroSummon = 0;
     for (let seed = 1; seed <= 200; seed++) {
@@ -121,7 +122,7 @@ describe('대전', () => {
       if (b.effects.some((e) => e.action === 'summon')) beastSummon++;
       if (h.effects.some((e) => e.action === 'summon')) heroSummon++;
       expect(checkBudget(b).ok).toBe(true);
-      if (b.cost <= 3) expect(checkBudget(b).budget).toBe(2 * b.cost + 2);
+      if (b.cost <= 3) expect(checkBudget(b).budget).toBe(2 * b.cost + 1.5);
     }
     expect(beastSummon).toBeGreaterThan(heroSummon + 40);
     const herd = designCard({ seed: 5, category: 'beast', element: 'water', presence: 0.3, aggression: 0.5, uniqueness: 0, keywordHints: [], count: 3, tags: [], name: 'h', flavor: '' });

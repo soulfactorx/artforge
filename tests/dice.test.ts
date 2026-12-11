@@ -8,7 +8,7 @@ import { createGame, applyAction, type GameState } from '../src/engine/game';
 import { aiPlayTurn } from '../src/engine/ai';
 import { autoComplete } from '../src/engine/deck';
 import { effectBaseValue } from '../src/engine/budget';
-import { designCard } from '../src/engine/designer';
+import { designCard, setDesignProfile } from '../src/engine/designer';
 import { checkBudget } from '../src/engine/budget';
 import { effectOrNull } from '../src/ai/playerPack';
 import { Rng } from '../src/engine/rng';
@@ -50,6 +50,8 @@ describe('주사위', () => {
   it('카드 주사위 효과 예산은 기대값 × 0.9', () => {
     const v = effectBaseValue({ trigger: 'play', condition: { type: 'none' }, action: 'rollDamage', target: 'chosenEnemy', amount: 1, amount2: 6 });
     expect(v).toBeCloseTo(3.5 * 0.9 * 1.5);
+    // 주사위 효과는 실험실 카드 체계에서만 만들어집니다
+    setDesignProfile('lab');
     for (const [category, seed] of [['spell', 3], ['character', 6], ['beast', 9]] as const) {
       for (let cost = 1; cost <= 8; cost++) {
         const c = designCard({ seed, category, element: 'fire', presence: cost / 10, aggression: 0.9, uniqueness: 0.9, keywordHints: [], count: 1, tags: [], name: 'x', flavor: '', dice: true }, { cost, rarity: 'epic' });
@@ -57,6 +59,7 @@ describe('주사위', () => {
         if (category === 'spell' && cost >= 2) expect(c.effects.some((e) => e.action === 'rollDamage')).toBe(true);
       }
     }
+    setDesignProfile('core');
   });
 });
 

@@ -58,6 +58,8 @@ export function describeAction(s: GameState, a: GameAction): string {
     }
     case 'skill':
       return `리더 스킬 ${p.leader.skillName}${a.target ? ` (대상: ${targetName(s, a.target, me)})` : ''}`;
+    case 'mulligan':
+      return `손패 ${a.iids.length}장 바꾸기`;
     case 'evolve': {
       const f = findUnit(s, a.uid);
       return `진화(+2/+2): ${f ? unitBrief(f.unit) : '?'}`;

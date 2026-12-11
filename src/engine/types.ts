@@ -152,6 +152,8 @@ export interface Deck {
   updatedAt: number;
   /** 이 덱에 어울리는 규칙 프리셋 */
   presetId?: string;
+  /** 에이스 카드 id(유닛). 덱 위쪽 5장 안에 섞이고 보드에서 각성 */
+  aceId?: string;
 }
 
 /** 8.1 변이 규칙 */
@@ -199,6 +201,8 @@ export interface Rules {
   modules?: ModuleConfig[];
   /** 이 규칙에서 쓰는 커스텀·사진 주사위 */
   customDice?: CustomDie[];
+  /** 설계 2.0 코어 규칙: 한 줄 보드(누구든 리더 공격 가능, 수호만 막음), 리더 스킬 없음, 멀리건 1회, 에이스 각성, 레전드 덱에 1장 */
+  core?: boolean;
 }
 
 export interface RulePreset {

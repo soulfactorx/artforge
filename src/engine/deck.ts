@@ -74,8 +74,25 @@ export function validateDeck(cards: Card[], leader: LeaderDef, secondary: Elemen
       counts.set(groups.get(c.id)!, -1);
     }
   }
+  if (rules.core) {
+    const legends = cards.filter((c) => c.rarity === 'legendary');
+    if (legends.length > 1) errors.push(`레전드 카드는 덱에 1장만 넣을 수 있어요(지금 ${legends.length}장)`);
+  }
   const curve = Array(11).fill(0);
   for (const c of cards) curve[Math.min(10, c.cost)] += 1;
+  if (rules.core) {
+    // 덱 건강: 간단한 조언 세 가지까지
+    const units = cards.filter((c) => isUnit(c.category));
+    const cheap = units.filter((c) => c.cost <= 2).length;
+    const heavy = cards.filter((c) => c.cost >= 6).length;
+    const tips: string[] = [];
+    if (cards.length && cheap < 4) tips.push(`2코스트 이하 유닛이 ${cheap}장이에요. 4장 이상이면 초반이 편해요`);
+    if (cards.length && units.length < 8) tips.push(`유닛이 ${units.length}장이에요. 8장 이상 넣으면 보드를 지키기 쉬워요`);
+    if (heavy > 4) tips.push(`6코스트 이상이 ${heavy}장이에요. 4장 이하로 줄이면 손에서 묵히지 않아요`);
+    const tags = new Map<string, number>();
+    for (const c of cards) for (const t of c.tags) tags.set(t, (tags.get(t) ?? 0) + 1);
+    return { ok: errors.length === 0, errors, warnings: tips.slice(0, 3), curve, tagCounts: [...tags.entries()].sort((a, b) => b[1] - a[1]) };
+  }
   const unitCount = cards.filter((c) => isUnit(c.category)).length;
   const cheapUnits = cards.filter((c) => isUnit(c.category) && c.cost <= 2).length;
   if (!rules.maxUnits && unitCount < Math.round(rules.deckSize * 0.4)) warnings.push(`유닛이 ${unitCount}장으로 적습니다`);
@@ -104,6 +121,8 @@ export function autoComplete(current: Card[], pool: Card[], leader: LeaderDef, s
     const g = sameCardGroup([...deck, c]);
     const key = g.get(c.id)!;
     const n = [...deck, c].filter((x) => g.get(x.id) === key).length;
+    // 코어: 레전드는 덱 전체에 1장
+    if (rules.core && c.rarity === 'legendary' && deck.some((x) => x.rarity === 'legendary')) return false;
     return n <= (c.rarity === 'legendary' ? 1 : rules.copies);
   };
   for (let pass = 0; pass < 3 && deck.length < rules.deckSize; pass++) {
@@ -134,4 +153,11 @@ export function decodeDeck(code: string): { leaderId: string; secondary: Element
   } catch {
     return null;
   }
+}
+
+/** 에이스를 정하지 않은 덱: 가장 비싼 유닛(같으면 스탯이 큰 쪽) */
+export function autoAce(cards: Card[]): string | undefined {
+  const units = cards.filter((c) => isUnit(c.category));
+  units.sort((a, b) => b.cost - a.cost || b.attack + b.health - (a.attack + a.health));
+  return units[0]?.id;
 }

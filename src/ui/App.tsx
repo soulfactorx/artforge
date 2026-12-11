@@ -17,8 +17,13 @@ import { PlayersPage } from './PlayersPage';
 import { ModelsPage } from './ModelsPage';
 import { RulesPage } from './RulesPage';
 import { InstallButton } from './InstallButton';
+import { getSettings, useSettings } from '../store/settings';
+import { setDesignProfile } from '../engine/designer';
 
 export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'adventure' | 'rules' | 'models' | 'guide' | 'howto' | 'players' | 'settings';
+
+/** 실험실을 켜야 보이는 메뉴 */
+const LAB_PAGES: Page[] = ['rules', 'adventure'];
 
 const NAV: { id: Page; label: string }[] = [
   { id: 'home', label: '홈' },
@@ -37,10 +42,15 @@ const NAV: { id: Page; label: string }[] = [
 
 export function App() {
   const app = useApp();
+  const { lab } = useSettings();
+  setDesignProfile(lab ? 'lab' : 'core');
   const [page, setPage] = useState<Page>(() => {
     const h = location.hash.slice(1) as Page;
     return NAV.some((n) => n.id === h) ? h : 'home';
   });
+  useEffect(() => {
+    if (!lab && LAB_PAGES.includes(page)) setPage('home');
+  }, [lab, page]);
   useEffect(() => {
     void loadAll();
     void loadUsage();
@@ -71,7 +81,7 @@ export function App() {
           <span className="version" title={`빌드 ${__BUILD_SHA__} · ${__BUILD_DATE__}`}>v{__APP_VERSION__}</span>
         </div>
         <nav>
-          {NAV.map((n) => (
+          {NAV.filter((n) => lab || !LAB_PAGES.includes(n.id)).map((n) => (
             <button key={n.id} className={page === n.id ? 'on' : ''} onClick={() => setPage(n.id)}>
               {n.label}
             </button>
@@ -79,14 +89,14 @@ export function App() {
         </nav>
         <InstallButton />
       </header>
-      <main>
+      <main key={lab ? 'lab' : 'core'}>
         {page === 'home' && <Home go={setPage} />}
         {page === 'forge' && <ForgePage go={setPage} />}
         {page === 'collection' && <CollectionPage />}
         {page === 'decks' && <DeckPage />}
         {page === 'battle' && <BattlePage go={setPage} />}
-        {page === 'adventure' && <AdventurePage go={setPage} />}
-        {page === 'rules' && <RulesPage />}
+        {page === 'adventure' && lab && <AdventurePage go={setPage} />}
+        {page === 'rules' && lab && <RulesPage />}
         {page === 'models' && <ModelsPage />}
         {page === 'guide' && <GuidePage />}
         {page === 'howto' && <HowToPage go={setPage} />}
@@ -126,9 +136,11 @@ function Home({ go }: { go: (p: Page) => void }) {
         <button onClick={() => go('battle')}>
           <span>③</span> 대전하기<small>AI 대전 · 핫시트 2인</small>
         </button>
-        <button onClick={() => go('adventure')}>
-          <span>④</span> 모험하기<small>갈림길 지도 · 사건 · 보스</small>
-        </button>
+        {getSettings().lab && (
+          <button onClick={() => go('adventure')}>
+            <span>🧪</span> 모험하기<small>실험실 · 갈림길 지도 · 사건 · 보스</small>
+          </button>
+        )}
       </div>
       <p className="muted">
         처음이라면 <button className="link" onClick={() => go('howto')}>게임 설명</button>부터 읽어 보세요. 사진 없이 바로 해 보고 싶다면 '대전'에서 샘플 덱을 고르세요. AI로 더 똑똑하게 카드를 만들고 싶다면 <button className="link" onClick={() => go('models')}>AI 모델 등록</button>.

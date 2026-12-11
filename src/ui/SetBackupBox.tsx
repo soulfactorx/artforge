@@ -9,10 +9,13 @@ import { newId } from '../engine/designer';
 import { fmtBytes } from '../store/storage';
 import { buildSet, parseSet, type SetImport } from '../store/setPack';
 import { getSettings, updateSettings } from '../store/settings';
+import { CORE_SAMPLE_CARDS, STARTER_DECKS } from '../data/coreSamples';
 import { actions, useApp, type AppState } from '../store/store';
 
 const BUILTIN_IDS = new Set<string>([
   ...SAMPLE_CARDS.map((c) => c.id),
+  ...CORE_SAMPLE_CARDS.map((c) => c.id),
+  ...STARTER_DECKS.map((d) => d.id),
   ...SAMPLE_LEADERS.map((l) => l.id),
   ...SAMPLE_DECKS.map((d) => d.id),
   ...BUILTIN_PRESETS.map((p) => p.id),
@@ -21,9 +24,9 @@ const BUILTIN_IDS = new Set<string>([
 
 function context(app: AppState, replace: boolean) {
   return {
-    cards: new Map([...SAMPLE_CARDS, ...app.cards].map((c) => [c.id, c])),
+    cards: new Map([...SAMPLE_CARDS, ...CORE_SAMPLE_CARDS, ...app.cards].map((c) => [c.id, c])),
     leaders: new Map([...SAMPLE_LEADERS, ...app.leaders].map((l) => [l.id, l])),
-    decks: new Map([...SAMPLE_DECKS, ...app.decks].map((d) => [d.id, d])),
+    decks: new Map([...SAMPLE_DECKS, ...STARTER_DECKS, ...app.decks].map((d) => [d.id, d])),
     presets: new Map([...BUILTIN_PRESETS, ...app.presets].map((p) => [p.id, p])),
     players: new Map([...PERSONAS, ...app.players].map((p) => [p.id, p])),
     backgrounds: new Map(app.backgrounds.map((b) => [b.id, b])),

@@ -22,6 +22,26 @@ export const STANDARD_RULES: Rules = {
   enforceElements: true,
 };
 
+/** 설계 2.0 코어 규칙: 덱 20, 체력 20, 에테르 최대 8, 한 줄 5칸, 손패 8, 턴 60초, 리더 스킬 없음, 멀리건 1회, 에이스 */
+export const CORE_RULES: Rules = {
+  ...STANDARD_RULES,
+  leaderHp: 20,
+  deckSize: 20,
+  copies: 2,
+  startHandFirst: 3,
+  startHandSecond: 4,
+  startEther: 1,
+  maxEther: 8,
+  handLimit: 8,
+  frontSlots: 5,
+  backSlots: 0,
+  turnSeconds: 60,
+  enforceElements: false,
+  core: true,
+};
+
+export const CORE_PRESET_ID = 'core';
+
 const P = (id: string, name: string, description: string, over: Partial<Rules>): RulePreset => ({
   id,
   name,
@@ -31,6 +51,7 @@ const P = (id: string, name: string, description: string, over: Partial<Rules>):
 });
 
 export const BUILTIN_PRESETS: RulePreset[] = [
+  { id: CORE_PRESET_ID, name: '아트포지 기본', description: '덱 20장, 체력 20, 에테르 최대 8, 한 줄 보드 5칸. 리더 스킬 없음, 시작 손패 한 번 바꾸기, 에이스 각성.', rules: CORE_RULES, builtin: true },
   // 대전 틀이 크게 다른 것만: 대전 방식 4종 + 주사위 모듈 2종(그 밖의 변형은 규칙 편집기로)
   P('standard', '스탠다드', '기본 규칙. 학습과 랭크전 기준.', {}),
   P('evolveDuel', '진화 결투', '진화형. 체력 20, 선공은 5번째 턴부터 진화 2번, 후공은 4번째 턴부터 3번. 진화하면 +2/+2, 막 나온 유닛도 유닛을 공격할 수 있어요.', {

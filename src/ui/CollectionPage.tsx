@@ -4,16 +4,15 @@ import { CATEGORY_LABEL } from '../engine/labels';
 import { clearPrivate, markPrivate, PRIVACY_REASON_LABEL, PRIVACY_REASONS, type PrivacyReason } from '../engine/privacy';
 import { PrivacyBox } from './PrivacyBox';
 import type { Category, Deck } from '../engine/types';
-import { STANDARD_RULES } from '../data/presets';
 import { buildSet } from '../store/setPack';
 import { getSettings } from '../store/settings';
 import { fmtBytes } from '../store/storage';
 import type { DeletedCards } from '../store/store';
-import { allLeaders, allPresets, cardMap } from './lookup';
+import { allLeaders, allPresets, cardMap, sampleCards } from './lookup';
 import { effectText } from '../engine/labels';
 import { newId } from '../engine/designer';
 import type { Card } from '../engine/types';
-import { LEADER_SKILL_OPTIONS, SAMPLE_CARDS } from '../data/samples';
+import { LEADER_SKILL_OPTIONS } from '../data/samples';
 import { actions, useApp } from '../store/store';
 import { CardView } from './CardView';
 import { CardEditor } from './CardEditor';
@@ -29,7 +28,7 @@ export function CollectionPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const lastPick = useRef<string | null>(null);
 
-  const base = useMemo(() => [...app.cards, ...SAMPLE_CARDS], [app.cards]);
+  const base = useMemo(() => [...app.cards, ...sampleCards()], [app.cards]);
   const list = useMemo(() => filterCards(base, filter), [base, filter]);
   // 고친 뒤에도 최신 카드를 보여 주도록 id로 찾습니다
   const open = openId ? base.find((c) => c.id === openId) ?? null : null;
@@ -69,7 +68,7 @@ export function CollectionPage() {
 
   return (
     <div className={`page ${picking ? 'picking' : ''}`}>
-      <h2>컬렉션 <small>내 카드 {app.cards.length}장 · 샘플 {SAMPLE_CARDS.length}장</small></h2>
+      <h2>컬렉션 <small>내 카드 {app.cards.length}장 · 샘플 {sampleCards().length}장</small></h2>
       <CardFilter value={filter} onChange={setFilter} showSource total={base.length} shown={list.length} />
       <div className="row wrap coll-pickbar">
         <button className={picking ? 'on' : ''} onClick={() => (picking ? stopPicking() : setPicking(true))}>
@@ -242,7 +241,7 @@ function BulkBar({ ids, onDone }: { ids: string[]; onDone: () => void }) {
       deck = { id: newId('deck'), name: `새 덱 ${new Date().toLocaleDateString('ko-KR')}`, leaderId: leader.id, secondary: null, cardIds: [], updatedAt: Date.now() };
       created = true;
     }
-    const rules = presets.find((p) => p.id === deck!.presetId)?.rules ?? STANDARD_RULES;
+    const rules = presets.find((p) => p.id === deck!.presetId)?.rules ?? presets[0].rules;
     const r = addCardsToDeck(deck, picked, rules);
     if (r.added || created) actions.saveDeck(r.deck);
     if (created) setDeckId(r.deck.id);

@@ -141,6 +141,7 @@ function validateRules(v: unknown, what: string): Rules {
   const r = { ...STANDARD_RULES } as Rules;
   for (const f of RULE_FIELDS) if (o[f.key] !== undefined) (r[f.key] as number) = num(o[f.key], -1e6, 1e6, `${what} ${f.label}`);
   r.enforceElements = bool(o.enforceElements, STANDARD_RULES.enforceElements);
+  if (o.core === true) r.core = true;
   if (o.style !== undefined) r.style = oneOf(o.style, GAME_STYLES, `${what} 대전 방식`);
   if (o.statScale !== undefined) r.statScale = int(o.statScale, 1, 1000, `${what} 수치 배율`);
   if (o.bannedCategories !== undefined) r.bannedCategories = [...new Set(list(o.bannedCategories, 4, `${what} 금지 카테고리`).map((c) => oneOf(c, CATEGORIES, `${what} 금지 카테고리`)))];
@@ -300,6 +301,10 @@ export function parseSet(text: string, ctx: SetContext): SetImport {
       updatedAt: time(d.updatedAt),
       presetId: presetId(d.presetId),
     };
+    if (typeof d.aceId === 'string') {
+      const ace = cardId(d.aceId);
+      if (ace && ids.includes(ace)) deck.aceId = ace;
+    }
     const ex = existing(ctx.decks, deck.id);
     if (ex && same(ex, deck)) return void deckMap.set(deck.id, ex.id);
     const fresh = ex || deckMap.has(deck.id) ? { ...deck, id: ctx.newId('deck') } : deck;

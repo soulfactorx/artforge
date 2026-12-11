@@ -20,6 +20,8 @@ export type Row = 'front' | 'back';
 export interface HandCard {
   iid: string;
   card: Card;
+  /** 에이스 카드 */
+  ace?: boolean;
 }
 
 export interface Unit {
@@ -43,6 +45,9 @@ export interface Unit {
   rushTurn?: number;
   /** 대지 자원형: 이 턴에 막은 적이 있음 */
   blockedTurn?: number;
+  /** 에이스: 각성했는지 */
+  ace?: boolean;
+  awakened?: boolean;
 }
 
 /** 제물 소환형: 덮어 둔 함정 */
@@ -85,6 +90,10 @@ export interface PlayerState {
   rollBonus?: number;
   /** 주사위 승리: 모은 토큰 */
   victoryTokens?: number;
+  /** 코어 규칙: 멀리건을 아직 할 수 있음(첫 내 턴, 아무 행동 전) */
+  mulligan?: boolean;
+  /** 에이스가 이미 각성했음(한 판에 1번) */
+  aceAwakened?: boolean;
 }
 
 /** 화면에 보여 줄 마지막 굴림 */
@@ -118,6 +127,8 @@ export interface GameState {
   /** 동시 굴림 배율: 마지막 전투에서 각 유닛에 뜬 배율 */
   lastClash?: { seq: number; hits: { uid: string; mult: number; power: number }[]; comeback?: { by: string; victim: string; barrier: boolean } };
   diceStats?: { rolls: number; swing: number; base: number };
+  /** 에이스 각성 연출(화면이 seq가 바뀔 때 한 번 보여 줌) */
+  awaken?: { seq: number; uid: string; player: PlayerId; name: string };
 }
 
 export type TargetRef = { kind: 'leader'; player: PlayerId } | { kind: 'unit'; uid: string };
@@ -129,6 +140,8 @@ export type GameAction =
   | { type: 'evolve'; uid: string }
   | { type: 'set'; iid: string }
   | { type: 'block'; uid?: string }
+  /** 코어 규칙: 첫 턴에 손패 일부를 덱에 넣고 같은 수만큼 다시 뽑기(1회) */
+  | { type: 'mulligan'; iids: string[] }
   | { type: 'endTurn' };
 
 export const styleOf = (s: GameState): GameStyle => s.rules.style ?? 'growth';
@@ -166,6 +179,8 @@ export interface PlayerSetup {
   leader: LeaderDef;
   deck: Card[];
   isAI?: boolean;
+  /** 에이스 카드 id(코어 규칙) */
+  ace?: string;
 }
 
 // ───────────────────────── 유틸
@@ -243,6 +258,7 @@ export function createGame(rules: Rules, a: PlayerSetup, b: PlayerSetup, seed: n
     graveyard: [],
   });
   s.players = [mk(0, a), mk(1, b)];
+  const aces = [a.ace, b.ace];
   const style = rules.style ?? 'growth';
   if (style === 'land') {
     // 덱 두 장에 한 장꼴로 리더 속성의 대지를 섞습니다
@@ -258,7 +274,16 @@ export function createGame(rules: Rules, a: PlayerSetup, b: PlayerSetup, seed: n
       const j = Math.floor(rand(s) * (i + 1));
       [p.deck[i], p.deck[j]] = [p.deck[j], p.deck[i]];
     }
+    // 에이스: 덱 위쪽 5장 안에 섞습니다
+    const aceId = aces[p.id];
+    const ai = aceId ? p.deck.findIndex((h) => h.card.id === aceId && isUnit(h.card.category)) : -1;
+    if (ai >= 0) {
+      const [h] = p.deck.splice(ai, 1);
+      h.ace = true;
+      p.deck.splice(Math.floor(rand(s) * Math.min(5, p.deck.length + 1)), 0, h);
+    }
   }
+  if (rules.core) for (const p of s.players) p.mulligan = true;
   const mods = rules.modules ?? [];
   if (mods.length) s.diceStats = { rolls: 0, swing: 0, base: 0 };
   const luck = moduleOf(rules, 'luck-token');
@@ -368,6 +393,20 @@ function startTurn(s: GameState) {
   turnStartModules(s, p);
   if (s.winner !== null) return;
   for (const u of units(p)) u.attacksUsed = 0;
+  // 에이스 각성: 내 턴 시작에 보드에 살아 있으면 +2/+2(한 판에 1번)
+  if (!p.aceAwakened) {
+    const ace = units(p).find((u) => u.ace && !u.awakened);
+    if (ace) {
+      ace.awakened = true;
+      p.aceAwakened = true;
+      ace.attack += 2;
+      ace.health += 2;
+      ace.maxHealth += 2;
+      s.awaken = { seq: s.seq + 1, uid: ace.uid, player: p.id, name: ace.card.name };
+      s.seq += 1;
+      log(s, `✨ ${p.name}의 에이스 ${ace.card.name} 각성! +2/+2`);
+    }
+  }
   for (const u of units(p)) for (const e of u.card.effects) if (e.trigger === 'turnStart') resolveEffect(s, p.id, e, u);
   checkWinner(s);
 }
@@ -812,7 +851,7 @@ export function canSet(s: GameState, hc: HandCard): boolean {
 }
 
 export function canUseSkill(s: GameState): boolean {
-  if (s.pending) return false;
+  if (s.pending || s.rules.core) return false;
   const p = s.players[s.current];
   const cost = styleOf(s) === 'tribute' ? 0 : s.rules.skillCost;
   if (s.winner !== null || p.skillUsedTurn === s.turn || p.ether < cost) return false;
@@ -1065,6 +1104,23 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
   const style = styleOf(s);
   if (s.pending && action.type !== 'block' && action.type !== 'play') throw new IllegalAction('상대 공격을 막을지 먼저 정하세요');
 
+  if (action.type === 'mulligan') {
+    if (!p.mulligan) throw new IllegalAction('멀리건은 첫 턴 시작에 한 번만');
+    p.mulligan = false;
+    const back = p.hand.filter((h) => action.iids.includes(h.iid) && h.card.id !== DAWN_STONE.id);
+    p.hand = p.hand.filter((h) => !back.includes(h));
+    // 새로 뽑은 뒤 돌려놓은 카드를 덱에 섞습니다(같은 카드를 다시 뽑지 않도록)
+    for (let i = 0; i < back.length; i++) {
+      const c = p.deck.shift();
+      if (c) p.hand.push(c);
+    }
+    for (const h of back) p.deck.splice(Math.floor(rand(s) * (p.deck.length + 1)), 0, h);
+    log(s, back.length ? `${p.name}: 카드 ${back.length}장 바꿈` : `${p.name}: 손패 그대로`);
+    return s;
+  }
+  // 다른 행동을 하면 멀리건 기회는 사라집니다
+  p.mulligan = false;
+
   switch (action.type) {
     case 'endTurn':
       log(s, `${p.name} 턴 종료`);
@@ -1104,6 +1160,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
         p.ether -= effectiveCost(s, card);
         p.hand.splice(idx, 1);
         const u = makeUnit(s, me, card);
+        if (hc.ace) u.ace = true;
         p[slot.row][slot.index] = u;
         log(s, `${p.name}: ${card.name} 소환`);
         for (const e of card.effects) if (e.trigger === 'play') resolveEffect(s, me, e, u, action.target);
