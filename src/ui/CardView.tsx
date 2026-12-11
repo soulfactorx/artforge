@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { isUnit } from '../engine/budget';
+import { cardTerms, type Term } from '../engine/terms';
 import { cardEffectLines, CATEGORY_LABEL, ELEMENT_COLOR, ELEMENT_LABEL, KEYWORD_LABEL, KEYWORD_RULE, RARITY_LABEL } from '../engine/labels';
 import type { Card } from '../engine/types';
 
@@ -18,9 +20,51 @@ interface Props {
   scale?: number;
   /** 코스트 자리 표시를 바꿀 때(제물 소환형: 레벨·제물) */
   costLabel?: string;
+  /** 상세보기(lg)에서 카드 용어와 함께 보여 줄 규칙 용어(주사위 모듈, 역전) */
+  extraTerms?: Term[];
 }
 
-export function CardView({ card, size = 'md', attack, health, maxHealth, dim, selected, highlight, onClick, badges, scale = 1, costLabel }: Props) {
+export function CardView(props: Props) {
+  if (props.size !== 'lg') return <CardFace {...props} />;
+  return <CardDetail {...props} />;
+}
+
+/** 상세보기: 카드 아래 용어 칩을 누르면 설명이 펼쳐집니다 */
+function CardDetail(props: Props) {
+  const terms = [...cardTerms(props.card), ...(props.extraTerms ?? [])];
+  const [open, setOpen] = useState<string | null>(null);
+  const cur = terms.find((t) => t.id === open);
+  return (
+    <div className="card-detail">
+      <CardFace {...props} />
+      {terms.length > 0 && (
+        <div className="card-terms" onClick={(e) => e.stopPropagation()}>
+          <div className="card-terms-chips">
+            {terms.map((t) => (
+              <button
+                key={t.id}
+                className={`term-chip ${t.kind} ${open === t.id ? 'on' : ''}`}
+                aria-expanded={open === t.id}
+                onClick={() => setOpen(open === t.id ? null : t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {cur ? (
+            <div className="term-desc" role="note">
+              <b>{cur.label}</b> {cur.text}
+            </div>
+          ) : (
+            <div className="term-hint">용어를 누르면 설명이 나와요</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected, highlight, onClick, badges, scale = 1, costLabel }: Props) {
   const color = ELEMENT_COLOR[card.element];
   const unit = isUnit(card.category);
   const a = (attack ?? card.attack) * scale;

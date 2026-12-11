@@ -599,3 +599,17 @@ body.in-battle footer { display: none; }
   .adv-node { width: 54px; height: 54px; }
   .adv-node.k-boss { width: 70px; height: 70px; }
 }
+
+/* 카드 상세보기 용어 풀이 */
+.card-detail { display: flex; flex-direction: column; gap: 8px; width: 260px; flex: none; }
+.card-terms { display: flex; flex-direction: column; gap: 6px; }
+.card-terms-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.term-chip { font-size: 0.85em; padding: 3px 9px; border-radius: 999px; background: var(--panel2); }
+.term-chip.keyword { border-color: #6b8cff88; }
+.term-chip.trigger { border-color: #4fbf7a88; }
+.term-chip.dice { border-color: #f0b54a88; }
+.term-chip.rule { border-color: #e0574f88; }
+.term-chip.on { background: var(--accent); color: #1a1a1a; border-color: var(--accent); }
+.term-desc { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 0.88em; line-height: 1.5; text-align: left; }
+.term-hint { font-size: 0.78em; color: var(--muted); }
+.peek .card-detail { width: auto; max-width: 300px; }

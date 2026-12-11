@@ -1,3 +1,4 @@
+import { ruleTerms } from '../engine/terms';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { aiNextAction } from '../engine/ai';
 import { llmNextAction } from '../ai/llmOpponent';
@@ -1030,7 +1031,7 @@ export function Board({
         {peek && (
           <div className="modal-bg" onClick={() => setPeek(null)}>
             <div className="peek">
-              <CardView card={peek} size="lg" scale={k} />
+              <CardView card={peek} size="lg" scale={k} extraTerms={ruleTerms(s.rules)} />
               <small className="muted">아무 곳이나 누르면 닫힙니다</small>
             </div>
           </div>
@@ -1179,6 +1180,7 @@ export function Board({
         {renderLeader(me)}
         <div className="hand">
           {P.hand.map((h) => (
+            <div key={h.iid} style={{ display: 'contents' }} onContextMenu={(e) => { e.preventDefault(); setPeek(h.card); }}>
             <CardView
               key={h.iid}
               card={{ ...h.card, cost: style === 'tribute' ? h.card.cost : effectiveCost(s, h.card, me) }}
@@ -1188,6 +1190,7 @@ export function Board({
               selected={sel?.kind === 'hand' && sel.iid === h.iid}
               onClick={() => clickHand(h.iid)}
             />
+            </div>
           ))}
         </div>
       </div>
@@ -1220,6 +1223,14 @@ export function Board({
           <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">{persist ? '지도로' : '나가기'}</button>
         </div>
       </div>
+      {peek && (
+        <div className="modal-bg" onClick={() => setPeek(null)}>
+          <div className="peek">
+            <CardView card={peek} size="lg" scale={k} extraTerms={ruleTerms(s.rules)} />
+            <small className="muted">바깥을 누르면 닫힙니다</small>
+          </div>
+        </div>
+      )}
       {winnerModal}
       {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
       {diceToast}
