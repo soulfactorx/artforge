@@ -58,8 +58,7 @@ function choosePlay(s: GameState): GameAction | null {
     const target = bestChoice(s, choiceEffect, targets, card.category === 'equipment');
     if (isUnit(card.category)) {
       const slots = playableSlots(s, card);
-      const prefersBack = card.keywords.includes('ranged') || (!card.keywords.includes('guard') && card.attack === 0);
-      const slot = slots.find((x) => x.row === (prefersBack ? 'back' : 'front')) ?? slots.find((x) => x.row === 'front') ?? slots[0];
+      const slot = slots[0];
       if (!slot) continue;
       return { type: 'play', iid: hc.iid, slot, target };
     }

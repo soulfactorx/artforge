@@ -13,8 +13,9 @@ import { checkBudget } from '../src/engine/budget';
 import { effectOrNull } from '../src/ai/playerPack';
 import { Rng } from '../src/engine/rng';
 import type { Rules } from '../src/engine/types';
+import { CUSTOM_RULES } from './customRules';
 
-const preset = (id: string) => BUILTIN_PRESETS.find((p) => p.id === id)!.rules;
+const preset = (id: string) => BUILTIN_PRESETS.find((p) => p.id === id)?.rules ?? CUSTOM_RULES[id as keyof typeof CUSTOM_RULES];
 
 describe('주사위', () => {
   it('표기를 읽고 분포·기대값을 정확히 계산', () => {

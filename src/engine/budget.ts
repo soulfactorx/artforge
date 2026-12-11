@@ -8,13 +8,13 @@ export const budgetFor = (cost: number, category?: Category) => 2 * cost + 1 + (
 
 /** 4.1 키워드 예산 비용 */
 export const KEYWORD_COST: Record<Keyword, number> = {
-  guard: 1,
-  charge: 3,
-  rush: 1.5,
-  ranged: 2,
+  guard: 1.5,
+  charge: 2.5,
+  rush: 1,
+  ranged: 1.5,
   barrier: 2,
   lifesteal: 1.5,
-  stealth: 1.5,
+  stealth: 2,
   growth: 2,
 };
 

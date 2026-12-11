@@ -12,6 +12,9 @@ import { DAWN_STONE } from '../data/samples';
 import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
 
 export type PlayerId = 0 | 1;
+/** 성장: 내 턴이 끝날 때 +1/+1을 몇 번 받는지 */
+export const GROWTH_TURNS = 2;
+/** 전장 칸 묶음. 전장은 한 줄이고 칸 위치는 효과가 없습니다(back은 예전 전열/후열 저장·규칙과의 호환용) */
 export type Row = 'front' | 'back';
 
 export interface HandCard {
@@ -122,7 +125,6 @@ export type TargetRef = { kind: 'leader'; player: PlayerId } | { kind: 'unit'; u
 export type GameAction =
   | { type: 'play'; iid: string; slot?: { row: Row; index: number }; target?: TargetRef }
   | { type: 'attack'; uid: string; target: TargetRef }
-  | { type: 'move'; uid: string; slot: { row: Row; index: number } }
   | { type: 'skill'; target?: TargetRef }
   | { type: 'evolve'; uid: string }
   | { type: 'set'; iid: string }
@@ -360,7 +362,8 @@ function startTurn(s: GameState) {
     }
     p.ether = p.maxEther + (s.mutators.includes('abundance') ? 1 : 0);
   }
-  const draws = s.rules.drawPerTurn + (s.mutators.includes('doubleDraw') ? 1 : 0);
+  // 선공의 첫 턴은 드로우 없음(선공 이점 보정)
+  const draws = s.turn === 1 ? 0 : s.rules.drawPerTurn + (s.mutators.includes('doubleDraw') ? 1 : 0);
   for (let i = 0; i < draws; i++) draw(s, p);
   turnStartModules(s, p);
   if (s.winner !== null) return;
@@ -466,7 +469,7 @@ function makeUnit(s: GameState, owner: PlayerId, card: Card): Unit {
     summonedTurn: s.turn,
     attacksUsed: 0,
     movedTurn: -1,
-    growthLeft: card.keywords.includes('growth') ? 3 : 0,
+    growthLeft: card.keywords.includes('growth') ? GROWTH_TURNS : 0,
     tags: card.tags,
   };
 }
@@ -690,10 +693,7 @@ export function canAttack(s: GameState, u: Unit): boolean {
   if (styleOf(s) === 'tribute' && s.turn === 1) return false; // 첫 턴 선공은 공격 불가
   if (u.attack <= 0) return false;
   if (u.frozenUntil >= s.turn) return false;
-  if (u.movedTurn === s.turn) return false;
-  const f = findUnit(s, u.uid);
-  if (!f) return false;
-  if (f.row === 'back' && !has(u, 'ranged') && styleOf(s) !== 'land') return false; // 대지 자원형은 열 구분 없이 공격
+  if (!findUnit(s, u.uid)) return false;
   if (u.attacksUsed >= 1) return false;
   return attackTargets(s, u).length > 0;
 }
@@ -710,22 +710,9 @@ export function attackTargets(s: GameState, u: Unit): TargetRef[] {
     return [{ kind: 'leader', player: foe.id }];
   }
   if (fresh && !has(u, 'charge') && !rushNow) return [];
-  const ranged = has(u, 'ranged');
-  // 위장한 유닛은 공격받지 않으므로 전열을 막지도 않습니다(위장 유닛만 있는 전열은 빈 전열로 봄)
-  const frontUnits = foe.front.filter((x): x is Unit => !!x && !has(x, 'stealth'));
-  let cands: Unit[];
-  let leaderOk: boolean;
-  if (ranged) {
-    cands = units(foe);
-    leaderOk = true;
-  } else if (frontUnits.length > 0) {
-    cands = frontUnits;
-    leaderOk = false;
-  } else {
-    cands = units(foe);
-    leaderOk = true;
-  }
-  cands = cands.filter((x) => !has(x, 'stealth'));
+  // 전장은 한 줄: 위장하지 않은 적 유닛과 리더를 모두 칠 수 있고, 수호가 있으면 수호부터
+  let cands = units(foe).filter((x) => !has(x, 'stealth'));
+  let leaderOk = true;
   const guards = cands.filter((x) => has(x, 'guard'));
   if (guards.length) {
     cands = guards;
@@ -1118,7 +1105,7 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
         p.hand.splice(idx, 1);
         const u = makeUnit(s, me, card);
         p[slot.row][slot.index] = u;
-        log(s, `${p.name}: ${card.name} 소환(${slot.row === 'front' ? '전열' : '후열'})`);
+        log(s, `${p.name}: ${card.name} 소환`);
         for (const e of card.effects) if (e.trigger === 'play') resolveEffect(s, me, e, u, action.target);
       } else if (card.category === 'equipment') {
         const targets = playTargets(s, card);
@@ -1231,21 +1218,6 @@ export function applyAction(prev: GameState, action: GameAction): GameState {
       }
       cleanupDead(s);
       checkWinner(s);
-      return s;
-    }
-
-    case 'move': {
-      const f = findUnit(s, action.uid);
-      if (!f || f.unit.owner !== me) throw new IllegalAction('내 유닛이 아님');
-      if (p.ether < s.rules.moveCost) throw new IllegalAction('에테르 부족');
-      if (f.row === action.slot.row) throw new IllegalAction('다른 열로만 이동');
-      if (f.unit.attacksUsed > 0) throw new IllegalAction('공격한 유닛은 이동 불가');
-      if (p[action.slot.row][action.slot.index]) throw new IllegalAction('빈 칸이 아님');
-      if (style !== 'tribute') p.ether -= s.rules.moveCost;
-      p[f.row][f.index] = null;
-      p[action.slot.row][action.slot.index] = f.unit;
-      f.unit.movedTurn = s.turn;
-      log(s, `${f.unit.card.name} ${action.slot.row === 'front' ? '전열' : '후열'}로 이동`);
       return s;
     }
 

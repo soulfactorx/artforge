@@ -6,6 +6,7 @@ import { BUILTIN_PRESETS } from '../src/data/presets';
 import { SAMPLE_DECKS } from '../src/data/sampleDecks';
 import { SAMPLE_CARDS, SAMPLE_LEADERS } from '../src/data/samples';
 import type { Card } from '../src/engine/types';
+import { CUSTOM_RULES } from './customRules';
 
 const byId = new Map(SAMPLE_CARDS.map((c) => [c.id, c]));
 const cardsOf = (ids: string[]) => ids.map((id) => byId.get(id)!) as Card[];
@@ -19,7 +20,7 @@ describe('샘플 덱', () => {
   });
 
   it('모든 샘플 덱은 추천 프리셋 규칙을 통과한다', () => {
-    expect(SAMPLE_DECKS.length).toBeGreaterThanOrEqual(12);
+    expect(SAMPLE_DECKS.length).toBeGreaterThanOrEqual(9);
     for (const d of SAMPLE_DECKS) {
       const rules = presetOf(d.presetId).rules;
       const rep = validateDeck(cardsOf(d.cardIds), leaderOf(d.leaderId), d.secondary, rules);
@@ -29,8 +30,8 @@ describe('샘플 덱', () => {
 });
 
 describe('프리셋과 변이 규칙', () => {
-  it('프리셋은 10종 이상이고 id가 겹치지 않는다', () => {
-    expect(BUILTIN_PRESETS.length).toBeGreaterThanOrEqual(10);
+  it('프리셋은 대전 틀이 다른 것만 두고 id가 겹치지 않는다', () => {
+    expect(BUILTIN_PRESETS.map((p) => p.id)).toEqual(['standard', 'evolveDuel', 'tributeDuel', 'landDuel', 'boardgameNight', 'multDuel']);
     expect(new Set(BUILTIN_PRESETS.map((p) => p.id)).size).toBe(BUILTIN_PRESETS.length);
   });
 
@@ -39,16 +40,21 @@ describe('프리셋과 변이 규칙', () => {
     const deck = cardsOf(d.cardIds);
     const spell2 = SAMPLE_CARDS.find((c) => c.category === 'spell' && c.cost === 2)!;
     const spell1 = SAMPLE_CARDS.find((c) => c.category === 'spell' && c.cost === 1)!;
-    const school = createGame(presetOf('magicSchool').rules, { name: 'A', leader: leaderOf(d.leaderId), deck }, { name: 'B', leader: leaderOf(d.leaderId), deck }, 1);
+    const school = createGame(CUSTOM_RULES.magicSchool, { name: 'A', leader: leaderOf(d.leaderId), deck }, { name: 'B', leader: leaderOf(d.leaderId), deck }, 1);
     expect(effectiveCost(school, spell2)).toBe(1);
     expect(effectiveCost(school, spell1)).toBe(1);
-    const park = createGame(presetOf('monsterPark').rules, { name: 'A', leader: leaderOf(d.leaderId), deck }, { name: 'B', leader: leaderOf(d.leaderId), deck }, 1);
+    const park = createGame(CUSTOM_RULES.monsterPark, { name: 'A', leader: leaderOf(d.leaderId), deck }, { name: 'B', leader: leaderOf(d.leaderId), deck }, 1);
     expect(effectiveCost(park, spell2)).toBe(3);
   });
 
-  it('모든 프리셋에서 샘플 덱끼리 AI 대전이 끝까지 진행된다(혼돈의 아레나 포함)', () => {
+  it('모든 프리셋(과 변이 규칙을 켠 규칙)에서 샘플 덱끼리 AI 대전이 끝까지 진행된다', () => {
     let maxUnitHp = 0;
-    for (const [pi, preset] of BUILTIN_PRESETS.entries()) {
+    const all = [
+      ...BUILTIN_PRESETS,
+      { id: 'chaos', name: '혼돈의 아레나', rules: CUSTOM_RULES.chaos },
+      { id: 'smallGiants', name: '작은 거인들', rules: CUSTOM_RULES.smallGiants },
+    ];
+    for (const [pi, preset] of all.entries()) {
       const fits = SAMPLE_DECKS.filter((d) => validateDeck(cardsOf(d.cardIds), leaderOf(d.leaderId), d.secondary, preset.rules).ok);
       expect(fits.length, `${preset.name}에 맞는 샘플 덱`).toBeGreaterThan(0);
       for (let g = 0; g < 6; g++) {

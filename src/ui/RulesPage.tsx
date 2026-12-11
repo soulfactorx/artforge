@@ -171,7 +171,7 @@ export function ruleSummary(r: Rules): string {
   const k = r.statScale ?? 1;
   const parts = [STYLE_LABEL[r.style ?? 'growth'], `체력 ${r.leaderHp * k}`, `덱 ${r.deckSize}장`, `같은 카드 ${r.copies}장`, `시작 에테르 ${r.startEther}/${r.maxEther}`];
   if (r.drawPerTurn !== 1) parts.push(`턴당 ${r.drawPerTurn}장`);
-  if (r.frontSlots !== 3 || r.backSlots !== 3) parts.push(`전열 ${r.frontSlots}·후열 ${r.backSlots}`);
+  if (r.frontSlots + r.backSlots !== 6) parts.push(`전장 ${r.frontSlots + r.backSlots}칸`);
   if (!r.enforceElements) parts.push('속성 제한 없음');
   if (r.tagSynergy !== 1) parts.push(`동료 ×${r.tagSynergy}`);
   if (r.skillCost !== 2) parts.push(`리더 스킬 ${r.skillCost}`);

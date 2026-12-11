@@ -17,9 +17,9 @@ describe('스탯 예산', () => {
     }
   });
 
-  it('설계서 예시: 코스트 3 수호 냥이는 2/4에 소환수 물량 보너스 +1 → 2/5', () => {
+  it('예시: 코스트 3 수호 냥이는 예산 7 + 소환수 물량 보너스 1 − 수호 1.5 = 6.5 → 2/4', () => {
     const cat = SAMPLE_CARDS.find((c) => c.name === '낮잠 수호자 냥이')!;
-    expect([cat.attack, cat.health]).toEqual([2, 5]);
+    expect([cat.attack, cat.health]).toEqual([2, 4]);
   });
 
   it('무작위 특성으로 만든 카드 2000장도 예산과 한도를 지킨다', () => {
@@ -61,7 +61,7 @@ describe('덱', () => {
 });
 
 describe('대전', () => {
-  it('전열에 유닛이 있으면 근접 공격은 리더를 칠 수 없다', () => {
+  it('기습 유닛은 낸 턴에 리더가 아니라 유닛만 칠 수 있다', () => {
     const leader = SAMPLE_LEADERS[0];
     const deck = autoComplete([], SAMPLE_CARDS, leader, 'neutral', STANDARD_RULES, 1);
     let s = createGame(STANDARD_RULES, { name: 'A', leader, deck }, { name: 'B', leader, deck }, 5);

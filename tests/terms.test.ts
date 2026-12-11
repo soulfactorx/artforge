@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SAMPLE_CARDS } from '../src/data/samples';
 import { cardTerms, ruleTerms } from '../src/engine/terms';
 import { BUILTIN_PRESETS } from '../src/data/presets';
+import { CUSTOM_RULES } from './customRules';
 
 describe('용어 풀이', () => {
   it('키워드와 발동 시점, 주사위 피해를 모은다', () => {
@@ -13,8 +14,7 @@ describe('용어 풀이', () => {
     for (const c of SAMPLE_CARDS) for (const x of cardTerms(c)) expect(x.text.length).toBeGreaterThan(5);
   });
   it('배율 주사위 규칙이면 역전 용어가 나온다', () => {
-    const upset = BUILTIN_PRESETS.find((p) => p.id === 'upsetArena')!;
-    const labels = ruleTerms(upset.rules).map((t) => t.label);
+    const labels = ruleTerms(CUSTOM_RULES.upsetArena).map((t) => t.label);
     expect(labels).toContain('⚡ 역전 일격');
     expect(labels).toContain('🍀 역전 주사위');
     expect(ruleTerms(BUILTIN_PRESETS[0].rules)).toEqual([]);

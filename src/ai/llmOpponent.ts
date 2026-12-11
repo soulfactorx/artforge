@@ -49,9 +49,8 @@ export function describeAction(s: GameState, a: GameAction): string {
     case 'play': {
       const hc = p.hand.find((h) => h.iid === a.iid);
       if (!hc) return '?';
-      const where = a.slot ? ` → ${a.slot.row === 'front' ? '전열' : '후열'}` : '';
       const tgt = a.target ? ` (대상: ${targetName(s, a.target, me)})` : '';
-      return `카드 내기: ${cardBrief(hc.card, effectiveCost(s, hc.card))}${where}${tgt}`;
+      return `카드 내기: ${cardBrief(hc.card, effectiveCost(s, hc.card))}${tgt}`;
     }
     case 'attack': {
       const f = findUnit(s, a.uid);
@@ -59,10 +58,6 @@ export function describeAction(s: GameState, a: GameAction): string {
     }
     case 'skill':
       return `리더 스킬 ${p.leader.skillName}${a.target ? ` (대상: ${targetName(s, a.target, me)})` : ''}`;
-    case 'move': {
-      const f = findUnit(s, a.uid);
-      return `이동: ${f ? unitBrief(f.unit) : '?'} → ${a.slot.row === 'front' ? '전열' : '후열'} (이번 턴에는 공격 못 함)`;
-    }
     case 'evolve': {
       const f = findUnit(s, a.uid);
       return `진화(+2/+2): ${f ? unitBrief(f.unit) : '?'}`;
@@ -85,16 +80,14 @@ export function describeState(s: GameState): string {
   const me = actor(s);
   const P = s.players[me];
   const F = s.players[me === 0 ? 1 : 0];
-  const row = (pl: typeof P, r: 'front' | 'back') => pl[r].map((u) => (u ? unitBrief(u) : '빈칸')).join(' | ');
+  const field = (pl: typeof P) => units(pl).map(unitBrief).join(' | ') || '비어 있음';
   return [
     `턴 ${Math.ceil(s.turn / 2)}.`,
     `나(${P.leader.name}): 체력 ${P.hp}${P.armor ? ` 방어도 ${P.armor}` : ''}, 에테르 ${P.ether}/${P.maxEther}, 덱 ${P.deck.length}장`,
-    `  내 전열: ${row(P, 'front')}`,
-    `  내 후열: ${row(P, 'back')}`,
+    `  내 전장: ${field(P)}`,
     `  내 손패: ${P.hand.map((h) => cardBrief(h.card, effectiveCost(s, h.card))).join('; ') || '없음'}`,
     `상대(${F.leader.name}): 체력 ${F.hp}${F.armor ? ` 방어도 ${F.armor}` : ''}, 손패 ${F.hand.length}장, 덱 ${F.deck.length}장`,
-    `  상대 전열: ${row(F, 'front')}`,
-    `  상대 후열: ${row(F, 'back')}`,
+    `  상대 전장: ${field(F)}`,
     `내 유닛 수 ${units(P).length}, 상대 유닛 수 ${units(F).length}.`,
     styleOf(s) === 'evolve' ? `내 진화 포인트 ${P.evo ?? 0}, 상대 ${F.evo ?? 0}.` : '',
     styleOf(s) === 'tribute' ? `내가 덮어 둔 함정 ${P.traps?.length ?? 0}장, 상대 함정 ${F.traps?.length ?? 0}장(공격하면 발동할 수 있음).` : '',
@@ -105,7 +98,7 @@ export function describeState(s: GameState): string {
 }
 
 const RULES_BRIEF =
-  '아트포지 규칙: 상대 리더 체력을 0으로 만들면 승리. 상대 전열에 유닛이 있으면 근접 공격은 후열·리더를 못 친다(위장한 유닛은 전열을 막지 않는다). 후열의 근접 유닛은 공격하지 못하니 공격할 유닛은 전열에 낸다. 원거리는 반격을 받지 않는다. 수호가 있으면 그 유닛부터 공격해야 한다. 공격하면 서로 공격력만큼 피해를 주고받는다. 장비는 캐릭터에게만 장착한다.';
+  '아트포지 규칙: 상대 리더 체력을 0으로 만들면 승리. 전장은 한 줄이라 공격은 상대의 아무 유닛이나 리더를 칠 수 있다. 위장한 유닛은 칠 수 없다. 원거리는 반격을 받지 않는다. 수호가 있으면 그 유닛부터 공격해야 한다. 공격하면 서로 공격력만큼 피해를 주고받는다. 장비는 캐릭터에게만 장착한다.';
 
 const STYLE_BRIEF: Record<string, string> = {
   growth: '대전 방식: 마나 성장형. 매 턴 에테르가 1씩 늘어난다.',

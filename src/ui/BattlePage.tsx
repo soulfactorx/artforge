@@ -1,5 +1,5 @@
 import { ruleTerms } from '../engine/terms';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { aiNextAction } from '../engine/ai';
 import { llmNextAction } from '../ai/llmOpponent';
 import { DIFFICULTY_INFO, STYLE_INFO } from '../engine/aiBrain';
@@ -77,7 +77,7 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   const [presetId, setPresetId] = useState(presets[0].id);
   const [seats, setSeats] = useState<[Seat, Seat]>([
     { name: '나', choice: app.decks[0] ? { kind: 'deck', deckId: app.decks[0].id } : { kind: 'sample', leaderId: SAMPLE_LEADERS[0].id } },
-    { name: 'AI', choice: { kind: 'deck', deckId: SAMPLE_DECKS.filter((d) => d.presetId === 'standard')[Math.floor(Math.random() * 7)].id } },
+    { name: 'AI', choice: { kind: 'deck', deckId: ((ds) => ds[Math.floor(Math.random() * ds.length)])(SAMPLE_DECKS.filter((d) => d.presetId === 'standard')).id } },
   ]);
   const [game, setGame] = useState<GameState | null>(null);
   // 이어하기·불러오기로 시작한 대전: 되돌리기 기록과 되돌리기 허용 여부를 저장한 그대로
@@ -757,10 +757,6 @@ export function Board({
     } else if (sel.kind === 'unit') {
       const f = findUnit(s, sel.uid);
       if (f && canAttack(s, f.unit)) for (const t of attackTargets(s, f.unit)) targets.add(key(t));
-      if (f && !s.pending && f.unit.owner === me && (P.ether >= s.rules.moveCost || style === 'tribute') && f.unit.attacksUsed === 0) {
-        const other: Row = f.row === 'front' ? 'back' : 'front';
-        P[other].forEach((u, i) => !u && slots.add(`move-${other}${i}`));
-      }
     } else if (sel.kind === 'skill') {
       for (const t of choiceTargets(s, me, P.leader.skill.target)) targets.add(key(t));
     }
@@ -795,8 +791,6 @@ export function Board({
       const choice = hc.card.effects.find((e) => e.trigger === 'play' && needsChoice(e));
       if (choice && choiceTargets(s, me, choice.target).length > 0) setSel({ ...sel, slot: { row, index } });
       else act({ type: 'play', iid: sel.iid, slot: { row, index } });
-    } else if (sel.kind === 'unit' && slots.has(`move-${row}${index}`)) {
-      act({ type: 'move', uid: sel.uid, slot: { row, index } });
     }
   };
 
@@ -810,18 +804,20 @@ export function Board({
     if (u.owner === me) setSel(sel?.kind === 'unit' && sel.uid === u.uid ? null : { kind: 'unit', uid: u.uid });
   };
 
-  const renderRow = (side: PlayerId, row: Row) => {
+  /** 한 줄 전장(예전 저장의 후열 칸도 같은 전장에 이어서 보여 줌) */
+  const renderField = (side: PlayerId) => {
     const P = s.players[side];
+    const cells = (['front', 'back'] as Row[]).flatMap((row) => P[row].map((u, i) => ({ row, i, u })));
     return (
-      <div className={`board-row ${row}`}>
-        <span className="row-label">{row === 'front' ? '전열' : '후열'}</span>
-        {P[row].map((u, i) => {
+      // 좁은 화면(모바일)은 두 줄로 나눠 보여 줌
+      <div className="board-row field" style={{ '--cols': cells.length, '--mcols': cells.length > 4 ? Math.ceil(cells.length / 2) : cells.length } as CSSProperties}>
+        {cells.map(({ row, i, u }) => {
           const slotKey = `${row}${i}`;
-          const slotOn = side === me && (slots.has(slotKey) || slots.has(`move-${slotKey}`));
+          const slotOn = side === me && slots.has(slotKey);
           if (!u)
             return (
-              <div key={i} className={`slot ${slotOn ? 'on' : ''}`} onClick={() => clickSlot(side, row, i)}>
-                {slotOn ? (slots.has(`move-${slotKey}`) ? '이동' : '놓기') : ''}
+              <div key={slotKey} className={`slot ${slotOn ? 'on' : ''}`} onClick={() => clickSlot(side, row, i)}>
+                {slotOn ? '놓기' : ''}
               </div>
             );
           const badges: string[] = [];
@@ -833,7 +829,7 @@ export function Board({
           if (s.pending?.attacker === u.uid) badges.push('⚔');
           const ready = side === me && myTurn && canAttack(s, u);
           return (
-            <div key={i} data-uid={u.uid} className={`unit ${ready ? 'ready' : ''}`} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
+            <div key={slotKey} data-uid={u.uid} className={`unit ${ready ? 'ready' : ''}`} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
               <CardView
                 card={{ ...u.card, keywords: u.keywords }}
                 size="sm"
@@ -1099,11 +1095,9 @@ export function Board({
             {renderLeader(me)}
           </div>
           <div className="field-m">
-            {renderRow(foe, 'back')}
-            {renderRow(foe, 'front')}
+            {renderField(foe)}
             <div className="field-gap" />
-            {renderRow(me, 'front')}
-            {renderRow(me, 'back')}
+            {renderField(me)}
           </div>
           <div className="col-side">
             {midM}
@@ -1127,11 +1121,9 @@ export function Board({
           </div>
         )}
         <div className="field-m">
-          {renderRow(foe, 'back')}
-          {renderRow(foe, 'front')}
+          {renderField(foe)}
           {midM}
-          {renderRow(me, 'front')}
-          {renderRow(me, 'back')}
+          {renderField(me)}
         </div>
         {renderLeader(me)}
         {handM}
@@ -1157,8 +1149,7 @@ export function Board({
         ) : (
           <div className="foe-hand">{F.hand.map((h) => <span key={h.iid} className="card-back" />)}</div>
         )}
-        {renderRow(foe, 'back')}
-        {renderRow(foe, 'front')}
+        {renderField(foe)}
         <div className="midline">
           <span>턴 {Math.ceil(s.turn / 2)} · {s.players[s.current].name} 차례</span>
           {s.rules.turnSeconds > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}>⏱ {left}s</span>}
@@ -1175,8 +1166,7 @@ export function Board({
           {err && <span className="error">{err}</span>}
           {aiNotice && <span className="notice small">{aiNotice}</span>}
         </div>
-        {renderRow(me, 'front')}
-        {renderRow(me, 'back')}
+        {renderField(me)}
         {renderLeader(me)}
         <div className="hand">
           {P.hand.map((h) => (

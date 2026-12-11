@@ -176,11 +176,12 @@ export interface Rules {
   etherPerTurn: number;
   drawPerTurn: number;
   handLimit: number;
+  /** 전장 칸 수(한 줄) */
   frontSlots: number;
+  /** 예전 규칙의 후열 칸(전장 칸에 더해짐). 새 규칙은 0 */
   backSlots: number;
   turnSeconds: number; // 0 = 무제한
   skillCost: number;
-  moveCost: number;
   /** 동료(같은 태그) 효과 배율 */
   tagSynergy: number;
   enforceElements: boolean;

@@ -184,8 +184,7 @@ textarea.code { width: 100%; height: 60px; }
 .battle-side { width: 240px; display: flex; flex-direction: column; gap: 8px; }
 .log { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; font-size: 0.8em; overflow: auto; max-height: 60vh; line-height: 1.4; }
 .board-row { display: flex; gap: 6px; align-items: center; min-height: 148px; }
-.board-row.back { opacity: 0.95; }
-.row-label { writing-mode: vertical-rl; color: var(--muted); font-size: 0.75em; }
+.board-row.field { display: grid; grid-template-columns: repeat(var(--cols), auto); justify-content: center; align-content: center; }
 .slot { width: 96px; height: 144px; border: 1px dashed var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: var(--accent); font-size: 0.85em; }
 .slot.on { border: 2px solid var(--accent); background: #3a2f1755; cursor: pointer; }
 .unit.ready .card { box-shadow: 0 0 0 2px var(--ok), 0 0 10px var(--ok); }
@@ -280,7 +279,7 @@ footer a { color: var(--muted); }
 .foe-hand-m { display: flex; gap: 4px; overflow-x: auto; flex: none; font-size: 0.8em; white-space: nowrap; }
 .field-m { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
 .battle-m .board-row { min-height: var(--uh); gap: 4px; justify-content: center; }
-.battle-m .row-label { font-size: 0.6em; width: 10px; }
+.battle-m .board-row.field { grid-template-columns: repeat(var(--mcols), auto); }
 .battle-m .slot, .battle-m .card-sm { width: var(--uw); height: var(--uh); font-size: calc(var(--uh) * 0.082); }
 .battle-m .slot { font-size: 0.75em; }
 .battle-m .card-sm .card-type { display: none; }

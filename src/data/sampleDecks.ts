@@ -21,7 +21,7 @@ interface Spec {
 const SPECS: Spec[] = [
   {
     id: 'fire_rush', name: '불꽃 속공', description: '싼 유닛과 직접 피해로 상대 리더를 빠르게 몰아붙입니다.', leader: 'cook', secondary: 'shadow', preset: 'standard',
-    core: [['chili', 2], ['fox', 2], ['sparkler', 2], ['tiger', 2], ['lightning', 2], ['spark', 2], ['ramen', 2], ['bonfire', 2], ['raccoon', 2], ['bat', 2]],
+    core: [['chili', 2], ['fox', 2], ['sparkler', 2], ['paper_plane', 2], ['lightning', 2], ['spark', 2], ['ramen', 2], ['tiger', 2], ['chef', 2], ['bonfire', 2], ['dragon_fruit', 2], ['fireworks', 2], ['dragon_kite', 1], ['grill', 1], ['doodle', 2], ['bat', 2]],
   },
   {
     id: 'ocean', name: '바다 여행', description: '빙결과 되돌리기로 시간을 벌고, 고래와 거북이로 버팁니다. [바다] 동료 시너지.', leader: 'photographer', secondary: 'light', preset: 'standard',
@@ -37,7 +37,7 @@ const SPECS: Spec[] = [
   },
   {
     id: 'shadow_night', name: '밤의 그림자', description: '위장과 잔향 피해로 상대 보드를 갉아먹고 일식으로 끝냅니다.', leader: 'magician', secondary: 'fire', preset: 'standard',
-    core: [['raccoon', 2], ['spider', 2], ['owl', 2], ['bat', 2], ['ghost', 2], ['crow', 2], ['magician', 2], ['blackout', 2], ['nightmare', 2], ['curtain', 2], ['vampire', 2], ['eclipse', 1], ['black_cloak', 2]],
+    core: [['raccoon', 2], ['owl', 2], ['bat', 2], ['ghost', 2], ['crow', 2], ['pack_wolves', 2], ['magician', 2], ['blackout', 2], ['nightmare', 2], ['curtain', 1], ['vampire', 2], ['eclipse', 1], ['black_cloak', 1]],
   },
   {
     id: 'steel_fort', name: '강철 요새', description: '방어도와 수호로 단단하게 버티는 컨트롤 덱. [기계] 동료 시너지.', leader: 'smith', secondary: 'neutral', preset: 'standard',
@@ -48,32 +48,12 @@ const SPECS: Spec[] = [
     core: [['teddy', 2], ['brick_robot', 2], ['paper_crane', 2], ['paper_plane', 2], ['sword', 2], ['doodle', 2], ['clay', 2], ['kid_artist', 2], ['sketch', 2], ['coin', 2], ['eraser', 2], ['notebook', 2], ['polaroid', 2], ['snowman', 2], ['statue', 2]],
   },
   {
-    id: 'cat_album', name: '집사의 고양이 앨범', description: '속성 상관없이 고양이 사진만 모은 앨범 덱. 동료 효과가 2배로 터집니다.', leader: 'magician', secondary: 'forest', preset: 'album',
-    core: [['alley_cat', 2], ['cat_gang', 2], ['cheese_cat', 2], ['cat_mom', 2], ['cat_angel', 2], ['spider', 2], ['raccoon', 2]],
+    id: 'cat_album', name: '집사의 고양이 앨범', description: '고양이 사진만 모은 앨범 덱. 고양이끼리 모이면 동료 효과가 터집니다.', leader: 'magician', secondary: 'forest', preset: 'standard',
+    core: [['alley_cat', 2], ['cat_gang', 2], ['cat_mom', 2], ['spider', 2], ['raccoon', 2]],
   },
   {
-    id: 'midnight_snack', name: '야식 파티', description: '[음식] 태그를 모은 앨범 덱. 떡볶이 정령과 함께 먹으면 더 맵습니다.', leader: 'cook', secondary: 'forest', preset: 'album',
+    id: 'midnight_snack', name: '야식 파티', description: '[음식] 태그를 모은 덱. 떡볶이 정령과 함께 먹으면 더 맵습니다.', leader: 'cook', secondary: 'forest', preset: 'standard',
     core: [['ramen', 2], ['tteokbokki', 2], ['kimbap', 2], ['chili', 2], ['grill', 2], ['bear', 2], ['chef', 2], ['dragon_fruit', 2], ['weekend_farm', 2]],
-  },
-  {
-    id: 'magic_school', name: '마법 학교 우등생', description: '유닛 10장 이하, 싸진 마법을 연달아 쓰는 콤보 덱.', leader: 'photographer', secondary: 'fire', preset: 'magicSchool',
-    core: [['shower', 2], ['tide', 2], ['letter', 2], ['rainbow', 2], ['blizzard', 2], ['lightning', 2], ['spark', 2], ['ramen', 2], ['fireworks', 2], ['volcano', 1], ['umbrella', 2], ['surfer', 2], ['octopus', 2]],
-  },
-  {
-    id: 'monster_park', name: '몬스터 파크 사파리', description: '캐릭터 없이 소환수로만 넓은 전열을 채웁니다.', leader: 'gardener', secondary: 'fire', preset: 'monsterPark',
-    core: [['hamster', 2], ['rabbit', 2], ['hedgehog', 2], ['fox', 2], ['tiger', 2], ['deer', 2], ['bear', 2], ['cactus', 2], ['dragon_kite', 2], ['phoenix', 1], ['gardener_oak', 2]],
-  },
-  {
-    id: 'speed_aggro', name: '스피드 어그로 20', description: '20장 스피드 배틀용. 2~3턴 안에 승부를 냅니다.', leader: 'cook', secondary: 'neutral', preset: 'speed',
-    core: [['chili', 2], ['fox', 2], ['paper_plane', 2], ['spark', 2], ['lightning', 2], ['gloves', 2], ['sparkler', 2], ['sketch', 1], ['ramen', 1], ['tiger', 2], ['bonfire', 2]],
-  },
-  {
-    id: 'giants', name: '거인들의 행진', description: '거인의 땅 전용. 시작부터 큰 유닛을 내려놓습니다.', leader: 'smith', secondary: 'forest', preset: 'giants',
-    core: [['crane', 1], ['excavator', 2], ['subway', 2], ['elder_tree', 1], ['gardener_oak', 2], ['bear', 2], ['vending', 2], ['mailbox', 2], ['farmer', 2], ['weekend_farm', 2], ['iron_wall', 2]],
-  },
-  {
-    id: 'highlander', name: '하이랜더 잡탕', description: '40장 모두 다른 카드. 매판 다른 전개를 즐기세요.', leader: 'nurse', secondary: null, preset: 'highlander',
-    core: [],
   },
 ];
 
