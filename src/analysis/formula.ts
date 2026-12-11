@@ -61,6 +61,9 @@ export function isNight(f: PixelFeatures, meta: FileMeta | null): boolean {
 export function categoryFrom(f: PixelFeatures, meta: FileMeta | null, hash: string): { category: Category; why: string } {
   const aspect = f.width / f.height;
   const tie = hashUnit(hash, 1);
+  if (aspect > 1.3 && f.centerFocus < 0.35) {
+    return { category: 'spell', why: `가로로 넓고 가운데 피사체가 약한(${pct(f.centerFocus)}) 풍경 → 마법` };
+  }
   if (f.centerFocus < 0.3 && (f.colorfulness > 0.45 || f.entropy > 0.85 || aspect > 1.5)) {
     return { category: 'spell', why: `가운데 피사체가 약하고(${pct(f.centerFocus)}) 화면 전체가 다채로움 → 마법` };
   }

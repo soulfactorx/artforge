@@ -15,6 +15,12 @@ import { CardTuner } from './CardTuner';
 import { PrivacyBox } from './PrivacyBox';
 import { privacyFromVision, type CardPrivacy } from '../engine/privacy';
 import type { Page } from './App';
+import { albumDeck } from '../engine/deck';
+import { CORE_RULES } from '../data/presets';
+import { CORE_SAMPLE_CARDS } from '../data/coreSamples';
+import { allLeaders } from './lookup';
+import { useSettings } from '../store/settings';
+import { playSound } from '../fx/sound';
 
 type Mode = 'formula' | 'vision';
 
@@ -304,6 +310,30 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
 
   const open = items.find((i) => i.key === openKey) ?? null;
 
+  // ───── 카드 공개 연출: 처음 펼쳐 보는 카드만 뒤집히며 등급 빛을 냅니다
+  const settings = useSettings();
+  const revealed = useRef(new Set<string>());
+  const fresh = !!open?.card && !revealed.current.has(open.key);
+  useEffect(() => {
+    if (!open?.card || revealed.current.has(open.key)) return;
+    revealed.current.add(open.key);
+    if (settings.sound) playSound(open.card.rarity === 'legendary' ? 'win' : open.card.rarity === 'rare' ? 'turn' : 'play', settings.volume);
+  }, [open?.key, !!open?.card]);
+
+  // ───── 앨범으로 덱 만들기: 사진 카드 최대 10장 × 2장 + 기본 카드로 20장
+  const made = items.filter((i) => i.card && (i.status === 'ready' || i.status === 'saved'));
+  const [albumDone, setAlbumDone] = useState<{ name: string; n: number; ace?: string } | null>(null);
+  function makeAlbumDeck() {
+    const picked = made.slice(0, 10);
+    picked.filter((i) => i.status === 'ready').forEach(save);
+    const leaders = allLeaders(app);
+    const leader = leaders.find((l) => l.id === 'gardener') ?? leaders[0];
+    const r = albumDeck(picked.map((i) => i.card!), CORE_SAMPLE_CARDS, leader, CORE_RULES, Date.now() % 100000);
+    const name = `내 앨범 ${new Date().toLocaleDateString('ko-KR')}`;
+    actions.saveDeck({ id: newId('deck'), name, leaderId: leader.id, secondary: null, cardIds: r.cards.map((c) => c.id), updatedAt: Date.now(), presetId: 'core', aceId: r.aceId });
+    setAlbumDone({ name, n: r.used.length, ace: r.cards.find((c) => c.id === r.aceId)?.name });
+  }
+
   return (
     <div className="page">
       <h2>카드 만들기</h2>
@@ -383,6 +413,23 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
               </button>
             )}
           </div>
+          {made.length >= 5 && (
+            <div className="album-box row wrap">
+              <span className="grow">
+                📒 <b>앨범으로 덱 만들기</b> <small className="muted">만든 카드 {Math.min(10, made.length)}장을 2장씩 넣고, 모자란 칸은 기본 카드로 채워 20장 덱을 만들어요. 에이스는 가장 비싼 유닛.</small>
+              </span>
+              <button className="primary" onClick={makeAlbumDeck}>덱 만들기</button>
+            </div>
+          )}
+          {albumDone && (
+            <div className="album-box done row wrap" role="status">
+              <span className="grow">
+                ✓ <b>{albumDone.name}</b> 덱을 만들었어요. 사진 카드 {albumDone.n}종{albumDone.ace ? ` · 에이스 ${albumDone.ace}` : ''}
+              </span>
+              <button onClick={() => go('decks')}>덱 보기</button>
+              <button className="primary" onClick={() => go('battle')}>바로 대전</button>
+            </div>
+          )}
           {suggestions.size > 0 && (
             <div className="clean-box">
               <div className="row wrap">
@@ -459,7 +506,7 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
       )}
 
       {open && open.status === 'error' && <p className="error">{open.fileName}: {open.error}</p>}
-      {open && open.card && open.traits && <Editor item={open} patch={(p) => patch(open.key, p)} onSave={() => save(open)} />}
+      {open && open.card && open.traits && <Editor item={open} reveal={fresh} patch={(p) => patch(open.key, p)} onSave={() => save(open)} />}
     </div>
   );
 }
@@ -562,7 +609,7 @@ function Thumb({
   );
 }
 
-function Editor({ item, patch, onSave }: { item: Item; patch: (p: Partial<Item>) => void; onSave: () => void }) {
+function Editor({ item, reveal, patch, onSave }: { item: Item; reveal: boolean; patch: (p: Partial<Item>) => void; onSave: () => void }) {
   const card = item.card!;
   const traits = item.traits!;
   const check = checkBudget(card);
@@ -572,7 +619,9 @@ function Editor({ item, patch, onSave }: { item: Item; patch: (p: Partial<Item>)
   return (
     <div className="forge-editor">
       <div className="forge-preview">
-        <CardView card={card} size="lg" />
+        <div key={item.key} className={reveal ? `reveal r-${card.rarity}` : ''}>
+          <CardView card={card} size="lg" />
+        </div>
         <CropEditor
           src={item.loaded!.sourceUrl}
           width={item.loaded!.sourceWidth}

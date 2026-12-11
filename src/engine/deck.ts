@@ -161,3 +161,25 @@ export function autoAce(cards: Card[]): string | undefined {
   units.sort((a, b) => b.cost - a.cost || b.attack + b.health - (a.attack + a.health));
   return units[0]?.id;
 }
+
+/**
+ * 앨범으로 덱 만들기: 사진 카드 최대 10장을 2장씩 넣고(레전드는 1장, 덱 전체 1장),
+ * 모자란 칸은 기본 카드로 채웁니다. 에이스는 그중 가장 비싼 유닛.
+ */
+export function albumDeck(photos: Card[], pool: Card[], leader: LeaderDef, rules: Rules, seed = 1): { cards: Card[]; aceId?: string; used: Card[] } {
+  const deck: Card[] = [];
+  const used: Card[] = [];
+  for (const c of photos) {
+    if (used.length >= 10 || deck.length >= rules.deckSize) break;
+    if (c.rarity === 'legendary') {
+      if (deck.some((x) => x.rarity === 'legendary')) continue;
+      deck.push(c);
+    } else {
+      deck.push(c);
+      if (deck.length < rules.deckSize) deck.push(c);
+    }
+    used.push(c);
+  }
+  const full = autoComplete(deck, pool, leader, null, rules, seed);
+  return { cards: full, aceId: autoAce(used) ?? autoAce(full), used };
+}
