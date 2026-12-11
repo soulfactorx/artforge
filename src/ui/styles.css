@@ -300,7 +300,8 @@ footer a { color: var(--muted); }
 
 /* 가로 화면: 왼쪽 리더 · 가운데 전장 · 오른쪽 조작과 손패 */
 .battle-m.land {
-  --uh: clamp(48px, calc((100dvh - 34px) / 4), 128px);
+  /* 전장 두 줄(각 5칸 한 줄)이 화면 높이와 가운데 폭 안에 들어가게 */
+  --uh: clamp(56px, min(calc((100dvh - 26px) / 2), calc((100vw - 120px - 18vw) / 7.2 * 1.5)), 150px);
   flex-direction: row; gap: 6px;
   padding: calc(4px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
 }
@@ -697,3 +698,13 @@ body.in-battle footer { display: none; }
 .peek-tabs button { padding: 4px 10px; font-size: 13px; }
 .peek-tabs button.on { border-color: var(--accent, #f0b44c); color: var(--accent, #f0b44c); }
 .modal-bg.peek-bg { z-index: 70; }
+
+/* 가로 화면 v0.23.2: 전장은 언제나 한 줄 5칸, 오른쪽은 손패 두 칸 너비 */
+.land .board-row.field { grid-template-columns: repeat(var(--cols), auto); }
+.land .col-lead { width: clamp(118px, 18vw, 190px); }
+.land .field-m { flex: 1; min-width: 0; align-items: center; }
+.land .col-side { flex: none; width: calc(var(--uw) * 2 + 16px); }
+.land .hand-m { justify-content: flex-start; gap: 4px; }
+.land .midline-m .coach { white-space: normal; font-size: 0.95em; line-height: 1.25; }
+.land .midline-m .mid-info { white-space: normal; }
+.battle.fit .midline .coach { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

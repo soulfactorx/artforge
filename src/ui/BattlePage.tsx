@@ -625,8 +625,8 @@ export function Board({
       const over = bottom - (el.getBoundingClientRect().bottom - 8);
       let next = cur;
       if (over > 0) next = cur - over / 5.4 - 1;
-      else if (over < -10 && cur < 150) next = Math.min(150, cur + -over / 5.4 - 1);
-      next = Math.max(64, Math.min(150, Math.floor(next)));
+      else if (over < -10 && cur < 210) next = Math.min(210, cur + -over / 5.4 - 1);
+      next = Math.max(64, Math.min(210, Math.floor(next)));
       // 아주 낮은 창: 최소 크기로도 넘치면 잘리지 않게 세로 스크롤 허용
       el.classList.toggle('fit-scroll', cur <= 64 && over > 0);
       if (next !== cur || round === 0) {

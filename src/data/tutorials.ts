@@ -75,7 +75,8 @@ export function tutorialGame(t: Tutorial, myName = '나'): GameState {
   let s: GameState | null = null;
   for (let seed = t.n * 1000 + 1; seed < t.n * 1000 + 200; seed++) {
     s = createGame(
-      CORE_RULES,
+      // 튜토리얼은 턴 시간제한 없음
+      { ...CORE_RULES, turnSeconds: 0 },
       { name: myName, leader: meLeader, deck: expand(t.me), ace: t.ace },
       { name: '연습 상대', leader: foeLeader, deck: expand(t.foe), isAI: true },
       seed,
