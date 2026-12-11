@@ -872,7 +872,7 @@ export function Board({
         <div className="leader-info">
           <b>{P.name}</b> <small>{P.leader.name}</small>
           <div className="leader-stats">
-            <span className="hp">❤ {P.hp * k}</span>
+            <span className="hp">❤ {Math.max(0, P.hp) * k}</span>
             {P.armor > 0 && <span className="armor">🛡 {P.armor * k}</span>}
             {style !== 'tribute' && <span className="ether">💧 {P.ether}/{P.maxEther}</span>}
             {style === 'land' && <span title="깔아 둔 대지">⛰ {P.lands ?? 0}</span>}

@@ -37,15 +37,29 @@ const NAV: { id: Page; label: string }[] = [
 
 export function App() {
   const app = useApp();
-  const [page, setPage] = useState<Page>(() => (location.hash.slice(1) as Page) || 'home');
+  const [page, setPage] = useState<Page>(() => {
+    const h = location.hash.slice(1) as Page;
+    return NAV.some((n) => n.id === h) ? h : 'home';
+  });
   useEffect(() => {
     void loadAll();
     void loadUsage();
     void loadBattleSaves();
   }, []);
   useEffect(() => {
-    location.hash = page;
+    if (location.hash.slice(1) !== page) location.hash = page;
+    // 가로로 밀리는 메뉴(좁은 화면)에서 지금 페이지 버튼이 보이게
+    document.querySelector('header nav button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [page]);
+  // 브라우저·안드로이드 뒤로 가기(주소의 #페이지가 바뀜)를 화면에 반영
+  useEffect(() => {
+    const onHash = () => {
+      const h = location.hash.slice(1) as Page;
+      setPage(NAV.some((n) => n.id === h) ? h : 'home');
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
 
   if (!app.loaded) return <div className="page center">불러오는 중…</div>;
 

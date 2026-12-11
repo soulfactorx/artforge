@@ -52,7 +52,7 @@ export const KEYWORD_RULE: Record<Keyword, string> = {
   ranged: '후열에서 공격하고, 반격을 받지 않습니다.',
   barrier: '처음 받는 피해 1회를 무효로 합니다.',
   lifesteal: '준 피해만큼 내 리더를 회복합니다.',
-  stealth: '공격하기 전까지 상대가 대상으로 지정할 수 없습니다.',
+  stealth: '공격하기 전까지 상대가 대상으로 지정할 수 없습니다. 위장한 유닛은 전열을 막지 않습니다.',
   growth: '내 턴 종료 시 +1/+1 (최대 3회).',
 };
 

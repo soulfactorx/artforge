@@ -123,6 +123,15 @@ export function legalActions(s: GameState): GameAction[] {
     for (const target of attackTargets(s, u)) out.push({ type: 'attack', uid: u.uid, target });
   }
   for (const u of units(p)) if (canEvolve(s, u)) out.push({ type: 'evolve', uid: u.uid });
+  // 후열에 갇힌 근접 유닛을 전열로 옮기기(후열에서는 공격하지 못하므로)
+  const moveOk = styleOf(s) === 'tribute' || p.ether >= s.rules.moveCost;
+  const freeFront = p.front.findIndex((x) => !x);
+  if (moveOk && freeFront >= 0 && styleOf(s) !== 'land') {
+    for (const u of p.back) {
+      if (!u || u.attacksUsed > 0 || u.attack <= 0 || u.keywords.includes('ranged')) continue;
+      out.push({ type: 'move', uid: u.uid, slot: { row: 'front', index: freeFront } });
+    }
+  }
   const setSeen = new Set<string>();
   for (const hc of p.hand) {
     if (!canSet(s, hc) || setSeen.has(hc.card.id)) continue;
@@ -138,8 +147,12 @@ export function legalActions(s: GameState): GameAction[] {
   return out;
 }
 
-function unitScore(u: Unit): number {
-  let v = u.attack * 1 + u.health * 0.8;
+/** 후열 근접 유닛은 공격하지 못하므로 공격력의 가치를 깎습니다(대지 자원형은 열 구분 없음) */
+const BACK_MELEE_ATTACK = 0.35;
+
+function unitScore(u: Unit, back = false): number {
+  const atk = back && !u.keywords.includes('ranged') ? u.attack * BACK_MELEE_ATTACK : u.attack;
+  let v = atk * 1 + u.health * 0.8;
   const k = u.keywords;
   if (k.includes('guard')) v += 0.6;
   if (u.barrier) v += Math.min(2, u.attack * 0.5 + 0.5);
@@ -171,8 +184,10 @@ export function evaluate(s: GameState, me: PlayerId, w: Weights = WEIGHTS.balanc
   if (s.winner !== null && s.winner !== 'draw') return -1e6;
   const P = s.players[me];
   const F = s.players[me === 0 ? 1 : 0];
-  const board = units(P).reduce((a, u) => a + unitScore(u), 0) - units(F).reduce((a, u) => a + unitScore(u), 0);
   const style = styleOf(s);
+  const rows = style !== 'land';
+  const side = (pl: PlayerState) => units(pl).reduce((a, u) => a + unitScore(u, rows && pl.back.includes(u)), 0);
+  const board = side(P) - side(F);
   let extra = 0;
   if (style === 'land') extra += 1.6 * (P.maxEther - F.maxEther);
   if (style === 'tribute') extra += 1.4 * ((P.traps?.length ?? 0) - (F.traps?.length ?? 0));

@@ -711,7 +711,8 @@ export function attackTargets(s: GameState, u: Unit): TargetRef[] {
   }
   if (fresh && !has(u, 'charge') && !rushNow) return [];
   const ranged = has(u, 'ranged');
-  const frontUnits = foe.front.filter((x): x is Unit => !!x);
+  // 위장한 유닛은 공격받지 않으므로 전열을 막지도 않습니다(위장 유닛만 있는 전열은 빈 전열로 봄)
+  const frontUnits = foe.front.filter((x): x is Unit => !!x && !has(x, 'stealth'));
   let cands: Unit[];
   let leaderOk: boolean;
   if (ranged) {

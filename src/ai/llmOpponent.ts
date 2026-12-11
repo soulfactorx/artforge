@@ -59,8 +59,10 @@ export function describeAction(s: GameState, a: GameAction): string {
     }
     case 'skill':
       return `리더 스킬 ${p.leader.skillName}${a.target ? ` (대상: ${targetName(s, a.target, me)})` : ''}`;
-    case 'move':
-      return '유닛 이동';
+    case 'move': {
+      const f = findUnit(s, a.uid);
+      return `이동: ${f ? unitBrief(f.unit) : '?'} → ${a.slot.row === 'front' ? '전열' : '후열'} (이번 턴에는 공격 못 함)`;
+    }
     case 'evolve': {
       const f = findUnit(s, a.uid);
       return `진화(+2/+2): ${f ? unitBrief(f.unit) : '?'}`;
@@ -103,7 +105,7 @@ export function describeState(s: GameState): string {
 }
 
 const RULES_BRIEF =
-  '아트포지 규칙: 상대 리더 체력을 0으로 만들면 승리. 상대 전열에 유닛이 있으면 근접 공격은 후열·리더를 못 친다. 원거리는 반격을 받지 않는다. 수호가 있으면 그 유닛부터 공격해야 한다. 공격하면 서로 공격력만큼 피해를 주고받는다. 장비는 캐릭터에게만 장착한다.';
+  '아트포지 규칙: 상대 리더 체력을 0으로 만들면 승리. 상대 전열에 유닛이 있으면 근접 공격은 후열·리더를 못 친다(위장한 유닛은 전열을 막지 않는다). 후열의 근접 유닛은 공격하지 못하니 공격할 유닛은 전열에 낸다. 원거리는 반격을 받지 않는다. 수호가 있으면 그 유닛부터 공격해야 한다. 공격하면 서로 공격력만큼 피해를 주고받는다. 장비는 캐릭터에게만 장착한다.';
 
 const STYLE_BRIEF: Record<string, string> = {
   growth: '대전 방식: 마나 성장형. 매 턴 에테르가 1씩 늘어난다.',
