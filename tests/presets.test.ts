@@ -31,7 +31,7 @@ describe('샘플 덱', () => {
 
 describe('프리셋과 변이 규칙', () => {
   it('프리셋은 대전 틀이 다른 것만 두고 id가 겹치지 않는다', () => {
-    expect(BUILTIN_PRESETS.map((p) => p.id)).toEqual(['standard', 'evolveDuel', 'tributeDuel', 'landDuel', 'boardgameNight', 'multDuel']);
+    expect(BUILTIN_PRESETS.map((p) => p.id)).toEqual(['core', 'standard', 'evolveDuel', 'tributeDuel', 'landDuel', 'boardgameNight', 'multDuel']);
     expect(new Set(BUILTIN_PRESETS.map((p) => p.id)).size).toBe(BUILTIN_PRESETS.length);
   });
 
@@ -50,7 +50,8 @@ describe('프리셋과 변이 규칙', () => {
   it('모든 프리셋(과 변이 규칙을 켠 규칙)에서 샘플 덱끼리 AI 대전이 끝까지 진행된다', () => {
     let maxUnitHp = 0;
     const all = [
-      ...BUILTIN_PRESETS,
+      // 코어(아트포지 기본)는 전용 카드·스타터 덱으로 coreGame.test.ts에서 확인
+      ...BUILTIN_PRESETS.filter((p) => !p.rules.core),
       { id: 'chaos', name: '혼돈의 아레나', rules: CUSTOM_RULES.chaos },
       { id: 'smallGiants', name: '작은 거인들', rules: CUSTOM_RULES.smallGiants },
     ];
