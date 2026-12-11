@@ -2,7 +2,7 @@ import { ruleTerms } from '../engine/terms';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { aiNextAction } from '../engine/ai';
 import { llmNextAction } from '../ai/llmOpponent';
-import { DIFFICULTY_INFO, STYLE_INFO } from '../engine/aiBrain';
+import { DIFFICULTY_INFO, STYLE_INFO, type AiProfile } from '../engine/aiBrain';
 import { pickLine, type LineEvent } from '../ai/personas';
 import { AiOpponentSetup, loadAiChoice, resolveAi, type AiChoice, type ResolvedAi } from './AiOpponentSetup';
 import type { Page } from './App';
@@ -45,6 +45,7 @@ import {
   type Row,
   type TargetRef,
   type Unit,
+  units,
 } from '../engine/game';
 import { effectText, ELEMENT_COLOR, ELEMENT_LABEL } from '../engine/labels';
 import { faceText } from '../engine/dice';
@@ -55,6 +56,7 @@ import { useApp } from '../store/store';
 import { CardView } from './CardView';
 import { allCards, allDecks, allLeaders, allPlayers, allPresets, cardMap, sampleCards, sampleDecks } from './lookup';
 import { STARTER_DECKS } from '../data/coreSamples';
+import { TUTORIALS, tutorialGame } from '../data/tutorials';
 import { MUTATORS } from '../data/mutators';
 import { ruleSummary } from './RulesPage';
 
@@ -71,6 +73,7 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   const [ai, setAi] = useState<ResolvedAi | null>(null);
   const [startError, setStartError] = useState('');
   const settingsTop = useSettings();
+  const [tutGame, setTutGame] = useState<GameState | null>(null);
   const [allowUndo, setAllowUndo] = useState(() => localStorage.getItem('artforge.undo.v1') === '1');
   const presets = allPresets(app);
   const leaders = allLeaders(app);
@@ -117,6 +120,24 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
     if (overridePreset && presets.some((p) => p.id === overridePreset)) setPresetId(overridePreset);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overridePreset]);
+  if (tutGame)
+    return (
+      <Board
+        key={tutGame.tutorial}
+        initial={tutGame}
+        mode="ai"
+        aiProfile={TUTORIALS.find((t) => t.n === tutGame.tutorial)?.profile}
+        onExit={() => setTutGame(null)}
+        persist={() => {}}
+        finishLabel={tutGame.tutorial! < 3 ? '다음 튜토리얼' : '끝내기'}
+        onFinish={(st) => {
+          const n = st.tutorial ?? 1;
+          if (st.winner === 0 && n < 3) setTutGame(tutorialGame(TUTORIALS[n], seats[0].name || '나'));
+          else if (st.winner !== 0) setTutGame(tutorialGame(TUTORIALS[n - 1], seats[0].name || '나'));
+          else setTutGame(null);
+        }}
+      />
+    );
   if (game)
     return (
       <Board
@@ -198,6 +219,23 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   return (
     <div className="page">
       <h2>대전</h2>
+      <div className={`tut-box ${settingsTop.tutorialDone >= 3 ? 'done' : ''}`}>
+        <b>🎓 튜토리얼</b>
+        <small className="muted">
+          {settingsTop.tutorialDone >= 3 ? ' 세 판 모두 마쳤어요. 다시 해 볼 수 있어요.' : ' 처음이라면 세 판으로 규칙을 익혀 보세요. 한 판에 3~5분.'}
+        </small>
+        <div className="row wrap">
+          {TUTORIALS.map((t) => (
+            <button
+              key={t.n}
+              className={t.n === settingsTop.tutorialDone + 1 ? 'primary' : ''}
+              onClick={() => setTutGame(tutorialGame(t, seats[0].name || '나'))}
+            >
+              {settingsTop.tutorialDone >= t.n ? '✓ ' : ''}{t.n}. {t.title}
+            </button>
+          ))}
+        </div>
+      </div>
       <SavedBattles onResume={resumeFrom} />
       <div className="row">
         <div className="mode-switch">
@@ -327,6 +365,7 @@ export function Board({
   persist,
   onFinish,
   finishLabel,
+  aiProfile,
 }: {
   initial: GameState;
   mode: 'ai' | 'hotseat';
@@ -340,6 +379,8 @@ export function Board({
   /** 승패가 나면 결과 창 버튼이 이 함수를 부름 */
   onFinish?: (s: GameState) => void;
   finishLabel?: string;
+  /** 모델 없는 기본 AI의 성향·난이도(튜토리얼) */
+  aiProfile?: AiProfile;
 }) {
   const [s, setS] = useState(initial);
   const [sel, setSel] = useState<Sel>(null);
@@ -693,7 +734,7 @@ export function Board({
       try {
         next = applyAction(s, action);
       } catch {
-        action = aiNextAction(s, ai?.profile);
+        action = aiNextAction(s, ai?.profile ?? aiProfile);
         next = applyAction(s, action);
       }
       lastAction.current = action;
@@ -728,7 +769,7 @@ export function Board({
           if (!cancelled) setThinking(false);
         });
     } else {
-      const t = setTimeout(() => finish(aiNextAction(s, ai?.profile), ''), 650);
+      const t = setTimeout(() => finish(aiNextAction(s, ai?.profile ?? aiProfile), ''), 650);
       return () => {
         cancelled = true;
         clearTimeout(t);
@@ -782,6 +823,75 @@ export function Board({
     }
     return { targets, slots };
   }, [s, sel, me, myTurn]);
+
+  // ───── 판 안 도움(코어): 낼 수 있는 카드 빛, 턴 종료 빛, 공격 결과 미리보기, 추천 수
+  const tut = s.tutorial ?? 0;
+  const tutInfo = TUTORIALS.find((t) => t.n === tut);
+  const [introOpen, setIntroOpen] = useState(tut > 0 && s.turn <= 1);
+  const helpOn = core && (tut > 0 || settings.hints);
+  const recommendOn = core && (tut > 0 || (settings.hints && settings.gamesPlayed < 10));
+  const meP = s.players[me];
+  const canAct = helpOn && myTurn && !s.pending && !meP.mulligan && !handoff;
+  const playable = new Set(canAct ? meP.hand.filter((h) => canPlay(s, h)).map((h) => h.iid) : []);
+  const readyN = canAct ? units(meP).filter((u) => canAttack(s, u)).length : 0;
+  const nothingLeft = canAct && playable.size === 0 && readyN === 0;
+  const rec = useMemo<GameAction | null>(() => {
+    if (!recommendOn || !myTurn || s.pending || s.players[me].mulligan || s.winner !== null) return null;
+    try {
+      return aiNextAction(s);
+    } catch {
+      return null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s, recommendOn, myTurn]);
+  const recText = (() => {
+    if (!rec || sel) return '';
+    if (rec.type === 'play') {
+      const h = meP.hand.find((x) => x.iid === rec.iid);
+      return h ? `추천: ${h.card.name} 내기` : '';
+    }
+    if (rec.type === 'attack') {
+      const u = findUnit(s, rec.uid)?.unit;
+      const t = rec.target.kind === 'leader' ? '상대 리더' : findUnit(s, rec.target.uid)?.unit.card.name ?? '';
+      return u ? `추천: ${u.card.name}(으)로 ${t} 공격` : '';
+    }
+    return rec.type === 'endTurn' ? '추천: 턴 종료' : '';
+  })();
+  const recHand = !sel && rec?.type === 'play' ? rec.iid : null;
+  const recUnit = !sel && rec?.type === 'attack' ? rec.uid : null;
+  const coachOn = core && (tut > 0 || (settings.hints && settings.gamesPlayed < 10));
+  const coach = !coachOn || !myTurn || s.pending || meP.mulligan
+    ? ''
+    : sel?.kind === 'unit'
+      ? '대상 위 숫자가 예상 결과예요.'
+      : sel?.kind === 'hand'
+        ? '다시 누르면 취소돼요.'
+        : nothingLeft
+          ? '더 할 수 있는 게 없어요. 빛나는 턴 종료를 누르세요.'
+          : readyN > 0
+            ? '초록 테두리 유닛을 누르고 상대를 눌러 공격할 수 있어요.'
+            : playable.size > 0
+              ? '빛나는 카드는 지금 낼 수 있어요.'
+              : '';
+  /** 공격 결과 미리보기: 실제 엔진으로 한 번 시뮬레이션합니다 */
+  const preview = (t: TargetRef): { foe: string; mine: string } | null => {
+    if (!helpOn || sel?.kind !== 'unit' || !targets.has(key(t))) return null;
+    try {
+      const next = applyAction(s, { type: 'attack', uid: sel.uid, target: t });
+      const att = findUnit(s, sel.uid)!.unit;
+      const attAfter = findUnit(next, sel.uid)?.unit;
+      const mine = !attAfter ? '💀' : attAfter.health < att.health ? `-${(att.health - attAfter.health) * k}` : '';
+      if (t.kind === 'leader') {
+        const d = s.players[t.player].hp - next.players[t.player].hp;
+        return { foe: next.winner === me ? '승리!' : `-${d * k}`, mine };
+      }
+      const before = findUnit(s, t.uid)!.unit;
+      const after = findUnit(next, t.uid)?.unit;
+      return { foe: !after ? '처치' : after.health < before.health ? `-${(before.health - after.health) * k}` : '막힘', mine };
+    } catch {
+      return null;
+    }
+  };
 
   const clickTarget = (t: TargetRef) => {
     if (!myTurn || !sel || !targets.has(key(t))) return;
@@ -841,7 +951,7 @@ export function Board({
               </div>
             );
           const badges: string[] = [];
-          if (u.barrier) badges.push('🛡');
+          if (u.barrier) badges.push('🫧');
           if (u.frozenUntil >= s.turn) badges.push('❄');
           if (u.keywords.includes('stealth')) badges.push('👁‍🗨');
           if (side === s.current && style !== 'tribute' && u.summonedTurn === s.turn && !u.keywords.includes('charge') && !u.keywords.includes('rush') && u.rushTurn !== s.turn) badges.push('💤');
@@ -849,8 +959,10 @@ export function Board({
           if (u.ace) badges.push(u.awakened ? '⭐' : '☆');
           if (s.pending?.attacker === u.uid) badges.push('⚔');
           const ready = side === me && myTurn && canAttack(s, u);
+          const pv = side !== me ? preview({ kind: 'unit', uid: u.uid }) : null;
           return (
-            <div key={slotKey} data-uid={u.uid} className={`unit ${ready ? 'ready' : ''} ${u.ace ? 'ace' : ''} ${u.awakened ? 'awakened' : ''}`} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
+            <div key={slotKey} data-uid={u.uid} className={`unit ${ready ? 'ready' : ''} ${u.ace ? 'ace' : ''} ${u.awakened ? 'awakened' : ''} ${recUnit === u.uid ? 'hinted' : ''}`} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
+              {pv && <span className="atk-pv">{pv.foe}{pv.mine && <small> · 반격 {pv.mine}</small>}</span>}
               <CardView
                 card={{ ...u.card, keywords: u.keywords }}
                 size="sm"
@@ -885,6 +997,10 @@ export function Board({
             {bubble ? bubble.text : '💭 생각 중…'}
           </div>
         )}
+        {tgt && side !== me && (() => {
+          const pv = preview({ kind: 'leader', player: side });
+          return pv ? <span className="atk-pv leader-pv">{pv.foe}{pv.mine && <small> · 반격 {pv.mine}</small>}</span> : null;
+        })()}
         <div className="leader-art">{P.leader.image ? <img src={P.leader.image.thumb} alt="" /> : P.leader.emoji ?? '👤'}</div>
         <div className="leader-info">
           <b>{P.name}</b> <small>{P.leader.name}</small>
@@ -951,7 +1067,7 @@ export function Board({
             return c && isUnit(c.category) ? '놓을 칸을 고르세요' : c?.category === 'equipment' ? '장착할 캐릭터를 고르세요' : '대상을 고르세요';
           })()
       : sel?.kind === 'unit'
-        ? '공격할 대상(빨간 테두리)이나 이동할 칸을 고르세요'
+        ? '공격할 대상(빨간 테두리)을 고르세요'
         : sel?.kind === 'skill'
           ? '스킬 대상을 고르세요'
           : '';
@@ -991,7 +1107,22 @@ export function Board({
   const mullOpen = core && myTurn && !handoff && !!s.players[me].mulligan && !s.pending;
   const coreOverlays = (
     <>
-      {mullOpen && (
+      {introOpen && tutInfo && (
+        <div className="modal-bg tut-bg">
+          <div className="modal center tut-intro">
+            <small className="muted">튜토리얼 {tutInfo.n} / 3</small>
+            <h2>{tutInfo.title}</h2>
+            <p><b>목표:</b> {tutInfo.goal}</p>
+            <ul>
+              {tutInfo.intro.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+            <button className="primary big" onClick={() => setIntroOpen(false)}>시작</button>
+          </div>
+        </div>
+      )}
+      {mullOpen && !introOpen && (
         <div className="modal-bg">
           <div className="modal center mulligan">
             <h2>시작 손패</h2>
@@ -1030,10 +1161,22 @@ export function Board({
       )}
     </>
   );
+  // 판 수 기록(추천 수는 처음 10판만), 튜토리얼 완료 기록
+  const counted = useRef(initial.winner !== null);
+  useEffect(() => {
+    if (s.winner === null || counted.current) return;
+    counted.current = true;
+    if (tut > 0) {
+      if (s.winner === me) updateSettings({ tutorialDone: Math.max(settings.tutorialDone, tut) });
+    } else if (core) updateSettings({ gamesPlayed: settings.gamesPlayed + 1 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.winner]);
+
   const winnerModal = s.winner !== null && (
     <div className="modal-bg">
       <div className="modal center">
         <h2>{s.winner === 'draw' ? '무승부!' : `${s.players[s.winner].name} 승리!`}</h2>
+        {tut > 0 && (s.winner === me ? <p>튜토리얼 {tut} 완료! {tut < 3 ? '다음 튜토리얼로 넘어가 보세요.' : '이제 내 사진으로 카드를 만들어 보세요.'}</p> : <p>아쉬워요. 한 번 더 해 볼까요?</p>)}
         <button className="primary big" onClick={() => (onFinish ? onFinish(s) : onExit())}>{finishLabel ?? '대전 화면으로'}</button>
       </div>
     </div>
@@ -1049,6 +1192,8 @@ export function Board({
                 <span className="notice" onClick={() => setMenu(true)}>{aiNotice}</span>
               ) : pendingHint ? (
                 <span className="hint">{pendingHint}</span>
+              ) : coach || recText ? (
+                <span className="coach">💡 {recText || coach}</span>
               ) : (
                 <span>
                   턴 {Math.ceil(s.turn / 2)} · {s.players[s.current].name}
@@ -1063,7 +1208,7 @@ export function Board({
               <button disabled={!canUndoAction} onClick={undoAction} aria-label="한 수 되돌리기">↶</button>
             )}
             <button onClick={() => setMenu(true)} aria-label="메뉴">☰{s.mutators.length > 0 ? ` ${s.mutators.length}` : ''}</button>
-            <button className="primary end-turn" disabled={!myTurn || !!s.pending} onClick={() => act({ type: 'endTurn' })}>
+            <button className={`primary end-turn ${nothingLeft || rec?.type === 'endTurn' ? 'glow' : ''}`} disabled={!myTurn || !!s.pending} onClick={() => act({ type: 'endTurn' })}>
               턴 종료
             </button>
           </div>
@@ -1078,6 +1223,8 @@ export function Board({
                 scale={k}
                 size="sm"
                 dim={!myTurn || (!canPlay(s, h) && !canSet(s, h))}
+                glow={playable.has(h.iid)}
+                hinted={recHand === h.iid}
                 selected={sel?.kind === 'hand' && sel.iid === h.iid}
                 onClick={() => clickHand(h.iid)}
                 badges={h.ace ? ["☆ 에이스"] : undefined}
@@ -1235,6 +1382,7 @@ export function Board({
           {sel && <button onClick={() => setSel(null)}>취소</button>}
           {err && <span className="error">{err}</span>}
           {aiNotice && <span className="notice small">{aiNotice}</span>}
+          {(coach || recText) && <span className="coach">💡 {coach}{recText && <b> {recText}</b>}</span>}
         </div>
         {renderField(me)}
         {renderLeader(me)}
@@ -1247,6 +1395,8 @@ export function Board({
                 scale={k}
               size="md"
               dim={!myTurn || (!canPlay(s, h) && !canSet(s, h))}
+              glow={playable.has(h.iid)}
+              hinted={recHand === h.iid}
               selected={sel?.kind === 'hand' && sel.iid === h.iid}
               onClick={() => clickHand(h.iid)}
                 badges={h.ace ? ["☆ 에이스"] : undefined}
@@ -1256,7 +1406,7 @@ export function Board({
         </div>
       </div>
       <div className="battle-side">
-        <button className="primary big end-turn" disabled={!myTurn || !!s.pending} onClick={() => act({ type: 'endTurn' })}>
+        <button className={`primary big end-turn ${nothingLeft || rec?.type === 'endTurn' ? 'glow' : ''}`} disabled={!myTurn || !!s.pending} onClick={() => act({ type: 'endTurn' })}>
           턴 종료
         </button>
         {allowUndo && (

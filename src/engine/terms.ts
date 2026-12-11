@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 용어 풀이: 카드 상세보기에서 키워드·발동 시점·주사위·역전 용어를 눌러 설명을 봅니다.
-import { KEYWORD_LABEL, KEYWORD_RULE } from './labels';
+import { KEYWORD_ICON, KEYWORD_LABEL, KEYWORD_RULE } from './labels';
 import { COMEBACK_HP_GAP, comebackGap, comebackLow, MODULES, type Comeback } from './modules';
 import type { Card, Rules, Trigger } from './types';
 
@@ -35,7 +35,7 @@ export const TERM_DICE: Term = {
 
 /** 카드에 쓰인 용어(키워드, 발동 시점, 동료 조건, 주사위 효과) */
 export function cardTerms(card: Card): Term[] {
-  const out: Term[] = card.keywords.map((k) => ({ id: `k-${k}`, label: KEYWORD_LABEL[k], kind: 'keyword' as const, text: KEYWORD_RULE[k] }));
+  const out: Term[] = card.keywords.map((k) => ({ id: `k-${k}`, label: `${KEYWORD_ICON[k]} ${KEYWORD_LABEL[k]}`, kind: 'keyword' as const, text: KEYWORD_RULE[k] }));
   const isSpell = card.category === 'spell';
   const seen = new Set(out.map((t) => t.id));
   const add = (t: Term) => {

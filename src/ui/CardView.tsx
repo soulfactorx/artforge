@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { isUnit } from '../engine/budget';
 import { cardTerms, type Term } from '../engine/terms';
-import { cardEffectLines, CATEGORY_LABEL, ELEMENT_COLOR, ELEMENT_LABEL, KEYWORD_LABEL, KEYWORD_RULE, RARITY_LABEL } from '../engine/labels';
+import { cardEffectLines, CATEGORY_LABEL, ELEMENT_COLOR, ELEMENT_LABEL, KEYWORD_ICON, KEYWORD_LABEL, KEYWORD_RULE, RARITY_LABEL } from '../engine/labels';
 import type { Card } from '../engine/types';
 
 interface Props {
@@ -22,6 +22,10 @@ interface Props {
   costLabel?: string;
   /** 상세보기(lg)에서 카드 용어와 함께 보여 줄 규칙 용어(주사위 모듈, 역전) */
   extraTerms?: Term[];
+  /** 지금 낼 수 있음(판 안 도움) */
+  glow?: boolean;
+  /** 추천 수(판 안 도움) */
+  hinted?: boolean;
 }
 
 export function CardView(props: Props) {
@@ -64,7 +68,7 @@ function CardDetail(props: Props) {
   );
 }
 
-function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected, highlight, onClick, badges, scale = 1, costLabel }: Props) {
+function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected, highlight, onClick, badges, scale = 1, costLabel, glow, hinted }: Props) {
   const color = ELEMENT_COLOR[card.element];
   const unit = isUnit(card.category);
   const a = (attack ?? card.attack) * scale;
@@ -72,7 +76,7 @@ function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected,
   const lines = cardEffectLines(card.effects, card.category === 'spell', scale);
   return (
     <div
-      className={`card card-${size} rarity-${card.rarity} ${dim ? 'dim' : ''} ${selected ? 'selected' : ''} ${highlight ? 'highlight' : ''} ${onClick ? 'clickable' : ''}`}
+      className={`card card-${size} rarity-${card.rarity} ${dim ? 'dim' : ''} ${selected ? 'selected' : ''} ${highlight ? 'highlight' : ''} ${glow ? 'playable' : ''} ${hinted ? 'hinted' : ''} ${onClick ? 'clickable' : ''}`}
       style={{ ['--el' as string]: color }}
       onClick={onClick}
       title={`${card.name} · ${CATEGORY_LABEL[card.category]} · ${ELEMENT_LABEL[card.element]} · ${RARITY_LABEL[card.rarity]}\n${card.keywords.map((k) => `${KEYWORD_LABEL[k]}: ${KEYWORD_RULE[k]}`).join('\n')}\n${lines.join('\n')}\n${card.flavor}`}
@@ -89,7 +93,9 @@ function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected,
         </div>
         {size !== 'sm' && (
           <div className="card-text">
-            {card.keywords.length > 0 && <div className="card-kw">{card.keywords.map((k) => KEYWORD_LABEL[k]).join(' · ')}</div>}
+            {card.keywords.length > 0 && <div className="card-kw">{card.keywords.map((k) => (
+                  <span key={k} className="kw" title={KEYWORD_RULE[k]}>{KEYWORD_ICON[k]} {KEYWORD_LABEL[k]}</span>
+                ))}</div>}
             {lines.map((l, i) => (
               <div key={i}>{l}</div>
             ))}
@@ -97,7 +103,7 @@ function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected,
             {size === 'lg' && card.tags.length > 0 && <div className="card-tags">{card.tags.map((t) => `[${t}]`).join(' ')}</div>}
           </div>
         )}
-        {size === 'sm' && card.keywords.length > 0 && <div className="card-kw-sm">{card.keywords.map((k) => KEYWORD_LABEL[k]).join('·')}</div>}
+        {size === 'sm' && card.keywords.length > 0 && <div className="card-kw-sm">{card.keywords.map((k) => `${KEYWORD_ICON[k]}${KEYWORD_LABEL[k]}`).join(' ')}</div>}
       </div>
       {(unit || card.category === 'equipment') && (
         <div className="card-stats">

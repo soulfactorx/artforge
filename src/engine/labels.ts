@@ -45,6 +45,18 @@ export const KEYWORD_LABEL: Record<Keyword, string> = {
   growth: '성장',
 };
 
+/** 키워드 아이콘(카드·용어 칩에 같이 표시) */
+export const KEYWORD_ICON: Record<Keyword, string> = {
+  guard: '🛡',
+  charge: '⚡',
+  rush: '💨',
+  ranged: '🏹',
+  barrier: '🫧',
+  lifesteal: '🩸',
+  stealth: '👁‍🗨',
+  growth: '🌱',
+};
+
 export const KEYWORD_RULE: Record<Keyword, string> = {
   guard: '상대는 이 유닛부터 공격해야 합니다.',
   charge: '소환된 턴에 리더 포함 공격할 수 있습니다.',

@@ -17,7 +17,8 @@ import { privacyFromVision, type CardPrivacy } from '../engine/privacy';
 import type { Page } from './App';
 import { albumDeck } from '../engine/deck';
 import { CORE_RULES } from '../data/presets';
-import { CORE_SAMPLE_CARDS } from '../data/coreSamples';
+import { CORE_SAMPLE_CARDS, STARTER_DECKS } from '../data/coreSamples';
+import { isUnit } from '../engine/budget';
 import { allLeaders } from './lookup';
 import { useSettings } from '../store/settings';
 import { playSound } from '../fx/sound';
@@ -302,6 +303,7 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
 
   function save(item: Item) {
     if (!item.card) return;
+    if (app.cards.length === 0 && !firstCard) setFirstCard(item.card);
     actions.saveCard(item.card);
     const l = item.loaded;
     if (l?.sourceBlob) void saveCardSource(item.card.id, { blob: l.sourceBlob, width: l.sourceWidth, height: l.sourceHeight });
@@ -322,12 +324,32 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
 
   // ───── 앨범으로 덱 만들기: 사진 카드 최대 10장 × 2장 + 기본 카드로 20장
   const made = items.filter((i) => i.card && (i.status === 'ready' || i.status === 'saved'));
+  // 첫 카드: 스타터 덱에 넣고 에이스로
+  const [firstCard, setFirstCard] = useState<Card | null>(null);
+  const [firstDone, setFirstDone] = useState('');
+  function makeFirstDeck(card: Card) {
+    const base = STARTER_DECKS[0];
+    const ids = [...base.cardIds];
+    // 에이스가 아닌 코스트 2 카드 한 쌍을 빼고 내 카드를 넣습니다(레전드면 1장)
+    const out = ids.find((id) => id !== base.aceId && ids.filter((x) => x === id).length === 2 && CORE_SAMPLE_CARDS.find((c) => c.id === id)?.cost === 2) ?? ids[0];
+    let removed = 0;
+    const kept = ids.filter((id) => (id === out && removed < 2 ? (removed++, false) : true));
+    const mine = card.rarity === 'legendary' ? [card.id] : [card.id, card.id];
+    const cardIds = [...kept, ...mine];
+    if (card.rarity === 'legendary') {
+      const legend = cardIds.findIndex((id) => CORE_SAMPLE_CARDS.find((c) => c.id === id)?.rarity === 'legendary');
+      if (legend >= 0) cardIds.splice(legend, 1, out);
+    }
+    const name = `${card.name}와 동물 친구들`;
+    actions.saveDeck({ id: newId('deck'), name, leaderId: base.leaderId, secondary: null, cardIds: cardIds.slice(0, 20), updatedAt: Date.now(), presetId: 'core', aceId: isUnit(card.category) ? card.id : base.aceId });
+    setFirstDone(name);
+  }
   const [albumDone, setAlbumDone] = useState<{ name: string; n: number; ace?: string } | null>(null);
   function makeAlbumDeck() {
     const picked = made.slice(0, 10);
     picked.filter((i) => i.status === 'ready').forEach(save);
     const leaders = allLeaders(app);
-    const leader = leaders.find((l) => l.id === 'gardener') ?? leaders[0];
+    const leader = leaders.find((l) => l.id === 'leader_gardener') ?? leaders[0];
     const r = albumDeck(picked.map((i) => i.card!), CORE_SAMPLE_CARDS, leader, CORE_RULES, Date.now() % 100000);
     const name = `내 앨범 ${new Date().toLocaleDateString('ko-KR')}`;
     actions.saveDeck({ id: newId('deck'), name, leaderId: leader.id, secondary: null, cardIds: r.cards.map((c) => c.id), updatedAt: Date.now(), presetId: 'core', aceId: r.aceId });
@@ -413,6 +435,23 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
               </button>
             )}
           </div>
+          {firstCard && (
+            <div className="album-box row wrap" role="status">
+              {firstDone ? (
+                <>
+                  <span className="grow">✓ <b>{firstDone}</b> 덱을 만들었어요.{isUnit(firstCard.category) ? ` 에이스는 ${firstCard.name}!` : ''}</span>
+                  <button onClick={() => go('decks')}>덱 보기</button>
+                  <button className="primary" onClick={() => go('battle')}>바로 대전</button>
+                </>
+              ) : (
+                <>
+                  <span className="grow">🎉 <b>첫 카드를 만들었어요!</b> <small className="muted">스타터 덱 '동물 친구들'에 넣어{isUnit(firstCard.category) ? ' 에이스로 정해' : ''} 바로 써 볼까요?</small></span>
+                  <button className="primary" onClick={() => makeFirstDeck(firstCard)}>{isUnit(firstCard.category) ? '에이스로 넣기' : '덱에 넣기'}</button>
+                  <button onClick={() => setFirstCard(null)}>괜찮아요</button>
+                </>
+              )}
+            </div>
+          )}
           {made.length >= 5 && (
             <div className="album-box row wrap">
               <span className="grow">

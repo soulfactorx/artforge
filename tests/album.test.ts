@@ -7,7 +7,7 @@ import { setDesignProfile } from '../src/engine/designer';
 
 describe('앨범으로 덱 만들기', () => {
   setDesignProfile('core');
-  const leader = SAMPLE_LEADERS.find((l) => l.id === 'gardener') ?? SAMPLE_LEADERS[0];
+  const leader = SAMPLE_LEADERS.find((l) => l.id === 'leader_gardener') ?? SAMPLE_LEADERS[0];
   it('사진 카드 10장을 2장씩, 레전드는 1장만 넣고 20장 덱을 만든다', () => {
     const photos = CORE_SAMPLE_CARDS.slice(0, 14).map((c, i) => ({ ...c, id: `photo_${i}` }));
     const r = albumDeck(photos, CORE_SAMPLE_CARDS, leader, CORE_RULES, 7);

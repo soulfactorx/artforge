@@ -129,6 +129,8 @@ export interface GameState {
   diceStats?: { rolls: number; swing: number; base: number };
   /** 에이스 각성 연출(화면이 seq가 바뀔 때 한 번 보여 줌) */
   awaken?: { seq: number; uid: string; player: PlayerId; name: string };
+  /** 튜토리얼 번호(1~3). 판 안 도움을 항상 켭니다 */
+  tutorial?: number;
 }
 
 export type TargetRef = { kind: 'leader'; player: PlayerId } | { kind: 'unit'; uid: string };
