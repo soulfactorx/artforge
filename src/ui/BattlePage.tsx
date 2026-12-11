@@ -391,6 +391,8 @@ export function Board({
   const mobile = useMedia('(max-width: 800px), (max-height: 520px)');
   const land = useMedia('(orientation: landscape) and (max-height: 520px)');
   const [peek, setPeek] = useState<Card | null>(null);
+  // 플레이 기록 한 줄에 나온 카드들(여럿이면 탭으로 바꿔 봄)
+  const [peekMore, setPeekMore] = useState<Card[]>([]);
   const settings = useSettings();
   const gameStart = useRef(Date.now());
   const { entries: usageEntries } = useUsage();
@@ -893,6 +895,71 @@ export function Board({
     }
   };
 
+  // ───── 플레이 기록: 줄에 나온 카드 이름으로 그 판의 카드를 찾습니다(긴 이름부터, 겹치지 않게)
+  const logNames = useMemo(() => {
+    const m = new Map<string, Card>();
+    const put = (c: Card) => {
+      if (c.name && !m.has(c.name)) m.set(c.name, c);
+    };
+    for (const p of s.players) {
+      for (const u of [...p.front, ...p.back]) if (u) put(u.card);
+      p.hand.forEach((h) => put(h.card));
+      p.graveyard.forEach(put);
+      p.deck.forEach((h) => put(h.card));
+    }
+    return [...m.values()].sort((a, b) => b.name.length - a.name.length);
+  }, [s]);
+  const cardsInLine = (line: string): Card[] => {
+    const found: { at: number; card: Card }[] = [];
+    const taken: [number, number][] = [];
+    for (const c of logNames) {
+      let from = 0;
+      for (;;) {
+        const at = line.indexOf(c.name, from);
+        if (at < 0) break;
+        const end = at + c.name.length;
+        from = end;
+        if (taken.some(([a, b]) => at < b && end > a)) continue;
+        taken.push([at, end]);
+        if (!found.some((f) => f.card.name === c.name)) found.push({ at, card: c });
+      }
+    }
+    return found.sort((a, b) => a.at - b.at).map((f) => f.card);
+  };
+  const logLines = s.log.map((l, i) => {
+    const cards = cardsInLine(l);
+    return cards.length ? (
+      <div
+        key={i}
+        className="log-line has-card"
+        role="button"
+        tabIndex={0}
+        title="눌러서 카드 보기"
+        onClick={() => {
+          setPeek(cards[0]);
+          setPeekMore(cards);
+        }}
+      >
+        {l} <span className="log-card-ico">🂠</span>
+      </div>
+    ) : (
+      <div key={i} className="log-line">{l}</div>
+    );
+  });
+  const closePeek = () => {
+    setPeek(null);
+    setPeekMore([]);
+  };
+  const peekTabs = peekMore.length > 1 && (
+    <div className="peek-tabs" onClick={(e) => e.stopPropagation()}>
+      {peekMore.map((c) => (
+        <button key={c.id + c.name} className={peek?.name === c.name ? 'on' : ''} onClick={() => setPeek(c)}>
+          {c.name}
+        </button>
+      ))}
+    </div>
+  );
+
   const clickTarget = (t: TargetRef) => {
     if (!myTurn || !sel || !targets.has(key(t))) return;
     if (sel.kind === 'hand') act({ type: 'play', iid: sel.iid, slot: sel.slot, target: t });
@@ -1236,8 +1303,9 @@ export function Board({
     const overlaysM = (
       <>
         {peek && (
-          <div className="modal-bg" onClick={() => setPeek(null)}>
+          <div className="modal-bg peek-bg" onClick={closePeek}>
             <div className="peek">
+              {peekTabs}
               <CardView card={peek} size="lg" scale={k} extraTerms={ruleTerms(s.rules)} />
               <small className="muted">아무 곳이나 누르면 닫힙니다</small>
             </div>
@@ -1272,9 +1340,7 @@ export function Board({
               )}
               <h4>기록</h4>
               <div className="log" ref={logRef}>
-                {s.log.map((l, i) => (
-                  <div key={i}>{l}</div>
-                ))}
+                {logLines}
               </div>
               <p className="muted small">팁: 카드를 길게 누르거나 고른 뒤 ⓘ를 누르면 카드 설명을 크게 볼 수 있어요.</p>
               {allowUndo && (
@@ -1286,7 +1352,7 @@ export function Board({
               <div className="row">
                 {!persist && <button disabled={s.winner !== null} onClick={() => { saveNow(); setMenu(false); }}>💾 저장</button>}
                 <button onClick={() => setMenu(false)}>계속하기</button>
-                <button className="danger" onClick={onExit}>{persist ? '지도로(전투는 저장)' : '대전 나가기'}</button>
+                <button className="danger" onClick={onExit}>{tut > 0 ? '튜토리얼 나가기' : persist ? '지도로(전투는 저장)' : '대전 나가기'}</button>
               </div>
               <p className="muted small">나가거나 앱이 꺼져도 자동 저장돼서 대전 화면의 “이어하기”로 돌아올 수 있어요.</p>
             </div>
@@ -1425,18 +1491,17 @@ export function Board({
         {settings.debug && <DebugPanel s={s} me={me} profile={ai?.profile} setS={setS} onAiStep={(a) => act(a)} />}
 
         <div className="log" ref={logRef}>
-          {s.log.map((l, i) => (
-            <div key={i}>{l}</div>
-          ))}
+          {logLines}
         </div>
         <div className="row">
           {!persist && <button disabled={s.winner !== null} onClick={saveNow}>💾 저장</button>}
-          <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">{persist ? '지도로' : '나가기'}</button>
+          <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">{tut > 0 ? '나가기' : persist ? '지도로' : '나가기'}</button>
         </div>
       </div>
       {peek && (
-        <div className="modal-bg" onClick={() => setPeek(null)}>
+        <div className="modal-bg peek-bg" onClick={closePeek}>
           <div className="peek">
+            {peekTabs}
             <CardView card={peek} size="lg" scale={k} extraTerms={ruleTerms(s.rules)} />
             <small className="muted">바깥을 누르면 닫힙니다</small>
           </div>
