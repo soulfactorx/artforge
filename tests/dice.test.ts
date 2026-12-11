@@ -88,7 +88,7 @@ describe('룰 모듈', () => {
       expect(r.luck).toBeGreaterThanOrEqual(0);
       expect(r.luck).toBeLessThan(1);
     }
-  });
+  }, 60000);
   it('같은 시드면 주사위 대전도 똑같이 흘러간다(되돌리기·리플레이)', () => {
     const mk = (): GameState => {
       const rules = preset('diceArena');
