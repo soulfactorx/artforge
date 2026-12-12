@@ -486,18 +486,26 @@ export function Board({
   const [mullSel, setMullSel] = useState<string[]>([]);
   const awakenSeq = useRef(initial.awaken?.seq ?? 0);
   const [awaken, setAwaken] = useState<{ card: Card; name: string; mine: boolean } | null>(null);
+  // 각성 연출이 떠 있는 동안에는 AI가 다음 행동을 하지 않습니다(같은 렌더에서 바로 알 수 있게 ref로도 표시)
+  const awakenShowing = useRef(false);
   useEffect(() => {
     const a = s.awaken;
     if (!a || a.seq <= awakenSeq.current) return;
     awakenSeq.current = a.seq;
     const u = findUnit(s, a.uid)?.unit;
     if (!u) return;
+    awakenShowing.current = true;
     setAwaken({ card: u.card, name: s.players[a.player].name, mine: a.player === me || mode === 'hotseat' });
     if (settings.sound) playSound('light', settings.volume);
-    const t = setTimeout(() => setAwaken(null), 2400);
+    const t = setTimeout(() => closeAwaken(), 2400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.awaken?.seq]);
+
+  function closeAwaken() {
+    awakenShowing.current = false;
+    setAwaken(null);
+  }
 
   const act = (a: GameAction) => {
     if (!timerFiring.current && !s.players[actor(s)].isAI) timeouts.current = 0;
@@ -791,6 +799,7 @@ export function Board({
   // AI 차례 진행: 등록한 모델이면 모델에게 묻고, 실패하면 기본 AI로
   useEffect(() => {
     if (s.winner !== null || human(actor(s))) return;
+    if (awaken || awakenShowing.current) return;
     let cancelled = false;
     const ctrl = new AbortController();
     const st = aiState.current;
@@ -849,7 +858,8 @@ export function Board({
       cancelled = true;
       ctrl.abort();
     };
-  }, [s]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s, awaken]);
 
   // 턴 타이머
   useEffect(() => {
@@ -1068,6 +1078,13 @@ export function Board({
     }
     setSel({ kind: 'hand', iid });
   };
+
+  // 대상 고르기 중(손패 효과·장비·스킬)인지: 화면에서 크게 안내
+  const targeting = myTurn && !!sel && sel.kind !== 'unit' && targets.size > 0;
+  useEffect(() => {
+    document.body.classList.toggle('targeting', targeting);
+    return () => document.body.classList.remove('targeting');
+  }, [targeting]);
 
   /** 바로 쓰는 카드(대상·자리 고를 필요 없음)인지 */
   const instantCard = (iid: string) => {
@@ -1371,6 +1388,27 @@ export function Board({
       : '';
 
   const pendingHint = blockHint && !sel ? blockHint : pendingHint0 ? pendingHint0 + tributeHint : '';
+
+  // 대상 고르기 중이면 크게 안내: 대상이 아닌 것은 흐리게, 대상은 반짝이게, 손패 위에 안내 띠
+  const targetBanner = targeting ? (() => {
+    if (sel?.kind === 'skill') return { title: `⚡ ${P.leader.skillName}`, sub: effectText(P.leader.skill, { bare: true, scale: k }), ask: '스킬을 쓸 대상을 누르세요' };
+    const c = selHand?.card;
+    if (!c) return null;
+    const eff = sel?.kind === 'hand' && sel.slot ? c.effects.find((e) => e.trigger === 'play' && needsChoice(e)) : undefined;
+    return {
+      title: `🎯 ${c.name}`,
+      sub: eff ? effectText(eff, { scale: k }) : c.category === 'equipment' ? '장착할 캐릭터를 고르세요' : c.effects.map((e) => effectText(e, { scale: k })).join(' · '),
+      ask: eff ? '효과를 줄 대상을 누르세요' : c.category === 'equipment' ? '빛나는 내 캐릭터를 누르세요' : '빛나는 대상을 누르세요',
+    };
+  })() : null;
+  const bannerEl = targetBanner && (
+    <div className="target-banner" role="status">
+      <b>{targetBanner.title}</b>
+      {targetBanner.sub && <span className="tb-sub">{targetBanner.sub}</span>}
+      <span className="tb-ask">👆 {targetBanner.ask}</span>
+      <button onClick={() => setSel(null)}>취소</button>
+    </div>
+  );
   const selectedCard =
     sel?.kind === 'hand' ? P.hand.find((h) => h.iid === sel.iid)?.card : sel?.kind === 'unit' ? findUnit(s, sel.uid)?.unit.card : undefined;
   const mullOpen = core && myTurn && !handoff && !!s.players[me].mulligan && !s.pending;
@@ -1427,7 +1465,7 @@ export function Board({
         </div>
       )}
       {awaken && (
-        <div className={`awaken ${awaken.mine ? 'mine' : 'foe'}`} onClick={() => setAwaken(null)}>
+        <div className={`awaken ${awaken.mine ? 'mine' : 'foe'}`} onClick={() => closeAwaken()}>
           <div className="awaken-rays" />
           <div className="awaken-art">{awaken.card.image ? <img src={awaken.card.image.thumb} alt="" /> : <span>{awaken.card.emoji ?? '✨'}</span>}</div>
           <div className="awaken-text">
@@ -1511,6 +1549,7 @@ export function Board({
     );
     const overlaysM = (
       <>
+        {bannerEl}
         {atkLine && (
           <svg className="atk-drag" aria-hidden>
             <line x1={atkLine.x1} y1={atkLine.y1} x2={atkLine.x2} y2={atkLine.y2} />
@@ -1694,6 +1733,7 @@ export function Board({
           <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">{tut > 0 ? '나가기' : persist ? '지도로' : '나가기'}</button>
         </div>
       </div>
+      {bannerEl}
       {atkLine && (
         <svg className="atk-drag" aria-hidden>
           <line x1={atkLine.x1} y1={atkLine.y1} x2={atkLine.x2} y2={atkLine.y2} />
