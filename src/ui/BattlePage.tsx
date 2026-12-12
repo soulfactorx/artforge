@@ -1067,6 +1067,66 @@ export function Board({
     setSel({ kind: 'hand', iid });
   };
 
+  /** 바로 쓰는 카드(대상·자리 고를 필요 없음)인지 */
+  const instantCard = (iid: string) => {
+    const hc = s.players[me].hand.find((h) => h.iid === iid);
+    if (!hc) return false;
+    const c = hc.card;
+    return !isUnit(c.category) && c.category !== 'equipment' && playTargets(s, c).length === 0 && !canSet(s, hc);
+  };
+
+  // 손패를 끌어 전장에 놓기: 시작할 때 카드를 골라 둬서 놓을 자리·대상이 빛나게 합니다
+  const dragHandStart = (iid: string) => {
+    const hc = s.players[me].hand.find((h) => h.iid === iid);
+    if (!myTurn || !hc) return false;
+    if (!canPlay(s, hc)) {
+      setErr(effectiveCost(s, hc.card, me) > s.players[me].ether ? '에테르가 부족합니다' : '지금은 낼 수 없습니다');
+      return false;
+    }
+    if (!instantCard(iid) && !(sel?.kind === 'hand' && sel.iid === iid)) setSel({ kind: 'hand', iid });
+    return true;
+  };
+  const dropHand = (iid: string, x: number, y: number) => {
+    const hc = s.players[me].hand.find((h) => h.iid === iid);
+    if (!myTurn || !hc) return;
+    const el = document.elementFromPoint(x, y) as HTMLElement | null;
+    if (!el || el.closest('.hand-fan')) {
+      if (sel?.kind === 'hand' && sel.iid === iid) setSel(null);
+      return;
+    }
+    if (instantCard(iid)) return act({ type: 'play', iid });
+    if (isUnit(hc.card.category)) {
+      const slotEl = el.closest<HTMLElement>('[data-slot]');
+      let row: Row | undefined;
+      let index = -1;
+      if (slotEl && slots.has(slotEl.dataset.slot!.replace(':', ''))) {
+        const [r, i] = slotEl.dataset.slot!.split(':');
+        row = r as Row;
+        index = Number(i);
+      } else {
+        // 전장 아무 곳에나 놓으면 비어 있는 첫 자리에
+        const first = playableSlots(s, hc.card)[0];
+        if (first) {
+          row = first.row;
+          index = first.index;
+        }
+      }
+      if (row === undefined) return setErr('놓을 자리가 없습니다');
+      const choice = hc.card.effects.find((e) => e.trigger === 'play' && needsChoice(e));
+      if (choice && choiceTargets(s, me, choice.target).length > 0) setSel({ kind: 'hand', iid, slot: { row, index } });
+      else act({ type: 'play', iid, slot: { row, index } });
+      return;
+    }
+    // 대상이 필요한 카드: 유닛이나 리더 위에 놓으면 그 대상에게 사용
+    const uEl = el.closest<HTMLElement>('[data-uid]');
+    const lEl = el.closest<HTMLElement>('[data-leader]');
+    const t: TargetRef | null = uEl ? { kind: 'unit', uid: uEl.dataset.uid! } : lEl ? { kind: 'leader', player: Number(lEl.dataset.leader) as PlayerId } : null;
+    if (t && playTargets(s, hc.card).some((p) => key(p) === key(t))) return act({ type: 'play', iid, target: t });
+    // 대상 밖에 놓으면 고른 채로 두고 대상을 누르게 합니다
+    if (!(sel?.kind === 'hand' && sel.iid === iid)) setSel({ kind: 'hand', iid });
+    setErr('빛나는 대상 위에 놓거나 눌러 주세요');
+  };
+
   const clickSlot = (side: PlayerId, row: Row, index: number) => {
     if (!myTurn || !sel || side !== me) return;
     if (sel.kind === 'hand' && slots.has(`${row}${index}`)) {
@@ -1099,7 +1159,7 @@ export function Board({
           const slotOn = side === me && slots.has(slotKey);
           if (!u)
             return (
-              <div key={slotKey} className={`slot ${slotOn ? 'on' : ''}`} onClick={() => clickSlot(side, row, i)}>
+              <div key={slotKey} data-slot={side === me ? `${row}:${i}` : undefined} className={`slot ${slotOn ? 'on' : ''}`} onClick={() => clickSlot(side, row, i)}>
                 {slotOn ? '놓기' : ''}
               </div>
             );
@@ -1158,19 +1218,19 @@ export function Board({
         <div className="leader-info">
           <b>{P.name}</b> <small>{P.leader.name}</small>
           <div className="leader-stats">
-            <span className="hp">❤ {Math.max(0, P.hp) * k}</span>
-            {P.armor > 0 && <span className="armor">🛡 {P.armor * k}</span>}
-            {style !== 'tribute' && <span className="ether">💧 {P.ether}/{P.maxEther}</span>}
-            {style === 'land' && <span title="깔아 둔 대지">⛰ {P.lands ?? 0}</span>}
+            <span className="hp"><i>❤</i>{Math.max(0, P.hp) * k}</span>
+            {P.armor > 0 && <span className="armor"><i>🛡</i>{P.armor * k}</span>}
+            {style !== 'tribute' && <span className="ether"><i>💧</i>{P.ether}/{P.maxEther}</span>}
+            {style === 'land' && <span title="깔아 둔 대지"><i>⛰</i>{P.lands ?? 0}</span>}
             {style === 'tribute' && <span title="이번 턴 일반 소환">{P.summonTurn === s.turn ? '🌀 소환함' : '🌀 소환 가능'}</span>}
             {style === 'tribute' && (P.traps?.length ?? 0) > 0 && <span title="덮어 둔 카드(함정)">🂠 함정 {P.traps!.length}</span>}
             {style === 'evolve' && (P.evo ?? 0) > 0 && (
               <span title="진화 포인트">🌟 {P.evo}{evolveWait(s, side) ? ` (${evolveWait(s, side)}턴 뒤)` : ''}</span>
             )}
-            {P.luck !== undefined && <span title="행운 토큰: 나쁜 굴림을 자동으로 다시 굴림">🍀 {P.luck}</span>}
+            {P.luck !== undefined && <span title="행운 토큰: 나쁜 굴림을 자동으로 다시 굴림"><i>🍀</i>{P.luck}</span>}
             {P.victoryTokens !== undefined && <span title="주사위 승리 토큰">🏆 {P.victoryTokens}/{s.rules.modules?.find((m) => m.id === 'dice-victory')?.n ?? 3}</span>}
-            <span>🂠 {P.deck.length}</span>
-            <span>✋ {P.hand.length}</span>
+            <span title="남은 덱"><i>🂠</i>{P.deck.length}</span>
+            <span title="손패"><i>✋</i>{P.hand.length}</span>
           </div>
         </div>
         {side === me && !core && (
@@ -1391,7 +1451,7 @@ export function Board({
           </div>
     );
     const handM = (
-      <HandFan className="hand-m" items={handItems} size="sm" scale={k} onTap={clickHand} onPeek={setPeek} extraTerms={ruleTerms(s.rules)} />
+      <HandFan className="hand-m" items={handItems} size="sm" scale={k} onTap={clickHand} onPeek={setPeek} onDragStart={dragHandStart} onDrop={dropHand} extraTerms={ruleTerms(s.rules)} />
     );
     const overlaysM = (
       <>
@@ -1542,7 +1602,7 @@ export function Board({
         </div>
         {renderField(me)}
         {renderLeader(me)}
-        <HandFan className="hand" items={handItems} size="md" scale={k} onTap={clickHand} onPeek={setPeek} extraTerms={ruleTerms(s.rules)} />
+        <HandFan className="hand" items={handItems} size="md" scale={k} onTap={clickHand} onPeek={setPeek} onDragStart={dragHandStart} onDrop={dropHand} extraTerms={ruleTerms(s.rules)} />
       </div>
       <div className="battle-side">
         <button className={`primary big end-turn ${nothingLeft || rec?.type === 'endTurn' ? 'glow' : ''}`} disabled={!myTurn || !!s.pending} onClick={() => act({ type: 'endTurn' })}>
@@ -1566,7 +1626,7 @@ export function Board({
         <div className="log" ref={logRef}>
           {logLines}
         </div>
-        <p className="muted small side-tip">카드에 마우스를 올리면 크게 보이고, 우클릭하면 상세를 열어요. 기록 줄을 누르면 그 카드를 봐요.</p>
+        <p className="muted small side-tip">카드에 마우스를 올리면 크게 보이고, 위로 끌어 전장에 놓으면 내요. 우클릭하면 상세를 열어요. 기록 줄을 누르면 그 카드를 봐요.</p>
         <div className="row">
           {!persist && <button disabled={s.winner !== null} onClick={saveNow}>💾 저장</button>}
           <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">{tut > 0 ? '나가기' : persist ? '지도로' : '나가기'}</button>
