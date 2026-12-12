@@ -116,6 +116,8 @@ export interface Card {
   /** 개인용 표시 근거(AI 판단·사용자 사유) */
   privacy?: CardPrivacy;
   createdAt?: number;
+  /** 진형 대전(실험)의 공격 유형. 없으면 키워드·태그·속성으로 정함 */
+  stance?: 'melee' | 'ranged' | 'magic';
 }
 
 export interface CardOrigin {

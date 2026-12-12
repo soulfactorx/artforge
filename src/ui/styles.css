@@ -916,3 +916,23 @@ body.targeting .leader.highlight { outline: 4px solid #ffd54a; outline-offset: 2
   box-shadow: 0 0 0 3px #b38cff, 0 14px 40px rgba(0,0,0,.7), 0 0 40px rgba(179,140,255,.45); }
 @keyframes fp-in { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 85% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -56%) scale(.92); } }
 .land .foe-play .card-lg { --ph: calc(100dvh - 80px); }
+
+/* 진형 대전(실험) */
+.squad-rules { font-size: 0.85em; line-height: 1.5; padding-left: 1.2em; }
+.squad-setup label { display: flex; flex-direction: column; gap: 4px; }
+.squad-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.squad-bar { font-size: 0.85em; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.squad-board { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 6px 0; }
+.squad-side { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 10px; }
+.squad-side.foe { background: #ff60600c; }
+.squad-side.mine { background: #60a0ff0c; }
+.squad-mid { font-size: 0.8em; opacity: 0.6; }
+.squad-row { display: flex; align-items: center; gap: 6px; }
+.squad-row .slot { width: 88px; height: 128px; }
+.squad-row-label { width: 2.6em; font-size: 0.75em; color: var(--muted, #999); text-align: right; }
+.squad-unit.is-char .card { box-shadow: 0 0 0 2px #ffd36a88; border-radius: 10px; }
+.squad-prompt { text-align: center; font-size: 0.9em; min-height: 1.4em; margin: 4px 0; }
+.squad-log .log { max-height: 30vh; }
+@media (max-width: 600px) {
+  .squad-row .slot { width: 72px; height: 104px; }
+}
