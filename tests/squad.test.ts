@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SQUAD_DECKS } from '../src/data/squadSamples';
-import { applySquad, characters, createSquadGame, squadAiTurn, squadAttackTargets, squadUnits, SQUAD_RULES, validateSquadDeck, type SquadState } from '../src/engine/squad';
+import { SQUAD_CHAR_DECKS, SQUAD_DECKS } from '../src/data/squadSamples';
+import { applySquad, characters, createSquadGame, locate, mergeMatch, mergeTargets, SQUAD_CHAR_RULES, squadAiTurn, squadAttackTargets, squadUnits, SQUAD_RULES, validateSquadDeck, type SquadState } from '../src/engine/squad';
 import { simulateSquad } from '../src/engine/squadSim';
 
 const setup = (i: number, name: string) => ({ name, deck: SQUAD_DECKS[i].cards, isAI: true });
@@ -81,5 +81,67 @@ describe('진형 대전(실험)', () => {
     expect(r.avgTurnsEach).toBeLessThan(16);
     expect(r.firstWinRate).toBeGreaterThan(0.3);
     expect(r.firstWinRate).toBeLessThan(0.7);
+  }, 120000);
+});
+
+
+describe('진형 대전: 캐릭터 덱과 합체', () => {
+  const cs = (i: number, name: string) => ({ name, deck: SQUAD_CHAR_DECKS[i].cards, isAI: true });
+
+  it('캐릭터 덱 샘플은 모두 캐릭터', () => {
+    for (const d of SQUAD_CHAR_DECKS) expect(validateSquadDeck(d.cards, SQUAD_CHAR_RULES)).toEqual([]);
+    expect(validateSquadDeck(SQUAD_DECKS[0].cards, SQUAD_CHAR_RULES).length).toBeGreaterThan(0);
+  });
+
+  it('에테르 없이 턴당 2장까지', () => {
+    let s = createSquadGame(SQUAD_CHAR_RULES, cs(0, 'A'), cs(1, 'B'), 4);
+    s = applySquad(s, { type: 'endTurn' });
+    const p = s.players[s.current];
+    let played = 0;
+    for (const h of [...p.hand]) {
+      if (h.card.category !== 'character') continue;
+      try { s = applySquad(s, { type: 'play', iid: h.iid }); played++; } catch { break; }
+    }
+    expect(played).toBe(2);
+  });
+
+  it('합체하면 스탯을 더하고 체력을 모두 회복, 2단계에서 멈춤', () => {
+    let merged = 0;
+    for (let seed = 1; seed < 60 && merged < 5; seed++) {
+      let s = createSquadGame(SQUAD_CHAR_RULES, cs(seed % 2, 'A'), cs((seed + 1) % 2, 'B'), seed);
+      for (let t = 0; t < 30 && s.winner === null; t++) {
+        const p = s.players[s.current];
+        for (const h of p.hand) {
+          const u = mergeTargets(s, h)[0];
+          if (!u) continue;
+          expect(mergeMatch(u.stack?.at(-1) ?? u.card, h.card)).toBe(true);
+          const before = { a: u.attack, m: u.maxHealth, st: u.stage ?? 0 };
+          const s2 = applySquad(s, { type: 'merge', iid: h.iid, onto: u.uid });
+          const v = locate(s2, u.uid)?.unit;
+          if (v) {
+            expect(v.stage).toBe(before.st + 1);
+            expect(v.attack).toBeGreaterThanOrEqual(before.a);
+            expect(v.maxHealth).toBeGreaterThan(before.m);
+            if (v.health === v.maxHealth) merged++;
+            expect(v.stage!).toBeLessThanOrEqual(SQUAD_CHAR_RULES.mergeMaxStage);
+          }
+          break;
+        }
+        s = squadAiTurn(s);
+      }
+    }
+    expect(merged).toBeGreaterThan(0);
+  });
+
+  it('AI끼리 캐릭터 덱 대전이 끝까지 간다', () => {
+    let done = 0, firstWins = 0, decided = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      let s = createSquadGame(SQUAD_CHAR_RULES, cs(seed % 2, 'A'), cs((seed + 1) % 2, 'B'), seed * 13);
+      s = play(s, 100);
+      if (s.winner !== null) done++;
+      if (s.winner === 0 || s.winner === 1) { decided++; if (s.winner === s.first) firstWins++; }
+    }
+    expect(done).toBe(60);
+    console.log(`캐릭터 덱 60판 선공 ${(firstWins / decided * 100).toFixed(0)}%`);
   }, 120000);
 });
