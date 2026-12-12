@@ -1,5 +1,5 @@
 import { ruleTerms } from '../engine/terms';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { aiNextAction } from '../engine/ai';
 import { llmNextAction } from '../ai/llmOpponent';
 import { DIFFICULTY_INFO, STYLE_INFO, type AiProfile } from '../engine/aiBrain';
@@ -1127,6 +1127,60 @@ export function Board({
     setErr('빛나는 대상 위에 놓거나 눌러 주세요');
   };
 
+  // 전장 유닛을 끌어 상대 유닛·리더 위에 놓으면 공격합니다
+  const atkDown = useRef<{ uid: string; x: number; y: number; on: boolean } | null>(null);
+  const [atkLine, setAtkLine] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const atkLatest = useRef<{ drop: (uid: string, x: number, y: number) => void; start: (uid: string) => void }>({ drop: () => {}, start: () => {} });
+  atkLatest.current = {
+    start: (uid) => setSel({ kind: 'unit', uid }),
+    drop: (uid, x, y) => {
+      const el = document.elementFromPoint(x, y) as HTMLElement | null;
+      const uEl = el?.closest<HTMLElement>('[data-uid]');
+      const lEl = el?.closest<HTMLElement>('[data-leader]');
+      const t: TargetRef | null = uEl && uEl.dataset.uid !== uid ? { kind: 'unit', uid: uEl.dataset.uid! } : lEl ? { kind: 'leader', player: Number(lEl.dataset.leader) as PlayerId } : null;
+      const f = findUnit(s, uid);
+      if (t && f && attackTargets(s, f.unit).some((a) => key(a) === key(t))) act({ type: 'attack', uid, target: t });
+      else if (t) setErr('빛나는 대상 위에 놓아 주세요');
+      else setSel(null);
+    },
+  };
+  const unitPointerDown = (e: RPointerEvent, u: Unit) => {
+    if (e.button !== 0 || !myTurn || s.pending || u.owner !== me || !canAttack(s, u)) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    atkDown.current = { uid: u.uid, x: e.clientX, y: e.clientY, on: false };
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const move = (ev: PointerEvent) => {
+      const d = atkDown.current;
+      if (!d) return;
+      if (!d.on && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 10) {
+        d.on = true;
+        atkLatest.current.start(d.uid);
+      }
+      if (d.on) setAtkLine({ x1: cx, y1: cy, x2: ev.clientX, y2: ev.clientY });
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      const d = atkDown.current;
+      atkDown.current = null;
+      setAtkLine(null);
+      if (!d?.on) return;
+      // 끌기 끝에 따라오는 클릭은 무시
+      const stop = (ce: Event) => {
+        ce.stopPropagation();
+        ce.preventDefault();
+      };
+      window.addEventListener('click', stop, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 50);
+      if (ev.type === 'pointerup') atkLatest.current.drop(d.uid, ev.clientX, ev.clientY);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  };
+
   const clickSlot = (side: PlayerId, row: Row, index: number) => {
     if (!myTurn || !sel || side !== me) return;
     if (sel.kind === 'hand' && slots.has(`${row}${index}`)) {
@@ -1174,7 +1228,7 @@ export function Board({
           const ready = side === me && myTurn && canAttack(s, u);
           const pv = side !== me ? preview({ kind: 'unit', uid: u.uid }) : null;
           return (
-            <div key={slotKey} data-uid={u.uid} className={`unit ${ready ? 'ready' : ''} ${u.ace ? 'ace' : ''} ${u.awakened ? 'awakened' : ''} ${recUnit === u.uid ? 'hinted' : ''}`} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
+            <div key={slotKey} data-uid={u.uid} className={`unit ${ready ? 'ready' : ''} ${u.ace ? 'ace' : ''} ${u.awakened ? 'awakened' : ''} ${recUnit === u.uid ? 'hinted' : ''}`} onPointerDown={(e) => unitPointerDown(e, u)} onContextMenu={(e) => { e.preventDefault(); setPeek({ ...u.card, keywords: u.keywords, attack: u.attack, health: u.health }); }}>
               {pv && <span className="atk-pv">{pv.foe}{pv.mine && <small> · 반격 {pv.mine}</small>}</span>}
               <CardView
                 card={{ ...u.card, keywords: u.keywords }}
@@ -1455,6 +1509,12 @@ export function Board({
     );
     const overlaysM = (
       <>
+        {atkLine && (
+          <svg className="atk-drag" aria-hidden>
+            <line x1={atkLine.x1} y1={atkLine.y1} x2={atkLine.x2} y2={atkLine.y2} />
+            <circle cx={atkLine.x2} cy={atkLine.y2} r="14" />
+          </svg>
+        )}
         {peek && (
           <div className="modal-bg peek-bg" onClick={closePeek}>
             <div className="peek">
@@ -1626,12 +1686,18 @@ export function Board({
         <div className="log" ref={logRef}>
           {logLines}
         </div>
-        <p className="muted small side-tip">카드에 마우스를 올리면 크게 보이고, 위로 끌어 전장에 놓으면 내요. 우클릭하면 상세를 열어요. 기록 줄을 누르면 그 카드를 봐요.</p>
+        <p className="muted small side-tip">카드에 마우스를 올리면 크게 보이고, 위로 끌어 전장에 놓으면 내요. 내 유닛을 상대에게 끌어 놓으면 공격해요. 우클릭하면 상세를 열어요. 기록 줄을 누르면 그 카드를 봐요.</p>
         <div className="row">
           {!persist && <button disabled={s.winner !== null} onClick={saveNow}>💾 저장</button>}
           <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">{tut > 0 ? '나가기' : persist ? '지도로' : '나가기'}</button>
         </div>
       </div>
+      {atkLine && (
+        <svg className="atk-drag" aria-hidden>
+          <line x1={atkLine.x1} y1={atkLine.y1} x2={atkLine.x2} y2={atkLine.y2} />
+          <circle cx={atkLine.x2} cy={atkLine.y2} r="14" />
+        </svg>
+      )}
       {peek && (
         <div className="modal-bg peek-bg" onClick={closePeek}>
           <div className="peek">
