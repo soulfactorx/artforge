@@ -55,7 +55,7 @@ import { SAMPLE_LEADERS } from '../data/samples';
 import { useApp } from '../store/store';
 import { CardView } from './CardView';
 import { HandFan, type HandItem } from './HandFan';
-import { allCards, allDecks, allLeaders, allPlayers, allPresets, cardMap, sampleCards, sampleDecks } from './lookup';
+import { aceCard, aceLeader, allCards, allDecks, allLeaders, allPlayers, allPresets, cardMap, sampleCards, sampleDecks } from './lookup';
 import { STARTER_DECKS } from '../data/coreSamples';
 import { TUTORIALS, tutorialGame } from '../data/tutorials';
 import { MUTATORS } from '../data/mutators';
@@ -223,11 +223,13 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
           // 코어: 리더 칸 작은 글씨는 덱 이름으로(상대 이름과 리더 이름이 달라 헷갈리지 않게)
           if (rules.core) {
             const dn = (i: 0 | 1) => (seats[i].choice.kind === 'deck' ? allDecks(app).find((d) => d.id === (seats[i].choice as { deckId: string }).deckId)?.name : undefined);
+            // 에이스 카드가 리더의 얼굴과 이름이 됩니다(능력은 없음)
             const n0 = dn(0);
-            if (n0) a.leader = { ...a.leader, name: `${n0} 덱` };
             const n1 = foe === b ? dn(1) : undefined;
-            if (n1) foe.leader = { ...foe.leader, name: `${n1} 덱` };
-            if (mode === 'ai') foe.leader = { ...foe.leader, emoji: foe.name.split(' ')[0] };
+            a.leader = aceLeader(a.leader, aceCard(a.deck, a.ace), n0);
+            const foeAce = aceCard(foe.deck, foe.ace);
+            foe.leader = aceLeader(foe.leader, foeAce, n1);
+            if (mode === 'ai' && !foeAce) foe.leader = { ...foe.leader, emoji: foe.name.split(' ')[0] };
           }
           setStartError('');
           setSession(null);

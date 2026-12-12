@@ -1,4 +1,5 @@
 import { BUILTIN_PRESETS } from '../data/presets';
+import { autoAce } from '../engine/deck';
 import { SAMPLE_CARDS, SAMPLE_LEADERS } from '../data/samples';
 import { SAMPLE_DECKS } from '../data/sampleDecks';
 import type { Card, Deck, LeaderDef, RulePreset } from '../engine/types';
@@ -48,4 +49,26 @@ export function allDecks(app: AppState): Deck[] {
 /** 기본 플레이어(프리셋) + 내 플레이어 */
 export function allPlayers(app: AppState): Persona[] {
   return [...PERSONAS, ...app.players];
+}
+
+/** 코어 규칙: 덱의 에이스 카드가 리더의 얼굴(사진·이모지)과 이름이 됩니다. 능력은 따로 없습니다 */
+export function aceCard(cards: Card[], aceId: string | undefined): Card | undefined {
+  const id = aceId && cards.some((c) => c.id === aceId) ? aceId : autoAce(cards);
+  return id ? cards.find((c) => c.id === id) : undefined;
+}
+export function aceLeader(leader: LeaderDef, ace: Card | undefined, deckName?: string): LeaderDef {
+  if (!ace) return deckName ? { ...leader, name: `${deckName} 덱` } : leader;
+  return { ...leader, name: deckName ? `${ace.name} · ${deckName} 덱` : ace.name, emoji: ace.emoji ?? leader.emoji, image: ace.image ?? undefined, element: ace.element };
+}
+
+/** 덱 목록에 쓰는 리더 얼굴: 코어 덱은 에이스, 아니면 리더 */
+export function deckFace(app: AppState, d: Deck): { emoji?: string; thumb?: string; title: string } {
+  const leader = allLeaders(app).find((l) => l.id === d.leaderId);
+  if (d.presetId === CORE_PRESET_ID) {
+    const cm = cardMap(app);
+    const cards = d.cardIds.map((id) => cm.get(id)).filter((c): c is Card => !!c);
+    const ace = aceCard(cards, d.aceId);
+    if (ace) return { emoji: ace.emoji, thumb: ace.image?.thumb, title: `에이스 ${ace.name}` };
+  }
+  return { emoji: leader?.emoji, thumb: leader?.image?.thumb, title: leader?.name ?? '' };
 }

@@ -7,7 +7,7 @@ import { actions, useApp } from '../store/store';
 import { CardView } from './CardView';
 import { CardFilter } from './CardFilter';
 import { EMPTY_FILTER, filterCards, type CardFilterState } from './cardFilter';
-import { allCards, allLeaders, allPresets, cardMap, sampleDecks } from './lookup';
+import { allCards, allLeaders, allPresets, cardMap, deckFace, sampleDecks } from './lookup';
 import { isUnit } from '../engine/budget';
 
 export function DeckPage() {
@@ -54,10 +54,10 @@ export function DeckPage() {
           const leader = leaders.find((l) => l.id === d.leaderId);
           return (
             <div key={d.id} className="deck-row" onClick={() => setEditing(d)}>
-              <span className="deck-leader">{leader?.emoji ?? '👤'}</span>
+              {(() => { const f = deckFace(app, d); return <span className="deck-leader" title={f.title}>{f.thumb ? <img src={f.thumb} alt="" /> : f.emoji ?? '👤'}</span>; })()}
               <b>{d.name}</b>
               <span className="muted">
-                {leader?.name ?? '리더 없음'} · {leader ? ELEMENT_LABEL[leader.element] : ''}
+                {d.presetId === 'core' ? `⭐ ${deckFace(app, d).title}` : <>{leader?.name ?? '리더 없음'} · {leader ? ELEMENT_LABEL[leader.element] : ''}</>}
                 {d.secondary ? ` + ${ELEMENT_LABEL[d.secondary]}` : ''} · {d.cardIds.length}장
               </span>
             </div>
@@ -72,11 +72,11 @@ export function DeckPage() {
           const preset = presets.find((p) => p.id === d.presetId);
           return (
             <div key={d.id} className="deck-row sample">
-              <span className="deck-leader">{leader?.emoji ?? '👤'}</span>
+              {(() => { const f = deckFace(app, d); return <span className="deck-leader" title={f.title}>{f.thumb ? <img src={f.thumb} alt="" /> : f.emoji ?? '👤'}</span>; })()}
               <div className="deck-row-body">
                 <b>{d.name}</b> {preset && presets.length > 1 && <span className="tag">{preset.name}</span>}
                 <div className="muted">
-                  {leader?.name} · {leader ? ELEMENT_LABEL[leader.element] : ''}
+                  {d.presetId === 'core' ? `⭐ ${deckFace(app, d).title}` : <>{leader?.name} · {leader ? ELEMENT_LABEL[leader.element] : ''}</>}
                   {d.secondary ? ` + ${ELEMENT_LABEL[d.secondary]}` : ''} · {d.cardIds.length}장 — {d.description}
                 </div>
               </div>
@@ -157,7 +157,7 @@ function DeckEditor({ initial, onClose }: { initial: Deck; onClose: () => void }
         </button>
       </div>
       <div className="row">
-        <label>
+        {!core && <label>
           리더
           <select value={deck.leaderId} onChange={(e) => setDeck({ ...deck, leaderId: e.target.value })}>
             {leaders.map((l) => (
@@ -166,7 +166,7 @@ function DeckEditor({ initial, onClose }: { initial: Deck; onClose: () => void }
               </option>
             ))}
           </select>
-        </label>
+        </label>}
         {!core && <label>
           보조 속성
           <select value={deck.secondary ?? ''} onChange={(e) => setDeck({ ...deck, secondary: (e.target.value || null) as Element | null })}>
@@ -222,7 +222,7 @@ function DeckEditor({ initial, onClose }: { initial: Deck; onClose: () => void }
           {core && (
             <div className={`ace-pick ${ace ? 'set' : ''}`}>
               {ace ? (
-                <>⭐ 에이스: <b>{ace.name}</b> <small className="muted">덱 위쪽 5장 안에 섞이고, 내 턴 시작에 보드에 있으면 각성(+2/+2)해요</small></>
+                <>⭐ 에이스: <b>{ace.name}</b> <small className="muted">덱 위쪽 5장 안에 섞이고, 내 턴 시작에 보드에 있으면 각성(+2/+2)해요. 대전에서는 이 카드가 리더 얼굴이 돼요</small></>
               ) : (
                 <>☆ 에이스를 정하세요. 아래 목록에서 유닛 옆 ☆를 누르면 돼요(안 정하면 가장 비싼 유닛)</>
               )}

@@ -1,6 +1,6 @@
 {
   "name": "artforge",
-  "version": "0.24.5",
+  "version": "0.25.0",
   "description": "내 사진과 그림으로 카드를 만들어 싸우는 오픈소스 카드 배틀 게임",
   "license": "AGPL-3.0-or-later",
   "private": true,

@@ -936,3 +936,4 @@ body.targeting .leader.highlight { outline: 4px solid #ffd54a; outline-offset: 2
 @media (max-width: 600px) {
   .squad-row .slot { width: 72px; height: 104px; }
 }
+.deck-leader img { width: 1.6em; height: 1.6em; border-radius: 50%; object-fit: cover; vertical-align: middle; }
