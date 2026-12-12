@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { isUnit } from '../engine/budget';
 import { cardTerms, type Term } from '../engine/terms';
 import { cardEffectLines, CATEGORY_LABEL, ELEMENT_COLOR, ELEMENT_LABEL, KEYWORD_ICON, KEYWORD_LABEL, KEYWORD_RULE, RARITY_LABEL } from '../engine/labels';
@@ -33,36 +32,20 @@ export function CardView(props: Props) {
   return <CardDetail {...props} />;
 }
 
-/** 상세보기: 카드 아래 용어 칩을 누르면 설명이 펼쳐집니다 */
+/** 상세보기: 카드 아래에 키워드·용어 설명을 처음부터 펼쳐 보여 줍니다 */
 function CardDetail(props: Props) {
   const terms = [...cardTerms(props.card), ...(props.extraTerms ?? [])];
-  const [open, setOpen] = useState<string | null>(null);
-  const cur = terms.find((t) => t.id === open);
   return (
     <div className="card-detail">
       <CardFace {...props} />
       {terms.length > 0 && (
-        <div className="card-terms" onClick={(e) => e.stopPropagation()}>
-          <div className="card-terms-chips">
-            {terms.map((t) => (
-              <button
-                key={t.id}
-                className={`term-chip ${t.kind} ${open === t.id ? 'on' : ''}`}
-                aria-expanded={open === t.id}
-                onClick={() => setOpen(open === t.id ? null : t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          {cur ? (
-            <div className="term-desc" role="note">
-              <b>{cur.label}</b> {cur.text}
-            </div>
-          ) : (
-            <div className="term-hint">용어를 누르면 설명이 나와요</div>
-          )}
-        </div>
+        <ul className="card-terms term-list" onClick={(e) => e.stopPropagation()}>
+          {terms.map((t) => (
+            <li key={t.id} className={`term-row ${t.kind}`}>
+              <b className={`term-chip ${t.kind}`}>{t.label}</b> <span>{t.text}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -76,7 +59,7 @@ function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected,
   const lines = cardEffectLines(card.effects, card.category === 'spell', scale);
   return (
     <div
-      className={`card card-${size} rarity-${card.rarity} ${dim ? 'dim' : ''} ${selected ? 'selected' : ''} ${highlight ? 'highlight' : ''} ${glow ? 'playable' : ''} ${hinted ? 'hinted' : ''} ${onClick ? 'clickable' : ''}`}
+      className={`card card-${size} rarity-${card.rarity} ${lines.length + (card.keywords.length ? 1 : 0) >= 3 ? 'dense' : ''} ${dim ? 'dim' : ''} ${selected ? 'selected' : ''} ${highlight ? 'highlight' : ''} ${glow ? 'playable' : ''} ${hinted ? 'hinted' : ''} ${onClick ? 'clickable' : ''}`}
       style={{ ['--el' as string]: color }}
       onClick={onClick}
       title={`${card.name} · ${CATEGORY_LABEL[card.category]} · ${ELEMENT_LABEL[card.element]} · ${RARITY_LABEL[card.rarity]}\n${card.keywords.map((k) => `${KEYWORD_LABEL[k]}: ${KEYWORD_RULE[k]}`).join('\n')}\n${lines.join('\n')}\n${card.flavor}`}

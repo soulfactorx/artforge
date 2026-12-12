@@ -29,7 +29,7 @@ export const CORE_RULES: Rules = {
   deckSize: 20,
   copies: 2,
   startHandFirst: 3,
-  startHandSecond: 4,
+  startHandSecond: 5,
   startEther: 1,
   maxEther: 8,
   handLimit: 8,

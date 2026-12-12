@@ -71,24 +71,43 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  // 대전 중에 위 메뉴를 누르면 한 번 묻습니다(실수로 눌러 판이 사라진 것처럼 보이지 않게)
+  const [leaveTo, setLeaveTo] = useState<Page | null>(null);
+  const navTo = (p: Page) => {
+    if (p !== page && document.body.classList.contains('in-battle')) setLeaveTo(p);
+    else setPage(p);
+  };
+
   if (!app.loaded) return <div className="page center">불러오는 중…</div>;
 
   return (
     <div className="app">
       <header>
-        <div className="logo" onClick={() => setPage('home')}>
+        <div className="logo" onClick={() => navTo('home')}>
           🃏 아트포지 <small>ArtForge</small>
           <span className="version" title={`빌드 ${__BUILD_SHA__} · ${__BUILD_DATE__}`}>v{__APP_VERSION__}</span>
         </div>
         <nav>
           {NAV.filter((n) => lab || !LAB_PAGES.includes(n.id)).map((n) => (
-            <button key={n.id} className={page === n.id ? 'on' : ''} onClick={() => setPage(n.id)}>
+            <button key={n.id} className={page === n.id ? 'on' : ''} onClick={() => navTo(n.id)}>
               {n.label}
             </button>
           ))}
         </nav>
         <InstallButton />
       </header>
+      {leaveTo && (
+        <div className="modal-bg" onClick={() => setLeaveTo(null)}>
+          <div className="modal center" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <h2>대전을 잠시 떠날까요?</h2>
+            <p className="small">지금 판은 자동 저장돼서 대전 화면의 “이어하기”로 돌아올 수 있어요. 튜토리얼은 처음부터 다시 해요.</p>
+            <div className="row center">
+              <button onClick={() => setLeaveTo(null)}>계속 대전</button>
+              <button className="primary" onClick={() => { setPage(leaveTo); setLeaveTo(null); }}>떠나기</button>
+            </div>
+          </div>
+        </div>
+      )}
       <main key={lab ? 'lab' : 'core'}>
         {page === 'home' && <Home go={setPage} />}
         {page === 'forge' && <ForgePage go={setPage} />}

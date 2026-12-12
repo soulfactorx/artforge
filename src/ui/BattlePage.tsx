@@ -54,6 +54,7 @@ import type { Card, Element } from '../engine/types';
 import { SAMPLE_LEADERS } from '../data/samples';
 import { useApp } from '../store/store';
 import { CardView } from './CardView';
+import { HandFan, type HandItem } from './HandFan';
 import { allCards, allDecks, allLeaders, allPlayers, allPresets, cardMap, sampleCards, sampleDecks } from './lookup';
 import { STARTER_DECKS } from '../data/coreSamples';
 import { TUTORIALS, tutorialGame } from '../data/tutorials';
@@ -74,15 +75,33 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   const [startError, setStartError] = useState('');
   const settingsTop = useSettings();
   const [tutGame, setTutGame] = useState<GameState | null>(null);
+  const [gameNo, setGameNo] = useState(0);
   const [allowUndo, setAllowUndo] = useState(() => localStorage.getItem('artforge.undo.v1') === '1');
   const presets = allPresets(app);
   const leaders = allLeaders(app);
   const [mode, setMode] = useState<'ai' | 'hotseat'>('ai');
   const [presetId, setPresetId] = useState(presets[0].id);
-  const [seats, setSeats] = useState<[Seat, Seat]>([
-    { name: '나', choice: app.decks[0] ? { kind: 'deck', deckId: app.decks[0].id } : { kind: 'deck', deckId: STARTER_DECKS[0].id } },
-    { name: 'AI', choice: { kind: 'deck', deckId: STARTER_DECKS[Math.floor(Math.random() * STARTER_DECKS.length)].id } },
-  ]);
+  const [seats, setSeats0] = useState<[Seat, Seat]>(() => {
+    // 마지막에 고른 내 덱을 기억합니다(지워진 덱이면 첫 덱)
+    let mine: DeckChoice = app.decks[0] ? { kind: 'deck', deckId: app.decks[0].id } : { kind: 'deck', deckId: STARTER_DECKS[0].id };
+    try {
+      const saved = JSON.parse(localStorage.getItem('artforge.myDeck.v1') ?? 'null') as DeckChoice | null;
+      if (saved?.kind === 'deck' && allDecks(app).some((d) => d.id === saved.deckId)) mine = saved;
+    } catch {
+      /* 무시 */
+    }
+    // 상대는 내 덱과 다른 스타터 덱
+    const others = STARTER_DECKS.filter((d) => mine.kind !== 'deck' || d.id !== mine.deckId);
+    const foeDeck = others[Math.floor(Math.random() * others.length)] ?? STARTER_DECKS[0];
+    return [
+      { name: '나', choice: mine },
+      { name: 'AI', choice: { kind: 'deck', deckId: foeDeck.id } },
+    ];
+  });
+  const setSeats = (next: [Seat, Seat]) => {
+    setSeats0(next);
+    localStorage.setItem('artforge.myDeck.v1', JSON.stringify(next[0].choice));
+  };
   const [game, setGame] = useState<GameState | null>(null);
   // 이어하기·불러오기로 시작한 대전: 되돌리기 기록과 되돌리기 허용 여부를 저장한 그대로
   const [session, setSession] = useState<{ allowUndo: boolean; history: GameState[]; turnStarts: GameState[] } | null>(null);
@@ -141,7 +160,9 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   if (game)
     return (
       <Board
+        key={gameNo}
         initial={game}
+        onRematch={session ? undefined : startBattle}
         mode={mode}
         ai={mode === 'ai' ? ai ?? undefined : undefined}
         allowUndo={session ? session.allowUndo : allowUndo}
@@ -169,7 +190,7 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
   };
 
   const canStart = !!r0.setup && !!r1.setup && r0.errors.length === 0 && r1.errors.length === 0;
-  const startBattle = () => {
+  function startBattle() {
           const a = { ...r0.setup!, isAI: false };
           const b = { ...r1.setup!, isAI: mode === 'ai' };
           let foe = b;
@@ -192,11 +213,21 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
             setAi(resolved);
             foe.name = `${resolved.persona.emoji} ${resolved.persona.name}`;
           }
+          // 코어: 리더 칸 작은 글씨는 덱 이름으로(상대 이름과 리더 이름이 달라 헷갈리지 않게)
+          if (rules.core) {
+            const dn = (i: 0 | 1) => (seats[i].choice.kind === 'deck' ? allDecks(app).find((d) => d.id === (seats[i].choice as { deckId: string }).deckId)?.name : undefined);
+            const n0 = dn(0);
+            if (n0) a.leader = { ...a.leader, name: `${n0} 덱` };
+            const n1 = foe === b ? dn(1) : undefined;
+            if (n1) foe.leader = { ...foe.leader, name: `${n1} 덱` };
+            if (mode === 'ai') foe.leader = { ...foe.leader, emoji: foe.name.split(' ')[0] };
+          }
           setStartError('');
           setSession(null);
           setResumeNote('');
           setGame(createGame(rules, a, foe, seedFrom(String(Date.now()))));
-  };
+          setGameNo((x) => x + 1);
+  }
   const deckSelect = (i: 0 | 1) => (
     <select
       value={seats[i].choice.kind === 'deck' ? `deck:${seats[i].choice.deckId}` : `sample:${seats[i].choice.leaderId}`}
@@ -223,11 +254,13 @@ export function BattlePage({ go }: { go: (p: Page) => void }) {
           </option>
         ))}
       </optgroup>
-      <optgroup label="리더별 자동 구성 (현재 규칙에 맞춰)">
+{!rules.core && (
+            <optgroup label="리더별 자동 구성 (현재 규칙에 맞춰)">
         {leaders.map((l) => (
           <option key={l.id} value={`sample:${l.id}`}>{l.name} ({ELEMENT_LABEL[l.element]})</option>
         ))}
       </optgroup>
+      )}
     </select>
   );
   const seatEditor = (i: 0 | 1, r: { errors: string[] }) => (
@@ -389,6 +422,7 @@ export function Board({
   onFinish,
   finishLabel,
   aiProfile,
+  onRematch,
 }: {
   initial: GameState;
   mode: 'ai' | 'hotseat';
@@ -404,6 +438,8 @@ export function Board({
   finishLabel?: string;
   /** 모델 없는 기본 AI의 성향·난이도(튜토리얼) */
   aiProfile?: AiProfile;
+  /** 결과 창의 '다시 하기': 같은 덱·상대로 새 판 */
+  onRematch?: () => void;
 }) {
   const [s, setS] = useState(initial);
   const [sel, setSel] = useState<Sel>(null);
@@ -462,6 +498,7 @@ export function Board({
   }, [s.awaken?.seq]);
 
   const act = (a: GameAction) => {
+    if (!timerFiring.current && !s.players[actor(s)].isAI) timeouts.current = 0;
     try {
       const next = applyAction(s, a);
       lastAction.current = a;
@@ -816,15 +853,25 @@ export function Board({
   useEffect(() => {
     setLeft(s.rules.turnSeconds);
   }, [s.turn, s.rules.turnSeconds]);
+  // 시작 손패를 고르는 동안·자리 비움으로 멈춘 동안은 시간이 흐르지 않습니다
+  const [afk, setAfk] = useState(false);
+  const timeouts = useRef(0);
+  const timerFiring = useRef(false);
+  const choosingHand = !!s.players[me].mulligan && !!s.rules.core;
   useEffect(() => {
-    if (!s.rules.turnSeconds || !myTurn || handoff || s.pending) return;
+    if (!s.rules.turnSeconds || !myTurn || handoff || s.pending || afk || choosingHand) return;
     if (left <= 0) {
+      timeouts.current += 1;
+      // 두 턴 연속 시간 초과면 자리를 비운 것으로 보고 멈춥니다(AI 대전)
+      if (timeouts.current >= 2 && mode === 'ai') setAfk(true);
+      timerFiring.current = true;
       act({ type: 'endTurn' });
+      timerFiring.current = false;
       return;
     }
     const t = setTimeout(() => setLeft((x) => x - 1), 1000);
     return () => clearTimeout(t);
-  }, [left, myTurn, handoff]);
+  }, [left, myTurn, handoff, afk, choosingHand]);
 
   useEffect(() => {
     logRef.current?.scrollTo(0, logRef.current.scrollHeight);
@@ -988,6 +1035,16 @@ export function Board({
       ))}
     </div>
   );
+
+  const handItems: HandItem[] = meP.hand.map((h) => ({
+    key: h.iid,
+    card: { ...h.card, cost: style === 'tribute' ? h.card.cost : effectiveCost(s, h.card, me) },
+    dim: !myTurn || (!canPlay(s, h) && !canSet(s, h)),
+    glow: playable.has(h.iid),
+    hinted: recHand === h.iid,
+    selected: sel?.kind === 'hand' && sel.iid === h.iid,
+    badges: h.ace ? ['☆ 에이스'] : undefined,
+  }));
 
   const clickTarget = (t: TargetRef) => {
     if (!myTurn || !sel || !targets.has(key(t))) return;
@@ -1203,6 +1260,15 @@ export function Board({
   const mullOpen = core && myTurn && !handoff && !!s.players[me].mulligan && !s.pending;
   const coreOverlays = (
     <>
+      {afk && s.winner === null && (
+        <div className="modal-bg" style={{ zIndex: 75 }}>
+          <div className="modal center">
+            <h2>⏸ 잠시 멈췄어요</h2>
+            <p>두 턴 연속으로 시간이 다 돼서 판을 멈췄어요. 자리를 비운 동안 지지 않게요.</p>
+            <button className="primary big" onClick={() => { timeouts.current = 0; setAfk(false); setLeft(s.rules.turnSeconds); }}>계속하기</button>
+          </div>
+        </div>
+      )}
       {introOpen && tutInfo && (
         <div className="modal-bg tut-bg">
           <div className="modal center tut-intro">
@@ -1223,7 +1289,7 @@ export function Board({
           <div className="modal center mulligan">
             <h2>시작 손패</h2>
             <p className="small">바꾸고 싶은 카드를 누르세요. 한 번만 바꿀 수 있어요. {s.players[me].hand.some((h) => h.ace) && '☆ 표시는 에이스 카드예요.'}</p>
-            <div className="mull-hand" style={{ '--n': s.players[me].hand.length } as CSSProperties}>
+            <div className="mull-hand" style={{ '--all': s.players[me].hand.length, '--n': s.players[me].hand.length > 3 ? Math.ceil(s.players[me].hand.length / 2) : s.players[me].hand.length, '--rows': s.players[me].hand.length > 3 ? 2 : 1 } as CSSProperties}>
               {s.players[me].hand.map((h) => (
                 <div key={h.iid} className={`mull-card ${mullSel.includes(h.iid) ? 'out' : ''}`}>
                   <CardView
@@ -1273,7 +1339,23 @@ export function Board({
       <div className="modal center">
         <h2>{s.winner === 'draw' ? '무승부!' : `${s.players[s.winner].name} 승리!`}</h2>
         {tut > 0 && (s.winner === me ? <p>튜토리얼 {tut} 완료! {tut < 3 ? '다음 튜토리얼로 넘어가 보세요.' : '이제 내 사진으로 카드를 만들어 보세요.'}</p> : <p>아쉬워요. 한 번 더 해 볼까요?</p>)}
-        <button className="primary big" onClick={() => (onFinish ? onFinish(s) : onExit())}>{finishLabel ?? '대전 화면으로'}</button>
+        {(() => {
+          const mine = s.players[me];
+          const them = s.players[foe];
+          const played = s.log.filter((l) => l.startsWith(`${mine.name}: `) && /소환|사용|장착/.test(l)).length;
+          return (
+            <div className="result-stats">
+              <span>⏱ {Math.ceil(s.turn / 2)}턴</span>
+              <span>🃏 낸 카드 {played}장</span>
+              <span>⚔ 상대 리더에게 {Math.max(0, them.maxHp - Math.max(0, them.hp)) * k} 피해</span>
+              <span>❤ 내 체력 {Math.max(0, mine.hp) * k}/{mine.maxHp * k}</span>
+            </div>
+          );
+        })()}
+        <div className="row center wrap">
+          {onRematch && tut === 0 && <button className="primary big" onClick={onRematch}>🔁 같은 덱·상대로 다시 하기</button>}
+          <button className={onRematch && tut === 0 ? 'big' : 'primary big'} onClick={() => (onFinish ? onFinish(s) : onExit())}>{finishLabel ?? '대전 화면으로'}</button>
+        </div>
       </div>
     </div>
   );
@@ -1282,6 +1364,10 @@ export function Board({
     const midM = (
           <div className="midline-m">
             <div className="mid-info">
+              <span className="mid-turn">
+                턴 {Math.ceil(s.turn / 2)} · {s.players[s.current].name}
+                {s.rules.turnSeconds > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}> ⏱{left}</span>}
+              </span>
               {err ? (
                 <span className="error">{err}</span>
               ) : aiNotice && !myTurn ? (
@@ -1290,12 +1376,7 @@ export function Board({
                 <span className="hint">{pendingHint}</span>
               ) : coach || recText ? (
                 <span className="coach">💡 {recText || coach}</span>
-              ) : (
-                <span>
-                  턴 {Math.ceil(s.turn / 2)} · {s.players[s.current].name}
-                  {s.rules.turnSeconds > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}> ⏱{left}</span>}
-                </span>
-              )}
+              ) : null}
             </div>
             {selectedCard && <button onClick={() => setPeek(selectedCard)} aria-label="카드 자세히">ⓘ</button>}
             {styleButtons}
@@ -1310,24 +1391,7 @@ export function Board({
           </div>
     );
     const handM = (
-        <div className="hand-m">
-          {P.hand.length === 0 && <span className="muted small">손패 없음</span>}
-          {P.hand.map((h) => (
-            <div key={h.iid} onContextMenu={(e) => { e.preventDefault(); setPeek(h.card); }}>
-              <CardView
-                card={{ ...h.card, cost: style === 'tribute' ? h.card.cost : effectiveCost(s, h.card, me) }}
-                scale={k}
-                size="sm"
-                dim={!myTurn || (!canPlay(s, h) && !canSet(s, h))}
-                glow={playable.has(h.iid)}
-                hinted={recHand === h.iid}
-                selected={sel?.kind === 'hand' && sel.iid === h.iid}
-                onClick={() => clickHand(h.iid)}
-                badges={h.ace ? ["☆ 에이스"] : undefined}
-              />
-            </div>
-          ))}
-        </div>
+      <HandFan className="hand-m" items={handItems} size="sm" scale={k} onTap={clickHand} onPeek={setPeek} extraTerms={ruleTerms(s.rules)} />
     );
     const overlaysM = (
       <>
@@ -1395,33 +1459,27 @@ export function Board({
     if (land)
       return (
         <div className="battle-m land" style={bgStyle} ref={boardRef}>
-          <div className="col-lead">
+          <div className="l-lead foe">
             {renderLeader(foe)}
-        {s.mutators.includes('revealHand') && (
-          <div className="foe-hand-m">
-            {F.hand.map((h) => (
-              <span key={h.iid} className="tag" onClick={() => setPeek(h.card)}>{effectiveCost(s, h.card, foe)} {h.card.name}</span>
-            ))}
+            {s.mutators.includes('revealHand') && (
+              <div className="foe-hand-m">
+                {F.hand.map((h) => (
+                  <span key={h.iid} className="tag" onClick={() => setPeek(h.card)}>{effectiveCost(s, h.card, foe)} {h.card.name}</span>
+                ))}
+              </div>
+            )}
           </div>
-        )}
-            <div className="flex1" />
-            {renderLeader(me)}
-          </div>
-          <div className="field-m">
-            {renderField(foe)}
-            <div className="field-gap" />
-            {renderField(me)}
-          </div>
-          <div className="col-side">
-            {midM}
-            {handM}
-          </div>
+          <div className="l-field foe">{renderField(foe)}</div>
+          <div className="l-tools">{midM}</div>
+          <div className="l-lead me">{renderLeader(me)}</div>
+          <div className="l-field me">{renderField(me)}</div>
+          <div className="l-hand">{handM}</div>
           {overlaysM}
           {winnerModal}
           {coreOverlays}
-      {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
-      {diceToast}
-      {clashTags}
+          {saveMsg && <div className="save-toast" role="status">{saveMsg}</div>}
+          {diceToast}
+          {clashTags}
         </div>
       );
     return (
@@ -1480,28 +1538,11 @@ export function Board({
           {sel && <button onClick={() => setSel(null)}>취소</button>}
           {err && <span className="error">{err}</span>}
           {aiNotice && <span className="notice small">{aiNotice}</span>}
-          {(coach || recText) && <span className="coach">💡 {coach}{recText && <b> {recText}</b>}</span>}
+          {(coach || recText) && <span className="coach">💡 {recText ? <b>{recText}</b> : coach}</span>}
         </div>
         {renderField(me)}
         {renderLeader(me)}
-        <div className="hand">
-          {P.hand.map((h) => (
-            <div key={h.iid} style={{ display: 'contents' }} onContextMenu={(e) => { e.preventDefault(); setPeek(h.card); }}>
-            <CardView
-              key={h.iid}
-              card={{ ...h.card, cost: style === 'tribute' ? h.card.cost : effectiveCost(s, h.card, me) }}
-                scale={k}
-              size="md"
-              dim={!myTurn || (!canPlay(s, h) && !canSet(s, h))}
-              glow={playable.has(h.iid)}
-              hinted={recHand === h.iid}
-              selected={sel?.kind === 'hand' && sel.iid === h.iid}
-              onClick={() => clickHand(h.iid)}
-                badges={h.ace ? ["☆ 에이스"] : undefined}
-            />
-            </div>
-          ))}
-        </div>
+        <HandFan className="hand" items={handItems} size="md" scale={k} onTap={clickHand} onPeek={setPeek} extraTerms={ruleTerms(s.rules)} />
       </div>
       <div className="battle-side">
         <button className={`primary big end-turn ${nothingLeft || rec?.type === 'endTurn' ? 'glow' : ''}`} disabled={!myTurn || !!s.pending} onClick={() => act({ type: 'endTurn' })}>
@@ -1525,6 +1566,7 @@ export function Board({
         <div className="log" ref={logRef}>
           {logLines}
         </div>
+        <p className="muted small side-tip">카드에 마우스를 올리면 크게 보이고, 우클릭하면 상세를 열어요. 기록 줄을 누르면 그 카드를 봐요.</p>
         <div className="row">
           {!persist && <button disabled={s.winner !== null} onClick={saveNow}>💾 저장</button>}
           <button onClick={onExit} title="자동 저장돼서 나중에 이어할 수 있어요">{tut > 0 ? '나가기' : persist ? '지도로' : '나가기'}</button>

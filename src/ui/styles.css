@@ -793,3 +793,78 @@ body.in-battle footer { display: none; }
   .battle-m:not(.land) { --uh: clamp(80px, min(calc((100vw - 60px) / 5 * 1.5), calc((100dvh - 200px) / 3.2)), 230px); }
   .battle-m:not(.land) .board-row.field { grid-template-columns: repeat(var(--cols), auto); }
 }
+
+/* ───── v0.24: 손패 겹쳐 펼치기(화면 폭 안에 전부) */
+.hand-fan { position: relative; display: flex !important; flex-wrap: nowrap !important; justify-content: center; align-items: flex-end; gap: 0 !important;
+  width: 100%; max-width: 100%; overflow: visible !important; touch-action: none; user-select: none; -webkit-user-select: none; box-sizing: border-box; padding: 12px 6px 2px; }
+.hand-slot { flex: none; position: relative; transition: transform 0.12s ease-out; cursor: pointer; }
+.hand-slot + .hand-slot { margin-left: min(6px, calc((100% - var(--n) * var(--hw, 96px)) / (var(--n) - 1))); }
+.hand-slot.lift { transform: translateY(-16%) scale(1.06); }
+.hand-slot .card { box-shadow: -3px 0 8px #0008; }
+.hand-count { position: absolute; left: 6px; top: -4px; z-index: 60; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); pointer-events: none; }
+.hand-empty { align-self: center; }
+.battle-m .hand-fan { --hw: var(--uw); height: calc(var(--uh) + 16px); }
+.battle.fit .hand-fan { --hw: calc(var(--uh) * 0.787); margin-top: 0; }
+/* 누르고 훑을 때 크게 미리보기(키워드 설명 포함) */
+.hand-preview { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -55%); z-index: 80; pointer-events: none; filter: drop-shadow(0 10px 30px #000c); }
+.hand-preview .card-detail { width: auto; max-width: none; }
+.hand-preview .card-lg { --ph: clamp(200px, calc(100dvh - 230px), 380px); height: var(--ph); width: calc(var(--ph) * 2 / 3); font-size: calc(var(--ph) * 0.0359); }
+.hand-preview .card-terms { width: calc(var(--ph, 380px) * 2 / 3); }
+/* 키워드·용어 설명을 처음부터 펼쳐 보여 줌 */
+.term-list { list-style: none; margin: 0; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.4; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.term-row .term-chip { display: inline-block; padding: 0 7px; border: 1px solid var(--line); margin-right: 2px; }
+.peek .card-terms { max-height: none; }
+
+/* ───── v0.24: 휴대폰 가로 — 상대 위, 나 아래, 손패 맨 아래 */
+.battle-m.land {
+  --uh: clamp(52px, min(calc((100dvh - 26px) / 2.9), calc((100vw - 38vw - 40px) / 5 * 1.5)), 150px);
+  --hh: calc(100dvh - 2 * var(--uh) - 22px);
+  display: grid; gap: 4px 6px;
+  grid-template-columns: clamp(118px, 19vw, 200px) minmax(0, 1fr) clamp(108px, 17vw, 190px);
+  grid-template-rows: var(--uh) var(--uh) minmax(0, 1fr);
+}
+.land .l-lead { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.land .l-lead.foe { grid-column: 1; grid-row: 1; }
+.land .l-lead.me { grid-column: 1; grid-row: 2; justify-content: flex-end; }
+.land .l-field { grid-column: 2; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.land .l-field.foe { grid-row: 1; }
+.land .l-field.me { grid-row: 2; }
+.land .l-tools { grid-column: 3; grid-row: 1 / 3; min-width: 0; min-height: 0; display: flex; }
+.land .l-tools .midline-m { flex: 1; flex-direction: row; flex-wrap: wrap; align-content: space-between; height: 100%; gap: 4px; }
+.land .l-tools .mid-info { flex-basis: 100%; white-space: normal; display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.land .l-tools .end-turn { flex-basis: 100%; margin-left: 0; padding: 10px 6px; font-size: 1em; }
+.land .l-hand { grid-column: 1 / 4; grid-row: 3; min-height: 0; display: flex; align-items: flex-end; }
+.land .l-hand .hand-fan { --uh: var(--hh); --uw: calc(var(--hh) * 2 / 3); height: 100%; padding-top: 8px; }
+.land .l-hand .card-sm { width: var(--uw); height: var(--uh); font-size: calc(var(--uh) * 0.082); }
+.land .leader { padding: 3px 6px; }
+.mid-turn { white-space: nowrap; }
+.midline-m .mid-info { display: flex; align-items: center; gap: 6px; }
+.midline-m .mid-info .coach { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.land .midline-m .mid-info .coach { white-space: normal; }
+.land .l-hand .hand-fan { justify-content: center; gap: 0; }
+/* 능력이 3줄 이상인 카드: 글자를 줄이고 종류 줄을 숨겨 이름·능력이 겹치거나 잘리지 않게 */
+.card-md.dense .card-info { max-height: 74%; padding-top: 1.6em; }
+.card-md.dense .card-type { display: none; }
+.card-md.dense .card-text { font-size: 0.88em; line-height: 1.2; }
+.side-tip { margin: 4px 0; font-size: 0.75em; }
+@media (orientation: landscape) and (max-height: 600px) {
+  .hand-preview { top: 6px; transform: translateX(-50%); }
+  .hand-preview .card-detail { flex-direction: row; align-items: flex-start; gap: 10px; }
+  .hand-preview .card-lg { --ph: min(calc(100dvh - 12px), 400px); }
+  .hand-preview .card-terms { width: min(250px, 34vw); }
+}
+.result-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; margin: 6px 0 12px; font-size: 0.95em; }
+.battle.fit .midline .coach { max-width: none; white-space: normal; overflow: visible; }
+/* 시작 손패: 세로 화면은 4장 이상이면 두 줄로 크게 */
+.mulligan .mull-hand { flex-wrap: wrap; max-width: calc(var(--n) * (var(--ch) * 2 / 3 + 10px)); margin-left: auto; margin-right: auto; }
+.mulligan .card-md { --ch: max(110px, min(calc((100dvh - 230px) / var(--rows, 1)), 225px, calc((100vw - 72px - (var(--n, 4) - 1) * 10px) / var(--n, 4) * 1.5))); }
+@media (orientation: landscape) and (max-height: 600px) {
+  .mulligan .mull-hand { flex-wrap: nowrap; max-width: none; }
+  .mulligan .card-md { --ch: max(96px, min(calc(100dvh - 150px), 225px, calc((100vw - 72px - (var(--all, 4) - 1) * 10px) / var(--all, 4) * 1.5))); }
+}
+@media (orientation: landscape) and (min-height: 601px) {
+  .mulligan .mull-hand { flex-wrap: nowrap; max-width: none; }
+  .mulligan .card-md { --ch: max(110px, min(calc(100dvh - 230px), 225px, calc((100vw - 72px - (var(--all, 4) - 1) * 10px) / var(--all, 4) * 1.5))); }
+}
+/* 메뉴: 누른 뒤 마우스·손가락이 남아도 테두리가 두 개 보이지 않게 */
+nav button:hover:not(:disabled):not(.on) { border-color: transparent; background: #ffffff12; }

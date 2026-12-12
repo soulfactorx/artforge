@@ -27,7 +27,7 @@ describe('설계 2.0 코어 대전', () => {
       }
       expect(legalActions(s).some((a) => a.type === 'skill')).toBe(false);
       expect(s.players[s.current].hand.length).toBe(3); // 선공은 첫 턴에 뽑지 않음
-      expect(s.players[1 - s.current].hand.length).toBe(4 + 1); // + 여명석
+      expect(s.players[1 - s.current].hand.length).toBe(5 + 1); // 후공 5장 + 여명석
     }
   });
 

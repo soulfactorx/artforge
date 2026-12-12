@@ -16,8 +16,8 @@ const SPECS: Spec[] = [
   { id: 'tiger', name: '석양 호랑이', emoji: '🐯', cat: 'beast', el: 'fire', cost: 4, kw: ['charge'], agg: 0.6, tags: ['동물', '산'], flavor: '노을이 지면 사냥이 시작된다.' },
   { id: 'grill_cook', name: '불판 요리사', emoji: '🧑‍🍳', cat: 'character', el: 'fire', cost: 3, fx: [fx('damage', 'chosenEnemyUnit', 2)], agg: 0.5, tags: ['사람', '음식'], flavor: '고기는 한 번만 뒤집는다.' },
   { id: 'firework', name: '불꽃놀이', emoji: '🎆', cat: 'spell', el: 'fire', cost: 2, fx: [fx('damage', 'chosenEnemy', 2), fx('damage', 'enemyLeader', 2)], rarity: R, tags: ['불', '하늘'], flavor: '펑, 하고 여름이 터진다.' },
-  { id: 'bonfire', name: '모닥불', emoji: '🪵', cat: 'spell', el: 'fire', cost: 1, fx: [fx('damage', 'chosenEnemy', 2)], rarity: 'common', tags: ['불', '여행'], flavor: '둘러앉으면 이야기가 나온다.' },
-  { id: 'volcano', name: '화산 폭발', emoji: '🌋', cat: 'spell', el: 'fire', cost: 5, fx: [fx('damage', 'allEnemyUnits', 2), fx('damage', 'enemyLeader', 4)], rarity: R, tags: ['불', '산'], flavor: '산이 참았던 숨을 내쉰다.' },
+  { id: 'bonfire', name: '모닥불', emoji: '🪵', cat: 'spell', el: 'fire', cost: 1, fx: [fx('damage', 'chosenEnemyUnit', 2)], rarity: 'common', tags: ['불', '여행'], flavor: '둘러앉으면 이야기가 나온다.' },
+  { id: 'volcano', name: '화산 폭발', emoji: '🌋', cat: 'spell', el: 'fire', cost: 4, fx: [fx('damage', 'allEnemyUnits', 2), fx('damage', 'enemyLeader', 2)], rarity: R, tags: ['불', '산'], flavor: '산이 참았던 숨을 내쉰다.' },
   { id: 'dragon', name: '축제의 용', emoji: '🐉', cat: 'beast', el: 'fire', cost: 6, kw: ['charge'], fx: [fx('damage', 'allEnemyUnits', 1)], agg: 0.6, rarity: L, tags: ['불', '하늘'], flavor: '등불 행렬 끝에서 진짜가 나타났다.' },
   { id: 'ramen', name: '한밤의 라면', emoji: '🍜', cat: 'spell', el: 'fire', cost: 3, fx: [fx('draw', 'none', 2), fx('damage', 'randomEnemy', 3)], rarity: R, tags: ['음식', '밤'], flavor: '자정에 먹으면 두 배 맛있다.' },
   // ── 해류: 드로우와 방벽, 단단한 몸
@@ -29,7 +29,7 @@ const SPECS: Spec[] = [
   { id: 'diver', name: '심해 잠수부', emoji: '🤿', cat: 'character', el: 'water', cost: 4, fx: [fx('draw', 'none', 1)], agg: 0.45, tags: ['사람', '바다'], flavor: '바닥에서 본 하늘을 기억한다.' },
   { id: 'surf', name: '파도 타기', emoji: '🏄', cat: 'spell', el: 'water', cost: 2, fx: [fx('damage', 'chosenEnemyUnit', 2), fx('draw', 'none', 1)], rarity: R, tags: ['바다', '여행'], flavor: '넘어지는 것까지 연습이다.' },
   { id: 'shower', name: '소나기', emoji: '🌧️', cat: 'spell', el: 'water', cost: 3, fx: [fx('damage', 'allEnemyUnits', 1), fx('draw', 'none', 2)], rarity: R, tags: ['비', '하늘'], flavor: '우산이 없을 때만 온다.' },
-  { id: 'whale', name: '등대 너머 고래', emoji: '🐋', cat: 'beast', el: 'water', cost: 7, kw: ['guard'], fx: [fx('heal', 'myLeader', 6), fx('draw', 'none', 1)], agg: 0.35, rarity: L, tags: ['바다', '동물'], flavor: '숨 한 번에 바다가 출렁인다.' },
+  { id: 'whale', name: '등대 너머 고래', emoji: '🐋', cat: 'beast', el: 'water', cost: 7, kw: ['guard'], fx: [fx('heal', 'myLeader', 4)], agg: 0.45, rarity: L, tags: ['바다', '동물'], flavor: '숨 한 번에 바다가 출렁인다.' },
   { id: 'conch', name: '소라 껍데기', emoji: '🐚', cat: 'equipment', el: 'water', cost: 1, kw: ['barrier'], agg: 0.5, tags: ['바다', '장난감'], flavor: '귀에 대면 파도 소리가 난다.' },
   // ── 숲: 토큰과 버프, 수호
   { id: 'sprout', name: '새싹', emoji: '🌱', cat: 'beast', el: 'forest', cost: 1, agg: 0.35, tags: ['식물', '숲'], flavor: '물만 주면 쑥쑥.' },
@@ -39,7 +39,7 @@ const SPECS: Spec[] = [
   { id: 'deer', name: '안개숲 사슴', emoji: '🦌', cat: 'beast', el: 'forest', cost: 3, fx: [fx('heal', 'myLeader', 4)], agg: 0.45, tags: ['동물', '숲'], flavor: '사슴이 지나간 길은 안개가 걷힌다.' },
   { id: 'bear', name: '꿀단지 곰', emoji: '🐻', cat: 'beast', el: 'forest', cost: 5, kw: ['guard'], agg: 0.4, tags: ['동물', '음식'], flavor: '꿀만 있으면 순하다.' },
   { id: 'farmer', name: '텃밭 농부', emoji: '👩‍🌾', cat: 'character', el: 'forest', cost: 3, fx: [fx('buff', 'chosenAllyUnit', 1, { amount2: 1 })], agg: 0.45, tags: ['사람', '식물'], flavor: '흙을 만지면 마음이 편해진다.' },
-  { id: 'kimbap', name: '할머니 김밥', emoji: '🍙', cat: 'spell', el: 'forest', cost: 2, fx: [fx('buff', 'chosenAllyUnit', 1, { amount2: 2 }), fx('heal', 'myLeader', 4)], rarity: R, tags: ['음식', '여행'], flavor: '한 줄이면 하루가 든든.' },
+  { id: 'kimbap', name: '할머니 김밥', emoji: '🍙', cat: 'spell', el: 'forest', cost: 2, fx: [fx('buff', 'chosenAllyUnit', 1, { amount2: 1 }), fx('heal', 'myLeader', 4)], rarity: R, tags: ['음식', '여행'], flavor: '한 줄이면 하루가 든든.' },
   { id: 'old_tree', name: '정자나무', emoji: '🌳', cat: 'beast', el: 'forest', cost: 6, kw: ['guard'], fx: [death(fx('summon', 'none', 2, { amount2: 1, amount3: 1 }))], agg: 0.35, rarity: L, tags: ['식물', '마을'], flavor: '마을의 그늘을 지켜 온 400년.' },
   { id: 'flower_fest', name: '꽃밭 축제', emoji: '🌷', cat: 'spell', el: 'forest', cost: 4, fx: [fx('buff', 'allAllyUnits', 1, { amount2: 1 }), fx('heal', 'myLeader', 6)], rarity: R, tags: ['꽃', '축제'], flavor: '모두가 머리에 꽃을 꽂았다.' },
   // ── 광휘: 회복과 방벽
@@ -62,7 +62,7 @@ const SPECS: Spec[] = [
   { id: 'vampire', name: '흡혈 백작', emoji: '🧛', cat: 'character', el: 'shadow', cost: 5, kw: ['lifesteal'], fx: [fx('damage', 'enemyLeader', 2)], agg: 0.55, tags: ['사람', '밤'], flavor: '토마토 주스로 참는 중.' },
   { id: 'blackout', name: '정전', emoji: '🌑', cat: 'spell', el: 'shadow', cost: 4, fx: [fx('destroy', 'chosenEnemyUnit', 1)], rarity: R, tags: ['밤'], flavor: '불이 다시 켜지면 하나가 없다.' },
   { id: 'curtain', name: '검은 커튼', emoji: '🎭', cat: 'spell', el: 'shadow', cost: 2, fx: [fx('damage', 'chosenEnemyUnit', 3)], rarity: 'common', tags: ['밤', '집'], flavor: '막이 내리면 끝이다.' },
-  { id: 'eclipse', name: '일식', emoji: '🌘', cat: 'spell', el: 'shadow', cost: 7, fx: [fx('damage', 'allEnemyUnits', 3), fx('damage', 'enemyLeader', 3), fx('draw', 'none', 1)], rarity: L, tags: ['밤', '하늘'], flavor: '한낮에 별이 보였다.' },
+  { id: 'eclipse', name: '일식', emoji: '🌘', cat: 'spell', el: 'shadow', cost: 5, fx: [fx('damage', 'allEnemyUnits', 2), fx('damage', 'enemyLeader', 2), fx('draw', 'none', 1)], rarity: L, tags: ['밤', '하늘'], flavor: '한낮에 별이 보였다.' },
   { id: 'spider', name: '창가 거미', emoji: '🕷️', cat: 'beast', el: 'shadow', cost: 3, fx: [death(fx('damage', 'randomEnemy', 3))], agg: 0.45, tags: ['밤', '집'], flavor: '아침마다 새 그물을 짠다.' },
   // ── 무색: 어디에나 어울리는 카드
   { id: 'paper_crane', name: '종이학', emoji: '🕊️', cat: 'beast', el: 'neutral', cost: 1, agg: 0.6, tags: ['새', '장난감'], flavor: '천 마리 접으면 소원이 이뤄진다.' },
@@ -95,13 +95,13 @@ const deck = (id: string, name: string, leaderId: string, aceId: string, list: [
 export const STARTER_DECKS: (Deck & { description: string })[] = [
   {
     ...deck('animals', '동물 친구들', 'gardener', 'tiger', [
-      ['fox', 2], ['crab', 2], ['otter', 2], ['gulls', 2], ['rabbit', 2], ['hedgehog', 2], ['dolphin', 2], ['deer', 2], ['tiger', 2], ['bear', 1], ['whale', 1],
+      ['fox', 2], ['swan', 2], ['rabbit', 2], ['hedgehog', 2], ['otter', 1], ['unicorn', 1], ['dolphin', 2], ['farmer', 2], ['tiger', 2], ['flower_fest', 2], ['bear', 1], ['whale', 1],
     ]),
-    description: '소환수를 깔고 [동물]·[바다] 함께 효과로 판을 채웁니다. 에이스는 석양 호랑이.',
+    description: '소환수를 깔고 [동물] 함께 효과와 꽃밭 축제로 판을 키웁니다. 에이스는 석양 호랑이.',
   },
   {
     ...deck('magic', '마법 여행', 'magician', 'diver', [
-      ['chili', 2], ['baby_angel', 2], ['grill_cook', 2], ['farmer', 2], ['diver', 2], ['bonfire', 2], ['surf', 2], ['kimbap', 2], ['instant_photo', 2], ['volcano', 1], ['eclipse', 1],
+      ['chili', 2], ['baby_angel', 2], ['grill_cook', 2], ['farmer', 2], ['diver', 2], ['lucky_coin', 2], ['surf', 2], ['kimbap', 2], ['instant_photo', 2], ['shower', 1], ['eclipse', 1],
     ]),
     description: '캐릭터와 마법으로 상대 유닛을 정리하며 나아갑니다. 에이스는 심해 잠수부.',
   },
