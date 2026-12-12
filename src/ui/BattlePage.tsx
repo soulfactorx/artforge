@@ -445,7 +445,9 @@ export function Board({
   const [sel, setSel] = useState<Sel>(null);
   const [err, setErr] = useState('');
   const [handoff, setHandoff] = useState(mode === 'hotseat');
-  const [left, setLeft] = useState(s.rules.turnSeconds);
+  // AI 대전은 시간 제한 없이 천천히 둘 수 있게 합니다(사람끼리 대전에서만 턴 타이머)
+  const turnSec = s.players.some((p) => p.isAI) ? 0 : s.rules.turnSeconds;
+  const [left, setLeft] = useState(turnSec);
   const logRef = useRef<HTMLDivElement>(null);
   const mobile = useMedia('(max-width: 800px), (max-height: 520px), (orientation: portrait) and (max-width: 1100px)');
   const land = useMedia('(orientation: landscape) and (max-height: 520px)');
@@ -851,15 +853,15 @@ export function Board({
 
   // 턴 타이머
   useEffect(() => {
-    setLeft(s.rules.turnSeconds);
-  }, [s.turn, s.rules.turnSeconds]);
+    setLeft(turnSec);
+  }, [s.turn, turnSec]);
   // 시작 손패를 고르는 동안·자리 비움으로 멈춘 동안은 시간이 흐르지 않습니다
   const [afk, setAfk] = useState(false);
   const timeouts = useRef(0);
   const timerFiring = useRef(false);
   const choosingHand = !!s.players[me].mulligan && !!s.rules.core;
   useEffect(() => {
-    if (!s.rules.turnSeconds || !myTurn || handoff || s.pending || afk || choosingHand) return;
+    if (!turnSec || !myTurn || handoff || s.pending || afk || choosingHand) return;
     if (left <= 0) {
       timeouts.current += 1;
       // 두 턴 연속 시간 초과면 자리를 비운 것으로 보고 멈춥니다(AI 대전)
@@ -1379,7 +1381,7 @@ export function Board({
           <div className="modal center">
             <h2>⏸ 잠시 멈췄어요</h2>
             <p>두 턴 연속으로 시간이 다 돼서 판을 멈췄어요. 자리를 비운 동안 지지 않게요.</p>
-            <button className="primary big" onClick={() => { timeouts.current = 0; setAfk(false); setLeft(s.rules.turnSeconds); }}>계속하기</button>
+            <button className="primary big" onClick={() => { timeouts.current = 0; setAfk(false); setLeft(turnSec); }}>계속하기</button>
           </div>
         </div>
       )}
@@ -1480,7 +1482,7 @@ export function Board({
             <div className="mid-info">
               <span className="mid-turn">
                 턴 {Math.ceil(s.turn / 2)} · {s.players[s.current].name}
-                {s.rules.turnSeconds > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}> ⏱{left}</span>}
+                {turnSec > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}> ⏱{left}</span>}
               </span>
               {err ? (
                 <span className="error">{err}</span>
@@ -1645,7 +1647,7 @@ export function Board({
         {renderField(foe)}
         <div className="midline">
           <span>턴 {Math.ceil(s.turn / 2)} · {s.players[s.current].name} 차례</span>
-          {s.rules.turnSeconds > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}>⏱ {left}s</span>}
+          {turnSec > 0 && myTurn && <span className={left <= 15 ? 'warn' : ''}>⏱ {left}s</span>}
           {s.mutators.length > 0 && (
             <span className="mutators">
               {s.mutators.map((m) => (
