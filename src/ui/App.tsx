@@ -16,14 +16,15 @@ import { HowToPage } from './HowToPage';
 import { PlayersPage } from './PlayersPage';
 import { ModelsPage } from './ModelsPage';
 import { RulesPage } from './RulesPage';
+import { SquadPage } from './SquadPage';
 import { InstallButton } from './InstallButton';
 import { getSettings, useSettings } from '../store/settings';
 import { setDesignProfile } from '../engine/designer';
 
-export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'adventure' | 'rules' | 'models' | 'guide' | 'howto' | 'players' | 'settings';
+export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'adventure' | 'rules' | 'models' | 'guide' | 'howto' | 'players' | 'settings' | 'squad';
 
 /** 실험실을 켜야 보이는 메뉴 */
-const LAB_PAGES: Page[] = ['rules', 'adventure'];
+const LAB_PAGES: Page[] = ['rules', 'adventure', 'squad'];
 
 const NAV: { id: Page; label: string }[] = [
   { id: 'home', label: '홈' },
@@ -33,6 +34,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: 'decks', label: '덱' },
   { id: 'battle', label: '대전' },
   { id: 'adventure', label: '모험' },
+  { id: 'squad', label: '진형 대전' },
   { id: 'players', label: '플레이어' },
   { id: 'rules', label: '규칙' },
   { id: 'models', label: 'AI 모델' },
@@ -116,6 +118,7 @@ export function App() {
         {page === 'battle' && <BattlePage go={setPage} />}
         {page === 'adventure' && lab && <AdventurePage go={setPage} />}
         {page === 'rules' && lab && <RulesPage />}
+        {page === 'squad' && lab && <SquadPage />}
         {page === 'models' && <ModelsPage />}
         {page === 'guide' && <GuidePage />}
         {page === 'howto' && <HowToPage go={setPage} />}
@@ -158,6 +161,11 @@ function Home({ go }: { go: (p: Page) => void }) {
         {getSettings().lab && (
           <button onClick={() => go('adventure')}>
             <span>🧪</span> 모험하기<small>실험실 · 갈림길 지도 · 사건 · 보스</small>
+          </button>
+        )}
+        {getSettings().lab && (
+          <button onClick={() => go('squad')}>
+            <span>🧪</span> 진형 대전<small>실험실 · 리더 없이 3줄 진형</small>
           </button>
         )}
       </div>
