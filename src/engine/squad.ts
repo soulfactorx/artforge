@@ -23,6 +23,32 @@ export const STANCE_ICON: Record<Stance, string> = { melee: '⚔️', ranged: '�
 export const ROW_LABEL = ['전열', '중열', '후열'] as const;
 
 export interface SquadRules {
+  /** mixed: 캐릭터·소환수·장비·마법을 섞는 덱. characters: 덱 전체가 캐릭터(합체로 진화) */
+  deckMode: 'mixed' | 'characters';
+  /** 합체: 필드의 내 캐릭터 위에 손패 캐릭터를 겹쳐 냄 */
+  merge: boolean;
+  /** 에테르 없음: 코스트와 상관없이 낼 수 있고, 대신 턴당 낼 수 있는 장수로 조절 */
+  noEther: boolean;
+  /** noEther일 때 내 턴에 낼 수 있는 카드 장수(소환·합체·장비·마법 모두 포함) */
+  playsPerTurn: number;
+  /** noEther일 때 이 코스트 이상 캐릭터는 빈칸에 못 내고 합체로만 나옴(0이면 끔) */
+  mergeOnlyCost: number;
+  /** 합체하면 체력을 모두 회복 */
+  mergeHeal: boolean;
+  /** noEther일 때 합체는 턴당 장수에 세지 않음 */
+  mergeFree: boolean;
+  /** 합체할 때 코스트 할인(최소 1) */
+  mergeDiscount: number;
+  /** 겹친 카드 스탯을 더하는 비율 */
+  mergeStatRate: number;
+  /** 최대 합체 단계(1 진화, 2 각성) */
+  mergeMaxStage: number;
+  /** 각성(마지막 단계)할 때 추가 공격력/체력 */
+  awakenBonus: number;
+  /** 겹치는 카드 코스트가 아래 카드 이상이어야 함 */
+  mergeAscending: boolean;
+  /** 합체 후 키워드 최대 개수 */
+  mergeKeywordCap: number;
   /** empty: 빈 전장에서 시작(첫 캐릭터를 낸 뒤 필드 캐릭터 0명이면 패배). party: 시작 파티가 깔린 채 시작 */
   startMode: 'empty' | 'party';
   /** empty: 시작 손패에 보장하는 캐릭터 수 */
@@ -70,6 +96,19 @@ export interface SquadRules {
 }
 
 export const SQUAD_RULES: SquadRules = {
+  deckMode: 'mixed',
+  merge: false,
+  noEther: false,
+  playsPerTurn: 1,
+  mergeOnlyCost: 0,
+  mergeFree: false,
+  mergeHeal: false,
+  mergeDiscount: 0,
+  mergeStatRate: 1,
+  mergeMaxStage: 2,
+  awakenBonus: 1,
+  mergeAscending: true,
+  mergeKeywordCap: 3,
   startMode: 'empty',
   openingChars: 2,
   fieldDeadline: 3,
@@ -108,6 +147,18 @@ export function stanceOf(card: Card): Stance {
   return 'melee';
 }
 
+/** 캐릭터 덱 + 합체 규칙: 에테르 없이 턴당 2장, 캐릭터 체력 +2, 손패 지침 없음 */
+export const SQUAD_CHAR_RULES: SquadRules = {
+  ...SQUAD_RULES,
+  deckMode: 'characters',
+  merge: true,
+  noEther: true,
+  playsPerTurn: 2,
+  charHealthBonus: 2,
+  holdPenalty: 0,
+  mergeHeal: true,
+};
+
 export type SquadPlayerId = 0 | 1;
 
 export interface SquadUnit {
@@ -128,6 +179,9 @@ export interface SquadUnit {
   growthLeft: number;
   /** 시작 파티: 등장 효과를 내 첫 턴 시작에 발동 */
   party?: boolean;
+  /** 합체 단계(0 기본, 1 진화, 2 각성)와 아래에 겹쳐진 카드들 */
+  stage?: number;
+  stack?: Card[];
 }
 
 export interface SquadHand {
@@ -153,6 +207,8 @@ export interface SquadPlayer {
   fielded: boolean;
   /** 지금까지 시작한 내 턴 수 */
   turns: number;
+  /** 이번 턴에 낸 카드 장수(에테르 없음 규칙) */
+  plays?: number;
 }
 
 export interface SquadStats {
@@ -160,6 +216,7 @@ export interface SquadStats {
   attacks: Record<Stance, number>;
   damage: Record<Stance, number>;
   spellsCast: number;
+  merges?: number;
   /** 공격할 수 있는 유닛이었는데 닿는 대상이 없던 횟수(턴 시작 기준) */
   noReach: number;
   suddenDeath: boolean;
@@ -184,6 +241,8 @@ export type SquadSlot = { row: number; index: number };
 export type SquadAction =
   | { type: 'play'; iid: string; slot?: SquadSlot; target?: string; caster?: string }
   | { type: 'attack'; uid: string; target: string }
+  /** 합체: 손패 캐릭터(iid)를 필드의 내 캐릭터(onto) 위에 겹쳐 냄 */
+  | { type: 'merge'; iid: string; onto: string; target?: string }
   | { type: 'endTurn' };
 
 export interface SquadSetup {
@@ -233,7 +292,8 @@ export function validateSquadDeck(cards: Card[], rules: SquadRules = SQUAD_RULES
   const out: string[] = [];
   if (cards.length !== rules.deckSize) out.push(`덱은 ${rules.deckSize}장이어야 해요 (지금 ${cards.length}장)`);
   const chars = cards.filter((c) => c.category === 'character').length;
-  if (chars < rules.minCharacters) out.push(`캐릭터가 ${rules.minCharacters}장 이상 필요해요 (지금 ${chars}장)`);
+  if (rules.deckMode === 'characters' && chars < cards.length) out.push('캐릭터 덱에는 캐릭터 카드만 넣을 수 있어요');
+  else if (chars < rules.minCharacters) out.push(`캐릭터가 ${rules.minCharacters}장 이상 필요해요 (지금 ${chars}장)`);
   const count = new Map<string, number>();
   for (const c of cards) count.set(c.id, (count.get(c.id) ?? 0) + 1);
   for (const [id, n] of count) if (n > rules.copies) out.push(`${cards.find((c) => c.id === id)!.name}은(는) ${rules.copies}장까지`);
@@ -411,15 +471,17 @@ function startTurn(s: SquadState) {
   s.turn += 1;
   const p = s.players[s.current];
   p.turns += 1;
+  p.plays = 0;
   p.maxEther = Math.min(s.rules.maxEther, p.maxEther + 1);
   p.ether = p.maxEther;
   if (s.turn > 1) draw(s, p);
   const sd = s.rules.suddenDeathTurn;
-  if (sd > 0 && s.turn >= sd) {
+  // 결전: 라운드마다(선공 턴 시작) 양쪽 캐릭터 전원이 같은 피해(선후공 공평하게)
+  if (sd > 0 && s.turn >= sd && s.current === s.first) {
     const n = 1 + Math.floor((s.turn - sd) / 2);
     s.stats.suddenDeath = true;
-    log(s, `결전: ${p.name}의 캐릭터 전원 피해 ${n}`);
-    for (const u of characters(p)) hurt(s, u, n);
+    log(s, `결전: 양쪽 캐릭터 전원 피해 ${n}`);
+    for (const q of s.players) for (const u of characters(q)) hurt(s, u, n);
   }
   // 시작 파티의 등장 효과는 내 첫 턴 시작에 발동(대상은 무작위)
   for (const u of squadUnits(p)) {
@@ -453,7 +515,7 @@ function endTurn(s: SquadState) {
   // 낼 수 있는 캐릭터를 아껴 두면 지침
   if (s.rules.holdPenalty > 0 && emptySlots(p).length) {
     for (const h of p.hand) {
-      if (h.card.category !== 'character' || h.card.cost > p.maxEther) continue;
+      if (h.card.category !== 'character' || (s.rules.noEther ? playsLeft(s, p) <= 0 : h.card.cost > p.maxEther)) continue;
       h.wear = (h.wear ?? 0) + 1;
       const w = wearOf(s, h);
       log(s, `${p.name}: 손에서 기다린 ${h.card.name}이(가) 지침(공격력 -${w.attack}, 체력 -${w.health})`);
@@ -787,14 +849,95 @@ export function squadPlayTargets(s: SquadState, card: Card): string[] {
 
 export function canSquadPlay(s: SquadState, h: SquadHand): boolean {
   const p = s.players[s.current];
-  if (s.winner !== null || h.card.cost > p.ether) return false;
-  if (isUnit(h.card.category)) return emptySlots(p).length > 0;
+  if (s.winner !== null || payCost(s, h.card) > p.ether) return false;
+  if (h.card.source !== 'token' && playsLeft(s, p) <= 0) return false;
+  if (isUnit(h.card.category)) return emptySlots(p).length > 0 && !(s.rules.noEther && s.rules.mergeOnlyCost > 0 && h.card.category === 'character' && h.card.cost >= s.rules.mergeOnlyCost);
   if (h.card.category === 'equipment') return characters(p).length > 0;
   // 마법: 시전할 캐릭터가 있어야 하고(여명석 같은 토큰은 예외), 대상 지정이면 대상이 있어야 함
   if (h.card.source !== 'token' && casters(s, s.current).length === 0) return false;
   const e = h.card.effects.find((x) => needsChoice(x));
   if (e) return squadChoiceTargets(s, s.current, e).length > 0;
   return true;
+}
+
+// ───────────────────────── 합체
+
+/** 흔해서 합체 조건으로 치지 않는 태그 */
+const COMMON_TAGS = new Set(['사람']);
+
+/** 두 카드가 합체할 수 있는 짝인지: 같은 속성, 한쪽이 무색, 또는 (흔한 태그 말고) 같은 태그 */
+export function mergeMatch(base: Card, top: Card): boolean {
+  if (base.element === top.element || base.element === 'neutral' || top.element === 'neutral') return true;
+  return base.tags.some((t) => !COMMON_TAGS.has(t) && top.tags.includes(t));
+}
+
+export const mergeCost = (s: SquadState, card: Card) => (s.rules.noEther ? 0 : Math.max(1, card.cost - s.rules.mergeDiscount));
+
+/** 에테르 없음 규칙: 이번 턴에 더 낼 수 있는지 */
+export const playsLeft = (s: SquadState, p: SquadPlayer) => (s.rules.noEther ? s.rules.playsPerTurn - (p.plays ?? 0) : Infinity);
+/** 실제로 내는 데 드는 에테르 */
+export const payCost = (s: SquadState, card: Card) => (s.rules.noEther ? 0 : card.cost);
+
+/** 이 손패 카드를 겹칠 수 있는 내 캐릭터 */
+export function mergeTargets(s: SquadState, h: SquadHand): SquadUnit[] {
+  if (!s.rules.merge || s.winner !== null || h.card.category !== 'character') return [];
+  const p = s.players[s.current];
+  if (mergeCost(s, h.card) > p.ether || (!s.rules.mergeFree && playsLeft(s, p) <= 0)) return [];
+  return characters(p).filter((u) => {
+    if ((u.stage ?? 0) >= s.rules.mergeMaxStage) return false;
+    const base = u.stack?.length ? u.stack[u.stack.length - 1] : u.card;
+    if (s.rules.mergeAscending && h.card.cost < base.cost) return false;
+    return mergeMatch(base, h.card);
+  });
+}
+
+export const STAGE_LABEL = ['', '진화', '각성'];
+
+function doMerge(s: SquadState, me: SquadPlayerId, idx: number, u: SquadUnit, target?: string) {
+  const p = s.players[me];
+  const h = p.hand[idx];
+  const top = h.card;
+  p.ether -= mergeCost(s, top);
+  if (!s.rules.mergeFree) p.plays = (p.plays ?? 0) + 1;
+  p.hand.splice(idx, 1);
+  const rate = s.rules.mergeStatRate;
+  const w = wearOf(s, h);
+  const addA = Math.max(0, Math.round(top.attack * rate) - w.attack);
+  const addH = Math.max(0, Math.round(top.health * rate) - w.health);
+  const prev = u.card;
+  u.stack = [...(u.stack ?? [prev]), top];
+  u.stage = (u.stage ?? 0) + 1;
+  u.attack += addA;
+  u.maxHealth += addH;
+  u.health = s.rules.mergeHeal ? u.maxHealth : u.health + addH;
+  for (const k of top.keywords) {
+    if (u.keywords.includes(k) || u.keywords.length >= s.rules.mergeKeywordCap) continue;
+    u.keywords.push(k);
+    if (k === 'barrier') u.barrier = true;
+  }
+  u.stance = stanceOf(top);
+  // 겹친 카드가 새 얼굴: 이름·그림은 위 카드, 능력은 두 카드 것을 모두
+  const label = STAGE_LABEL[Math.min(u.stage, STAGE_LABEL.length - 1)];
+  u.card = {
+    ...top,
+    id: `merge_${u.uid}_${u.stage}`,
+    name: `${top.name}(${label})`,
+    keywords: [...u.keywords],
+    effects: [...prev.effects.filter((e) => e.trigger !== 'play'), ...top.effects],
+    tags: [...new Set([...prev.tags, ...top.tags])],
+    attack: u.attack,
+    health: u.maxHealth,
+    flavor: `${u.stack.map((c) => c.name).join(' + ')}`,
+  };
+  log(s, `${p.name}: ${prev.name} + ${top.name} 합체 → ${label}! +${addA}/+${addH}`);
+  if (u.stage >= s.rules.mergeMaxStage && s.rules.awakenBonus) {
+    u.attack += s.rules.awakenBonus;
+    u.health += s.rules.awakenBonus;
+    u.maxHealth += s.rules.awakenBonus;
+    log(s, `✨ ${top.name} 각성! +${s.rules.awakenBonus}/+${s.rules.awakenBonus}`);
+  }
+  s.stats.merges = (s.stats.merges ?? 0) + 1;
+  for (const e of top.effects) if (e.trigger === 'play') resolveEffect(s, me, e, u, target);
 }
 
 export function applySquad(prev: SquadState, a: SquadAction): SquadState {
@@ -819,6 +962,15 @@ export function applySquad(prev: SquadState, a: SquadAction): SquadState {
     cleanup(s);
     return s;
   }
+  if (a.type === 'merge') {
+    const idx = p.hand.findIndex((h) => h.iid === a.iid);
+    if (idx < 0) throw new SquadIllegal('손패에 없는 카드');
+    const u = mergeTargets(s, p.hand[idx]).find((x) => x.uid === a.onto);
+    if (!u) throw new SquadIllegal('합체할 수 없는 짝');
+    doMerge(s, me, idx, u, a.target);
+    cleanup(s);
+    return s;
+  }
   const idx = p.hand.findIndex((h) => h.iid === a.iid);
   if (idx < 0) throw new SquadIllegal('손패에 없는 카드');
   const h = p.hand[idx];
@@ -828,7 +980,8 @@ export function applySquad(prev: SquadState, a: SquadAction): SquadState {
     const free = emptySlots(p);
     const slot = a.slot && free.some((x) => x.row === a.slot!.row && x.index === a.slot!.index) ? a.slot : slotNear(p, preferredRow(card));
     if (!slot) throw new SquadIllegal('놓을 칸이 없음');
-    p.ether -= card.cost;
+    p.ether -= payCost(s, card);
+    if (card.source !== 'token') p.plays = (p.plays ?? 0) + 1;
     p.hand.splice(idx, 1);
     const u = makeUnit(s, me, card);
     if (h.wear) {
@@ -846,7 +999,8 @@ export function applySquad(prev: SquadState, a: SquadAction): SquadState {
     const tid = a.target && list.includes(a.target) ? a.target : list[0];
     const f = tid ? locate(s, tid) : null;
     if (!f) throw new SquadIllegal('장착할 캐릭터가 필요');
-    p.ether -= card.cost;
+    p.ether -= payCost(s, card);
+    if (card.source !== 'token') p.plays = (p.plays ?? 0) + 1;
     p.hand.splice(idx, 1);
     f.unit.attack += card.attack;
     f.unit.health += card.health;
@@ -867,7 +1021,8 @@ export function applySquad(prev: SquadState, a: SquadAction): SquadState {
       if (s.rules.castUsesAction) caster.actedTurn = s.turn;
       s.stats.spellsCast += 1;
     }
-    p.ether -= card.cost;
+    p.ether -= payCost(s, card);
+    if (card.source !== 'token') p.plays = (p.plays ?? 0) + 1;
     p.hand.splice(idx, 1);
     log(s, `${p.name}: ${caster ? `${caster.card.name}이(가) ` : ''}${card.name} 시전`);
     for (const e of card.effects) resolveEffect(s, me, e, caster, a.target);
@@ -900,6 +1055,14 @@ export function squadLegalActions(s: SquadState): SquadAction[] {
       const ranked = [...cs].sort((a, b) => Number(canSquadAttack(s, a)) - Number(canSquadAttack(s, b)) || a.attack - b.attack).slice(0, 2);
       for (const c of ranked) for (const target of tl) out.push({ type: 'play', iid: h.iid, target, caster: c.uid });
     } else for (const target of tl) out.push({ type: 'play', iid: h.iid, target });
+  }
+  const mseen = new Set<string>();
+  for (const h of p.hand) {
+    if (mseen.has(h.card.id)) continue;
+    mseen.add(h.card.id);
+    const e = h.card.effects.find((x) => x.trigger === 'play' && needsChoice(x));
+    const tl: (string | undefined)[] = e ? squadChoiceTargets(s, s.current, e) : [];
+    for (const u of mergeTargets(s, h)) for (const target of tl.length ? tl : [undefined]) out.push({ type: 'merge', iid: h.iid, onto: u.uid, target });
   }
   for (const u of squadUnits(p)) for (const t of squadAttackTargets(s, u)) out.push({ type: 'attack', uid: u.uid, target: t.uid });
   out.push({ type: 'endTurn' });
@@ -934,20 +1097,20 @@ export function squadEval(s: SquadState, me: SquadPlayerId): number {
 }
 
 /** 탐욕 AI: 가능한 수를 하나씩 해 보고 평가가 가장 좋아지는 수를 고릅니다(더 나아지는 수가 없으면 턴 종료) */
-export function squadAiStep(s: SquadState): SquadAction {
+export function squadAiStep(s: SquadState, allow: (a: SquadAction) => boolean = () => true): SquadAction {
   const me = s.current;
   const base = squadEval(s, me);
   let best: SquadAction = { type: 'endTurn' };
   let bestScore = base + 0.01;
   for (const a of squadLegalActions(s)) {
-    if (a.type === 'endTurn') continue;
+    if (a.type === 'endTurn' || !allow(a)) continue;
     let v: number;
     try {
       v = squadEval(applySquad(s, a), me);
     } catch {
       continue;
     }
-    if (a.type === 'play' && v > -1e5) v += 0.5; // 에테르를 남기지 않게 약간 가산
+    if ((a.type === 'play' || a.type === 'merge') && v > -1e5) v += 0.5; // 에테르를 남기지 않게 약간 가산
     if (v > bestScore) {
       bestScore = v;
       best = a;
@@ -956,9 +1119,9 @@ export function squadAiStep(s: SquadState): SquadAction {
   return best;
 }
 
-export function squadAiTurn(s: SquadState, maxSteps = 40): SquadState {
+export function squadAiTurn(s: SquadState, maxSteps = 40, allow?: (a: SquadAction) => boolean): SquadState {
   const who = s.current;
-  for (let i = 0; i < maxSteps && s.winner === null && s.current === who; i++) s = applySquad(s, squadAiStep(s));
+  for (let i = 0; i < maxSteps && s.winner === null && s.current === who; i++) s = applySquad(s, squadAiStep(s, allow));
   if (s.winner === null && s.current === who) s = applySquad(s, { type: 'endTurn' });
   return s;
 }
