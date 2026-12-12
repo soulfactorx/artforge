@@ -68,6 +68,13 @@ interface Seat {
   choice: DeckChoice;
 }
 
+/** 이름 끝 글자에 맞는 '이/가' */
+function josaIGa(name: string): string {
+  const c = name.trim().charCodeAt(name.trim().length - 1);
+  if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '이' : '가';
+  return '이(가)';
+}
+
 export function BattlePage({ go }: { go: (p: Page) => void }) {
   const app = useApp();
   const [aiChoice, setAiChoice] = useState<AiChoice>(loadAiChoice);
@@ -796,6 +803,22 @@ export function Board({
     restore(prevTurnStart!);
   };
 
+  // AI가 카드를 낼 때 그 카드를 잠깐 크게 보여 주고, 공격은 공격선을 먼저 그린 뒤 처리합니다
+  const [foePlay, setFoePlay] = useState<{ card: Card; who: string; target: string; n: number } | null>(null);
+  const aiLast = useRef<GameAction | null>(null);
+  const targetName = (st: GameState, t: TargetRef | undefined): string => {
+    if (!t) return '';
+    if (t.kind === 'leader') return st.players[t.player].name + (t.player === me ? '(나)' : '');
+    const f = findUnit(st, t.uid);
+    return f ? f.unit.card.name + (f.unit.owner === me ? '(내 유닛)' : '') : '';
+  };
+  const centerOf = (sel: string) => {
+    const el = boardRef.current?.querySelector<HTMLElement>(sel) ?? document.querySelector<HTMLElement>(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+  };
+
   // AI 차례 진행: 등록한 모델이면 모델에게 묻고, 실패하면 기본 AI로
   useEffect(() => {
     if (s.winner !== null || human(actor(s))) return;
@@ -817,6 +840,7 @@ export function Board({
         next = applyAction(s, action);
       }
       lastAction.current = action;
+      aiLast.current = action;
       fxAction.current = { from: s, action };
       if (line) {
         st.spoke = true;
@@ -824,6 +848,41 @@ export function Board({
       }
       setS(next);
     };
+    // 보여 주고 나서 처리: 낸 카드는 1.4초 크게, 공격은 공격선 0.7초
+    const timers: number[] = [];
+    const present = (action: GameAction, line: string) => {
+      if (cancelled) return;
+      const aiId = actor(s);
+      if (action.type === 'play') {
+        const hc = s.players[aiId].hand.find((h) => h.iid === action.iid);
+        if (hc) {
+          setFoePlay({ card: hc.card, who: s.players[aiId].name, target: targetName(s, action.target), n: Date.now() });
+          timers.push(window.setTimeout(() => {
+            if (cancelled) return;
+            setFoePlay(null);
+            finish(action, line);
+          }, 1400));
+          return;
+        }
+      }
+      if (action.type === 'attack') {
+        const a = centerOf(`[data-uid="${action.uid}"]`);
+        const b = action.target.kind === 'unit' ? centerOf(`[data-uid="${action.target.uid}"]`) : centerOf(`[data-leader="${action.target.player}"]`);
+        if (a && b) {
+          setAtkLine({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+          timers.push(window.setTimeout(() => {
+            if (cancelled) return;
+            setAtkLine(null);
+            finish(action, line);
+          }, 700));
+          return;
+        }
+      }
+      finish(action, line);
+    };
+    // 방금 낸 카드·공격의 이펙트가 끝까지 보이도록 다음 행동까지 기다립니다
+    const lastType = aiLast.current?.type;
+    const wait = lastType === 'play' || lastType === 'skill' ? 1300 : lastType === 'attack' ? 1100 : 650;
     if (ai?.model && st.useModel && st.calls < 12) {
       st.calls += 1;
       setThinking(true);
@@ -832,7 +891,7 @@ export function Board({
         .then((r) => {
           st.failures = 0;
           setAiNotice('');
-          finish(r.action, r.line);
+          present(r.action, r.line);
         })
         .catch((e: Error) => {
           if (cancelled) return;
@@ -841,22 +900,28 @@ export function Board({
           setAiNotice(
             `AI 모델 응답 실패: ${ctrl.signal.aborted ? '30초 안에 답이 없음' : e.message.slice(0, 120)} → 기본 AI가 대신 둡니다${st.useModel ? '' : '(남은 대전은 기본 AI)'}`,
           );
-          finish(aiNextAction(s, ai.profile), '');
+          present(aiNextAction(s, ai.profile), '');
         })
         .finally(() => {
           clearTimeout(timer);
           if (!cancelled) setThinking(false);
         });
     } else {
-      const t = setTimeout(() => finish(aiNextAction(s, ai?.profile ?? aiProfile), ''), 650);
+      const t = setTimeout(() => present(aiNextAction(s, ai?.profile ?? aiProfile), ''), wait);
       return () => {
         cancelled = true;
         clearTimeout(t);
+        timers.forEach(clearTimeout);
+        setFoePlay(null);
+        setAtkLine(null);
       };
     }
     return () => {
       cancelled = true;
       ctrl.abort();
+      timers.forEach(clearTimeout);
+      setFoePlay(null);
+      setAtkLine(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s, awaken]);
@@ -1401,6 +1466,13 @@ export function Board({
       ask: eff ? '효과를 줄 대상을 누르세요' : c.category === 'equipment' ? '빛나는 내 캐릭터를 누르세요' : '빛나는 대상을 누르세요',
     };
   })() : null;
+  const foePlayEl = foePlay && (
+    <div className="foe-play" key={foePlay.n} aria-live="polite">
+      <small>{foePlay.who}{josaIGa(foePlay.who)} 사용</small>
+      <CardView card={foePlay.card} size="lg" scale={k} />
+      {foePlay.target && <span className="fp-target">🎯 {foePlay.target}</span>}
+    </div>
+  );
   const bannerEl = targetBanner && (
     <div className="target-banner" role="status">
       <b>{targetBanner.title}</b>
@@ -1550,6 +1622,7 @@ export function Board({
     const overlaysM = (
       <>
         {bannerEl}
+        {foePlayEl}
         {atkLine && (
           <svg className="atk-drag" aria-hidden>
             <line x1={atkLine.x1} y1={atkLine.y1} x2={atkLine.x2} y2={atkLine.y2} />
@@ -1734,6 +1807,7 @@ export function Board({
         </div>
       </div>
       {bannerEl}
+      {foePlayEl}
       {atkLine && (
         <svg className="atk-drag" aria-hidden>
           <line x1={atkLine.x1} y1={atkLine.y1} x2={atkLine.x2} y2={atkLine.y2} />

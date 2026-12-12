@@ -906,3 +906,13 @@ body.targeting .leader.highlight { outline: 4px solid #ffd54a; outline-offset: 2
 
 /* 세로 화면: 안내·오류 문구가 한 줄에서 잘리지 않게 두 줄까지 */
 .midline-m .mid-info .hint, .midline-m .mid-info .error { white-space: normal; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; }
+
+/* AI가 낸 카드를 잠깐 크게 보여 줌 */
+.foe-play { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 350; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; animation: fp-in 1.4s ease-out both; }
+.foe-play > small { background: rgba(20,18,30,.92); border: 1px solid #b38cff; color: #e6dcff; padding: 3px 12px; border-radius: 999px; font-weight: 700; font-size: 14px; }
+.foe-play .fp-target { background: rgba(40,20,14,.94); border: 1px solid #ff7a59; color: #ffd7c9; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 14px; }
+.foe-play .card-lg { --ph: clamp(200px, calc(100dvh - 120px), 360px); height: var(--ph); width: calc(var(--ph) * 2 / 3); font-size: calc(var(--ph) * 0.0359);
+  box-shadow: 0 0 0 3px #b38cff, 0 14px 40px rgba(0,0,0,.7), 0 0 40px rgba(179,140,255,.45); }
+@keyframes fp-in { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 85% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -56%) scale(.92); } }
+.land .foe-play .card-lg { --ph: calc(100dvh - 80px); }
