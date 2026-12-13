@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useBack } from './back';
 import { clampRules, RULE_FIELDS, STANDARD_RULES } from '../data/presets';
 import { newId } from '../engine/designer';
@@ -15,42 +15,22 @@ export function RulesPage() {
   const presets = allPresets(app);
   const [edit, setEdit] = useState<RulePreset | null>(null);
   useBack(!!edit, () => setEdit(null));
-  const editorRef = useRef<HTMLDivElement>(null);
   const editId = edit?.id;
-  // 편집기를 열면 맨 아래 편집 화면으로 자동 이동하고 이름 칸에 커서
+  // 편집 화면을 열거나 닫으면 맨 위부터 보이게
   useEffect(() => {
-    if (!editId) return;
-    const el = editorRef.current;
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    el?.querySelector('input')?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }, [editId]);
   const newRule = () => setEdit({ id: newId('preset'), name: '새 규칙', description: '', builtin: false, rules: { ...STANDARD_RULES } });
 
-  return (
-    <div className="page">
-      <h2>규칙과 프리셋</h2>
-      <p className="muted">새 규칙을 처음부터 만들거나, 공식 프리셋을 복사해서 숫자를 바꿔 나만의 하우스 룰을 만들 수 있습니다. 덱 검사와 대전에서 고를 수 있어요.</p>
-      <div className="row">
-        <button className="primary" onClick={newRule}>＋ 새 규칙 만들기</button>
-      </div>
-      <div className="preset-list">
-        {presets.map((p) => (
-          <div key={p.id} className="preset">
-            <b>{p.name}</b> {p.builtin && <span className="tag">공식</span>}{' '}
-            {!isRankedOk(p.rules) && <span className="tag warn" title="룰 모듈을 써서 랭크전에는 쓰지 않아요">🎲 모듈 · 랭크 제외</span>}
-            <div className="muted">{p.description}</div>
-            <div className="small">{ruleSummary(p.rules)}</div>
-            <div className="row">
-              <button onClick={() => setEdit({ ...p, id: newId('preset'), name: `${p.name} (수정)`, builtin: false, rules: { ...p.rules } })}>복사해서 수정</button>
-              {!p.builtin && <button onClick={() => setEdit(p)}>편집</button>}
-              {!p.builtin && <button className="danger" onClick={() => actions.deletePreset(p.id)}>삭제</button>}
-            </div>
-          </div>
-        ))}
-      </div>
-      {edit && (
-        <div className="box rule-editor" ref={editorRef}>
-          <h3>{presets.some((p) => p.id === edit.id) ? '규칙 편집' : '새 규칙'}</h3>
+  // 새로 만들기·편집은 목록 아래가 아니라 별도 화면으로(뒤로 가기·← 목록으로 돌아감)
+  if (edit)
+    return (
+      <div className="page">
+        <div className="row">
+          <button onClick={() => setEdit(null)}>← 목록</button>
+          <h2 style={{ margin: 0 }}>{presets.some((p) => p.id === edit.id) ? '규칙 편집' : '새 규칙'}</h2>
+        </div>
+          <div className="box rule-editor">
           <label>
             이름
             <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value.slice(0, 30) })} />
@@ -163,7 +143,31 @@ export function RulesPage() {
             <button onClick={() => setEdit(null)}>취소</button>
           </div>
         </div>
-      )}
+      </div>
+    );
+
+  return (
+    <div className="page">
+      <h2>규칙과 프리셋</h2>
+      <p className="muted">새 규칙을 처음부터 만들거나, 공식 프리셋을 복사해서 숫자를 바꿔 나만의 하우스 룰을 만들 수 있습니다. 덱 검사와 대전에서 고를 수 있어요.</p>
+      <div className="row">
+        <button className="primary" onClick={newRule}>＋ 새 규칙 만들기</button>
+      </div>
+      <div className="preset-list">
+        {presets.map((p) => (
+          <div key={p.id} className="preset">
+            <b>{p.name}</b> {p.builtin && <span className="tag">공식</span>}{' '}
+            {!isRankedOk(p.rules) && <span className="tag warn" title="룰 모듈을 써서 랭크전에는 쓰지 않아요">🎲 모듈 · 랭크 제외</span>}
+            <div className="muted">{p.description}</div>
+            <div className="small">{ruleSummary(p.rules)}</div>
+            <div className="row">
+              <button onClick={() => setEdit({ ...p, id: newId('preset'), name: `${p.name} (수정)`, builtin: false, rules: { ...p.rules } })}>복사해서 수정</button>
+              {!p.builtin && <button onClick={() => setEdit(p)}>편집</button>}
+              {!p.builtin && <button className="danger" onClick={() => actions.deletePreset(p.id)}>삭제</button>}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
