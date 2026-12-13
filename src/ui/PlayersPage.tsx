@@ -20,10 +20,10 @@ export function PlayersPage({ go }: { go: (p: Page) => void }) {
   useBack(!!edit, () => setEdit(null));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const editorRef = useRef<HTMLDivElement>(null);
   const editId = edit?.id;
+  // 편집 화면을 열거나 닫으면 맨 위부터 보이게
   useEffect(() => {
-    if (editId) editorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    window.scrollTo(0, 0);
   }, [editId]);
 
   const deckName = (id?: string) => (id ? decks.find((d) => d.id === id)?.name ?? '(없는 덱)' : '대전 설정에서 고른 덱');
@@ -69,58 +69,15 @@ export function PlayersPage({ go }: { go: (p: Page) => void }) {
   const copyPlayer = (p: Persona) =>
     setEdit({ ...structuredClone(p), id: newId('player'), name: `${p.name} (복사)`.slice(0, 20), builtin: undefined, createdAt: Date.now() });
 
-  return (
-    <div className="page">
-      <h2>플레이어</h2>
-      <p className="muted">
-        대전에서 만날 AI 상대입니다. 이름, 말투, 상황별 대사, 플레이 유형, 난이도, 쓰는 덱을 정해 나만의 플레이어를 만들고, 파일로 내보내 친구와 주고받을 수 있어요. 덱에 든 내 카드와 그림도 함께 담깁니다.
-      </p>
-      <div className="row">
-        <button className="primary" onClick={newPlayer}>＋ 새 플레이어</button>
-        <button onClick={() => fileRef.current?.click()}>📥 파일에서 가져오기</button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".json,application/json"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void importFile(f);
-            e.target.value = '';
-          }}
-        />
-        <button className="link" onClick={() => go('battle')}>대전하러 가기 →</button>
-      </div>
-      {msg && <p className={msg.ok ? 'notice' : 'error'}>{msg.text}</p>}
-
-      <div className="player-list">
-        {players.map((p) => (
-          <div key={p.id} className="player-row">
-            <span className="persona-emoji">{p.emoji}</span>
-            <div className="player-body">
-              <b>{p.name}</b> {p.builtin ? <span className="tag">프리셋</span> : <span className="tag">내 플레이어</span>}
-              <div className="small muted">
-                {STYLE_INFO[p.style].name} · {DIFFICULTY_INFO[p.difficulty].name} · 덱: {deckName(p.deckId)}
-              </div>
-              {p.lines.greet[0] && <div className="small">“{p.lines.greet[0]}”</div>}
-            </div>
-            <div className="row">
-              {!p.builtin && <button onClick={() => setEdit(structuredClone(p))}>편집</button>}
-              <button onClick={() => copyPlayer(p)}>복사해서 만들기</button>
-              <button onClick={() => exportPlayer(p)}>📤 내보내기</button>
-              {!p.builtin && (
-                <button className="danger" onClick={() => actions.deletePlayer(p.id)}>
-                  삭제
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {edit && (
-        <div className="box player-editor" ref={editorRef}>
-          <h3>{app.players.some((p) => p.id === edit.id) ? '플레이어 편집' : '새 플레이어'}</h3>
+  // 새로 만들기·편집은 목록 아래가 아니라 별도 화면으로(뒤로 가기·← 목록으로 돌아감)
+  if (edit)
+    return (
+      <div className="page">
+        <div className="row">
+          <button onClick={() => setEdit(null)}>← 목록</button>
+          <h2 style={{ margin: 0 }}>{app.players.some((p) => p.id === edit.id) ? '플레이어 편집' : '새 플레이어'}</h2>
+        </div>
+          <div className="box player-editor">
           <div className="row">
             <label style={{ width: 80 }}>
               이모지
@@ -211,7 +168,58 @@ export function PlayersPage({ go }: { go: (p: Page) => void }) {
             <button onClick={() => setEdit(null)}>취소</button>
           </div>
         </div>
-      )}
+      </div>
+    );
+
+  return (
+    <div className="page">
+      <h2>플레이어</h2>
+      <p className="muted">
+        대전에서 만날 AI 상대입니다. 이름, 말투, 상황별 대사, 플레이 유형, 난이도, 쓰는 덱을 정해 나만의 플레이어를 만들고, 파일로 내보내 친구와 주고받을 수 있어요. 덱에 든 내 카드와 그림도 함께 담깁니다.
+      </p>
+      <div className="row">
+        <button className="primary" onClick={newPlayer}>＋ 새 플레이어</button>
+        <button onClick={() => fileRef.current?.click()}>📥 파일에서 가져오기</button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void importFile(f);
+            e.target.value = '';
+          }}
+        />
+        <button className="link" onClick={() => go('battle')}>대전하러 가기 →</button>
+      </div>
+      {msg && <p className={msg.ok ? 'notice' : 'error'}>{msg.text}</p>}
+
+      <div className="player-list">
+        {players.map((p) => (
+          <div key={p.id} className="player-row">
+            <span className="persona-emoji">{p.emoji}</span>
+            <div className="player-body">
+              <b>{p.name}</b> {p.builtin ? <span className="tag">프리셋</span> : <span className="tag">내 플레이어</span>}
+              <div className="small muted">
+                {STYLE_INFO[p.style].name} · {DIFFICULTY_INFO[p.difficulty].name} · 덱: {deckName(p.deckId)}
+              </div>
+              {p.lines.greet[0] && <div className="small">“{p.lines.greet[0]}”</div>}
+            </div>
+            <div className="row">
+              {!p.builtin && <button onClick={() => setEdit(structuredClone(p))}>편집</button>}
+              <button onClick={() => copyPlayer(p)}>복사해서 만들기</button>
+              <button onClick={() => exportPlayer(p)}>📤 내보내기</button>
+              {!p.builtin && (
+                <button className="danger" onClick={() => actions.deletePlayer(p.id)}>
+                  삭제
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
     </div>
   );
 }
