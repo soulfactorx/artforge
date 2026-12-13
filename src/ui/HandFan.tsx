@@ -4,6 +4,7 @@
 // 손을 떼면: 거의 움직이지 않았으면 그 카드를 누른 것(onTap), 훑었으면 미리보기만 닫습니다.
 // 카드를 손패 위쪽(전장)으로 끌어 올리면 '끌어 내기'로 바뀌고, 놓은 자리에 냅니다(onDrop).
 import { useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useBack } from './back';
 import type { Term } from '../engine/terms';
 import type { Card } from '../engine/types';
 import { CardView } from './CardView';
@@ -48,6 +49,14 @@ export function HandFan({
   const lastPointer = useRef<string>('mouse');
   const [drag, setDrag] = useState<{ key: string; x: number; y: number } | null>(null);
   const fanRef = useRef<HTMLDivElement>(null);
+  // 스마트폰 뒤로 가기: 끌던 카드·크게 보기를 내려놓습니다
+  useBack(!!drag || preview, () => {
+    down.current = null;
+    window.clearTimeout(hold.current);
+    setDrag(null);
+    setPreview(false);
+    setActive(null);
+  });
 
   const keyAt = (x: number, y: number): string | null => {
     const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-hk]');

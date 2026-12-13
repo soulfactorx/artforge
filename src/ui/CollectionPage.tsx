@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBack } from './back';
 import { addCardsToDeck, addTag, cleanTag, recategorize, removeTag } from '../engine/bulk';
 import { CATEGORY_LABEL } from '../engine/labels';
 import { clearPrivate, markPrivate, PRIVACY_REASON_LABEL, PRIVACY_REASONS, type PrivacyReason } from '../engine/privacy';
@@ -64,7 +65,8 @@ export function CollectionPage() {
     setPicking(false);
     setSelected(new Set());
     lastPick.current = null;
-  };
+  };  useBack(picking, stopPicking);
+
 
   return (
     <div className={`page ${picking ? 'picking' : ''}`}>

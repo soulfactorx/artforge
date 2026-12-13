@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useBack } from './back';
 import { allowedElements, autoAce, autoComplete, decodeDeck, encodeDeck, validateDeck } from '../engine/deck';
 import { newId } from '../engine/designer';
 import { ELEMENT_LABEL } from '../engine/labels';
@@ -15,6 +16,7 @@ export function DeckPage() {
   const [editing, setEditing] = useState<Deck | null>(null);
   const [importCode, setImportCode] = useState('');
   const [importErr, setImportErr] = useState('');
+  useBack(!!editing, () => setEditing(null));
   const leaders = allLeaders(app);
 
   if (editing) return <DeckEditor initial={editing} onClose={() => setEditing(null)} />;

@@ -1,5 +1,6 @@
 import { ruleTerms } from '../engine/terms';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useBack } from './back';
 import { aiNextAction } from '../engine/ai';
 import { llmNextAction } from '../ai/llmOpponent';
 import { DIFFICULTY_INFO, STYLE_INFO, type AiProfile } from '../engine/aiBrain';
@@ -1551,6 +1552,20 @@ export function Board({
       )}
     </>
   );
+  // 스마트폰 뒤로 가기: 각성 연출 닫기 → 공격 끌기·대상 고르기 취소 → (모바일) 메뉴 열기 / (PC) 나가기
+  // 떠 있는 창(카드 보기·메뉴·결과 창)은 back.ts가 먼저 닫습니다
+  useBack(true, () => {
+    if (awaken) return void closeAwaken();
+    if (atkDown.current || atkLine) {
+      atkDown.current = null;
+      setAtkLine(null);
+      setSel(null);
+      return;
+    }
+    if (sel) return void setSel(null);
+    if (mobile) return void setMenu(true);
+    onExit();
+  });
   // 판 수 기록(추천 수는 처음 10판만), 튜토리얼 완료 기록
   const counted = useRef(initial.winner !== null);
   useEffect(() => {
@@ -1582,7 +1597,7 @@ export function Board({
         })()}
         <div className="row center wrap">
           {onRematch && tut === 0 && <button className="primary big" onClick={onRematch}>🔁 같은 덱·상대로 다시 하기</button>}
-          <button className={onRematch && tut === 0 ? 'big' : 'primary big'} onClick={() => (onFinish ? onFinish(s) : onExit())}>{finishLabel ?? '대전 화면으로'}</button>
+          <button data-back className={onRematch && tut === 0 ? 'big' : 'primary big'} onClick={() => (onFinish ? onFinish(s) : onExit())}>{finishLabel ?? '대전 화면으로'}</button>
         </div>
       </div>
     </div>

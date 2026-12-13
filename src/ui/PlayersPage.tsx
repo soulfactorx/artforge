@@ -1,5 +1,6 @@
 // 플레이어(AI 상대) 만들기·편집·내보내기·가져오기
 import { useEffect, useRef, useState } from 'react';
+import { useBack } from './back';
 import { buildPack, isPackError, parsePack, MAX_PACK_BYTES } from '../ai/playerPack';
 import { LINE_EVENT_LABEL, LINE_EVENTS, PERSONAS, type LineEvent, type Persona } from '../ai/personas';
 import { DIFFICULTIES, DIFFICULTY_INFO, PLAY_STYLES, STYLE_INFO } from '../engine/aiBrain';
@@ -16,6 +17,7 @@ export function PlayersPage({ go }: { go: (p: Page) => void }) {
   const players = allPlayers(app);
   const decks = allDecks(app);
   const [edit, setEdit] = useState<Persona | null>(null);
+  useBack(!!edit, () => setEdit(null));
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);

@@ -2,6 +2,7 @@
 // 모험 모드(설계서 9.5 첫 버전): 갈림길 지도를 따라 전투·사건·상점·모닥불을 지나 보스를 쓰러뜨립니다.
 // 리더 체력은 모험 내내 이어지고, 강화·유물은 이 모험 안에서만 쓰입니다. 저장은 이 기기에만 합니다.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBack } from './back';
 import { useApp } from '../store/store';
 import { SAMPLE_CARDS } from '../data/samples';
 import { STANDARD_RULES } from '../data/presets';
@@ -183,6 +184,7 @@ function AdvBattle({ run, onUpdate, onPause }: { run: Run; onUpdate: (r: Run) =>
 function AdvMain({ run, onUpdate, onResumeBattle, go }: { run: Run; onUpdate: (r: Run | null) => void; onResumeBattle: () => void; go: (p: Page) => void }) {
   const [showDeck, setShowDeck] = useState(false);
   const [giveUp, setGiveUp] = useState(false);
+  useBack(giveUp, () => setGiveUp(false));
   const sc = run.screen;
   return (
     <div className="page adv">
@@ -474,6 +476,7 @@ function EventView({ run, onUpdate }: { run: Run; onUpdate: (r: Run) => void }) 
 
 function ShopView({ run, onUpdate }: { run: Run; onUpdate: (r: Run) => void }) {
   const [removing, setRemoving] = useState(false);
+  useBack(removing, () => setRemoving(false));
   if (run.screen.kind !== 'shop') return null;
   const shop = run.screen.shop;
   return (
@@ -533,6 +536,7 @@ function ShopView({ run, onUpdate }: { run: Run; onUpdate: (r: Run) => void }) {
 
 function CampView({ run, onUpdate }: { run: Run; onUpdate: (r: Run) => void }) {
   const [upgrading, setUpgrading] = useState(false);
+  useBack(upgrading, () => setUpgrading(false));
   const [hover, setHover] = useState<string | null>(null);
   if (run.screen.kind !== 'camp') return null;
   const sc = run.screen;
