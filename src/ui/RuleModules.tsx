@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 룰 편집기의 모듈 부분(설계서 8.5): 모듈 서랍 → 내 룰, 파라미터 패널, 분포 그래프, 결과표, 충돌 경고, 커스텀·사진 주사위, 시뮬레이션.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBack } from './back';
 import {
   chance,
   DIE_SYMBOLS,
@@ -497,6 +498,8 @@ function DiceShelf({ rules, onChange, myCards }: { rules: Rules; onChange: (r: R
   const dice = rules.customDice ?? [];
   const [edit, setEdit] = useState<CustomDie | null>(null);
   const [picking, setPicking] = useState<string[] | null>(null);
+  useBack(!!edit, () => setEdit(null));
+  useBack(!!picking, () => setPicking(null));
   const used = (id: string) => (rules.modules ?? []).some((m) => m.dice.includes(`[${id}]`));
   const save = (d: CustomDie) => {
     const next = dice.some((x) => x.id === d.id) ? dice.map((x) => (x.id === d.id ? d : x)) : [...dice, d];

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useBack } from './back';
 import { UsagePanel } from './UsagePanel';
 import { newId } from '../engine/designer';
 import { actions, useApp } from '../store/store';
@@ -12,6 +13,7 @@ const blank = (kind: ProviderKind = 'anthropic'): VisionModelConfig => {
 export function ModelsPage() {
   const app = useApp();
   const [edit, setEdit] = useState<VisionModelConfig | null>(null);
+  useBack(!!edit, () => setEdit(null));
   const [test, setTest] = useState<{ id: string; text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 

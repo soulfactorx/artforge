@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { installBack, isBackPopping, setHashQuiet, setRootBack } from './back';
 import { loadAll, useApp } from '../store/store';
 import { loadUsage } from '../store/usage';
 import { attachFxCanvas } from '../fx/effects';
@@ -58,14 +59,45 @@ export function App() {
     void loadUsage();
     void loadBattleSaves();
   }, []);
+  // 지나온 페이지(뒤로 가기로 돌아갈 곳). 주소 기록은 back.ts가 관리하므로 여기서 직접 쌓습니다
+  const trail = useRef<Page[]>([]);
+  const prevPage = useRef(page);
+  const backing = useRef(false);
   useEffect(() => {
-    if (location.hash.slice(1) !== page) location.hash = page;
+    if (prevPage.current !== page) {
+      const t = trail.current;
+      if (backing.current) backing.current = false; // 뒤로 가기로 온 경우는 쌓지 않음
+      else t.push(prevPage.current);
+      if (t.length > 30) t.shift();
+      prevPage.current = page;
+    }
+    setHashQuiet(page);
     // 가로로 밀리는 메뉴(좁은 화면)에서 지금 페이지 버튼이 보이게
     document.querySelector('header nav button.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [page]);
-  // 브라우저·안드로이드 뒤로 가기(주소의 #페이지가 바뀜)를 화면에 반영
+  // 스마트폰 뒤로 가기: 떠 있는 창·고르기 취소(back.ts)가 없으면 이전 페이지로, 홈이면 종료 안내
+  useEffect(() => {
+    installBack();
+  }, []);
+  useEffect(() => {
+    setRootBack(() => {
+      const t = trail.current;
+      let prev = t.pop();
+      while (prev && (prev === page || (!lab && LAB_PAGES.includes(prev)))) prev = t.pop();
+      if (!prev) {
+        if (page === 'home') return false;
+        prev = 'home';
+      }
+      backing.current = true;
+      setPage(prev);
+      return true;
+    });
+    return () => setRootBack(null);
+  }, [page, lab]);
+  // 주소창에서 #페이지를 직접 바꾼 경우도 화면에 반영
   useEffect(() => {
     const onHash = () => {
+      if (isBackPopping()) return;
       const h = location.hash.slice(1) as Page;
       setPage(NAV.some((n) => n.id === h) ? h : 'home');
     };

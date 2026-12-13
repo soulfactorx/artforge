@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useBack } from './back';
 import { CLEAN_LABEL, suggestCleanup, type CleanHit } from '../analysis/cleanup';
 import { traitsFromFormula } from '../analysis/formula';
 import { DEFAULT_CROP, loadImageFile, type Crop, type LoadedImage } from '../analysis/load';
@@ -185,6 +186,10 @@ export function ForgePage({ go }: { go: (p: Page) => void }) {
   // ───── 제거·되살리기
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectMode, setSelectMode] = useState(false);
+  useBack(selectMode, () => {
+    setSelectMode(false);
+    setSelected(new Set());
+  });
   const lastPick = useRef<string | null>(null);
   const [recent, setRecent] = useState<{ item: Item; index: number; at: number }[]>([]);
   const [undo, setUndo] = useState<{ keys: string[]; n: number } | null>(null);

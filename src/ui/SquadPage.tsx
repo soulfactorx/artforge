@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 진형 대전(실험실): 리더 없이 캐릭터가 곧 목숨인 3줄 진형 규칙을 AI와 시험해 보는 화면.
 import { useEffect, useMemo, useState } from 'react';
+import { useBack } from './back';
 import { isUnit } from '../engine/budget';
 import { needsChoice } from '../engine/designer';
 import {
@@ -97,6 +98,7 @@ export function SquadPage() {
   const [game, setGame] = useState<SquadState | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
   const [err, setErr] = useState('');
+  useBack(!!pick, () => setPick(null));
 
   const start = () => {
     const a = decks.find((d) => d.id === myDeck)!;

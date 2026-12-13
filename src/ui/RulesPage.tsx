@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useBack } from './back';
 import { clampRules, RULE_FIELDS, STANDARD_RULES } from '../data/presets';
 import { newId } from '../engine/designer';
 import { CATEGORY_LABEL, STYLE_DESC, STYLE_LABEL } from '../engine/labels';
@@ -13,6 +14,7 @@ export function RulesPage() {
   const app = useApp();
   const presets = allPresets(app);
   const [edit, setEdit] = useState<RulePreset | null>(null);
+  useBack(!!edit, () => setEdit(null));
   const editorRef = useRef<HTMLDivElement>(null);
   const editId = edit?.id;
   // 편집기를 열면 맨 아래 편집 화면으로 자동 이동하고 이름 칸에 커서
