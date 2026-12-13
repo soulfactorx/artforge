@@ -25,6 +25,8 @@ interface Props {
   glow?: boolean;
   /** 추천 수(판 안 도움) */
   hinted?: boolean;
+  /** 코스트를 쓰지 않는 모드(한 장 대결)에서 코스트 숨김 */
+  hideCost?: boolean;
 }
 
 export function CardView(props: Props) {
@@ -51,7 +53,7 @@ function CardDetail(props: Props) {
   );
 }
 
-function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected, highlight, onClick, badges, scale = 1, costLabel, glow, hinted }: Props) {
+function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected, highlight, onClick, badges, scale = 1, costLabel, glow, hinted, hideCost }: Props) {
   const color = ELEMENT_COLOR[card.element];
   const unit = isUnit(card.category);
   const a = (attack ?? card.attack) * scale;
@@ -67,7 +69,7 @@ function CardFace({ card, size = 'md', attack, health, maxHealth, dim, selected,
       <div className="card-bg">
         {card.image ? <img src={card.image.thumb} alt="" draggable={false} /> : <span className="card-emoji">{card.emoji ?? '✨'}</span>}
       </div>
-      {!card.land && <div className="card-cost">{costLabel ?? card.cost}</div>}
+      {!card.land && !hideCost && <div className="card-cost">{costLabel ?? card.cost}</div>}
       {card.privateOnly && <span className="card-private">개인용</span>}
       <div className={`card-info ${unit || card.category === 'equipment' ? 'has-stats' : ''}`}>
         <div className="card-name">{card.name}</div>

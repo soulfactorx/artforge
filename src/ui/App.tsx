@@ -18,14 +18,15 @@ import { PlayersPage } from './PlayersPage';
 import { ModelsPage } from './ModelsPage';
 import { RulesPage } from './RulesPage';
 import { SquadPage } from './SquadPage';
+import { DuelPage } from './DuelPage';
 import { InstallButton } from './InstallButton';
 import { getSettings, useSettings } from '../store/settings';
 import { setDesignProfile } from '../engine/designer';
 
-export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'adventure' | 'rules' | 'models' | 'guide' | 'howto' | 'players' | 'settings' | 'squad';
+export type Page = 'home' | 'forge' | 'collection' | 'decks' | 'battle' | 'adventure' | 'rules' | 'models' | 'guide' | 'howto' | 'players' | 'settings' | 'squad' | 'duel';
 
 /** 실험실을 켜야 보이는 메뉴 */
-const LAB_PAGES: Page[] = ['rules', 'adventure', 'squad'];
+const LAB_PAGES: Page[] = ['rules', 'adventure', 'squad', 'duel'];
 
 const NAV: { id: Page; label: string }[] = [
   { id: 'home', label: '홈' },
@@ -36,6 +37,7 @@ const NAV: { id: Page; label: string }[] = [
   { id: 'battle', label: '대전' },
   { id: 'adventure', label: '모험' },
   { id: 'squad', label: '진형 대전' },
+  { id: 'duel', label: '한 장 대결' },
   { id: 'players', label: '플레이어' },
   { id: 'rules', label: '규칙' },
   { id: 'models', label: 'AI 모델' },
@@ -151,6 +153,7 @@ export function App() {
         {page === 'adventure' && lab && <AdventurePage go={setPage} />}
         {page === 'rules' && lab && <RulesPage />}
         {page === 'squad' && lab && <SquadPage />}
+        {page === 'duel' && lab && <DuelPage />}
         {page === 'models' && <ModelsPage />}
         {page === 'guide' && <GuidePage />}
         {page === 'howto' && <HowToPage go={setPage} />}
@@ -198,6 +201,11 @@ function Home({ go }: { go: (p: Page) => void }) {
         {getSettings().lab && (
           <button onClick={() => go('squad')}>
             <span>🧪</span> 진형 대전<small>실험실 · 리더 없이 3줄 진형</small>
+          </button>
+        )}
+        {getSettings().lab && (
+          <button onClick={() => go('duel')}>
+            <span>🧪</span> 한 장 대결<small>실험실 · 캐릭터 한 장씩 맞대결</small>
           </button>
         )}
       </div>
