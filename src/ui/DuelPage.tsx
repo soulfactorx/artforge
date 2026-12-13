@@ -2,7 +2,7 @@
 // 한 장 대결(실험실): 캐릭터 카드만, 매 턴 서로 한 장씩 동시에 내서 맞붙는 최소 규칙 화면.
 import { useMemo, useState } from 'react';
 import { useBack } from './back';
-import { clashLine, createDuel, DUEL_RULES, duelAiPick, playRound, validateDuelDeck, type DuelState } from '../engine/duel';
+import { canAfford, clashLine, createDuel, DUEL_RULES, duelAiPick, playRound, validateDuelDeck, type DuelState } from '../engine/duel';
 import type { Card } from '../engine/types';
 import { SQUAD_CHAR_DECKS } from '../data/squadSamples';
 import { useApp } from '../store/store';
@@ -19,12 +19,14 @@ interface DeckChoice {
 const R = DUEL_RULES;
 const RULE_LINES = [
   `덱은 캐릭터 카드만 써요(최대 ${R.deckSize}장, 다른 종류는 빠져요). 생명력은 서로 ${R.life}, 손패 ${R.hand}장으로 시작해요.`,
-  '매 턴 두 사람이 손패에서 캐릭터 한 장씩 몰래 골라 동시에 공개해요.',
+  `⚡ 힘: 처음에 ${R.startPower}, 매 턴 ${R.powerPerTurn}씩 쌓여요(최대 ${R.maxPower}). 안 쓴 힘은 다음 턴으로 넘어가요.`,
+  '매 턴 두 사람이 손패에서 캐릭터 한 장씩 몰래 골라 동시에 공개해요. 카드를 내려면 코스트만큼 힘을 써요.',
+  '카드를 안 내고 빈손으로 힘을 모을 수도 있어요. 대신 상대가 카드를 내면 그대로 맞아서 그 카드 공격력만큼 생명력을 잃어요.',
   '두 카드가 서로 공격력만큼 상대 카드 체력을 깎아요.',
   '한쪽만 살아남으면 그쪽이 이기고, 진 사람은 살아남은 카드의 공격력만큼 생명력을 잃어요. 둘 다 살거나 둘 다 쓰러지면 무승부예요.',
-  '낸 카드는 버려지고, 각자 한 장씩 뽑아요.',
-  '상대 생명력을 0으로 만들면 승리. 누군가 낼 카드가 떨어지면 생명력이 많은 쪽이 이겨요.',
-  '지금은 공격력과 체력만 써요. 코스트·키워드·효과·속성은 아직 아무 일도 하지 않아요.',
+  '낸 카드는 버려지고, 카드를 낸 사람만 한 장 뽑아요.',
+  `상대 생명력을 0으로 만들면 승리. 누군가 낼 카드가 떨어지거나 ${R.maxRounds}턴이 지나면 생명력이 많은 쪽이 이겨요.`,
+  '지금은 코스트·공격력·체력만 써요. 키워드·효과·속성은 아직 아무 일도 하지 않아요.',
 ];
 
 export function DuelPage() {
@@ -75,12 +77,21 @@ export function DuelPage() {
   const names: [string, string] = [me.name, foe.name];
   const over = game.winner !== null;
 
-  const submit = () => {
-    if (!pick || over) return;
+  const submit = (mine: string | null) => {
+    if (over) return;
     const ai = duelAiPick(game, 1);
-    setGame(playRound(game, [pick, ai]));
+    setGame(playRound(game, [mine, ai]));
     setPick(null);
   };
+  const lastText = !last
+    ? ''
+    : last.winner === 0
+      ? `이겼어요! AI -${last.damage}`
+      : last.winner === 1
+        ? `졌어요… 나 -${last.damage}`
+        : !last.cards[0] && !last.cards[1]
+          ? '둘 다 힘을 모았어요'
+          : '무승부';
 
   return (
     <div className="page duel">
@@ -89,25 +100,17 @@ export function DuelPage() {
         <button onClick={() => { setGame(null); setPick(null); }}>그만하기</button>
       </div>
 
-      <Bar name={foe.name} life={foe.life} max={R.life} hand={foe.hand.length} deck={foe.deck.length} />
+      <Bar name={foe.name} life={foe.life} max={R.life} power={foe.power} hand={foe.hand.length} deck={foe.deck.length} />
 
       <div className="duel-arena">
         {last ? (
           <>
-            <div className="duel-slot">
-              <CardView card={last.cards[1]} health={Math.max(0, last.left[1])} maxHealth={last.cards[1].health} dim={last.left[1] <= 0} hideCost />
-              <small>AI · {last.left[1] <= 0 ? '쓰러짐' : '버팀'}</small>
-            </div>
-            <div className={`duel-result ${last.winner === 0 ? 'win' : last.winner === 1 ? 'lose' : ''}`}>
-              {last.winner === null ? '무승부' : last.winner === 0 ? `이겼어요! AI -${last.damage}` : `졌어요… 나 -${last.damage}`}
-            </div>
-            <div className="duel-slot">
-              <CardView card={last.cards[0]} health={Math.max(0, last.left[0])} maxHealth={last.cards[0].health} dim={last.left[0] <= 0} hideCost />
-              <small>나 · {last.left[0] <= 0 ? '쓰러짐' : '버팀'}</small>
-            </div>
+            <Played who="AI" card={last.cards[1]} left={last.left[1]} />
+            <div className={`duel-result ${last.winner === 0 ? 'win' : last.winner === 1 ? 'lose' : ''}`}>{lastText}</div>
+            <Played who="나" card={last.cards[0]} left={last.left[0]} />
           </>
         ) : (
-          <p className="muted">손패에서 캐릭터 한 장을 골라 내세요. AI도 동시에 한 장을 몰래 골라요.</p>
+          <p className="muted">손패에서 캐릭터 한 장을 골라 내거나, 빈손으로 힘을 모으세요. AI도 동시에 몰래 골라요.</p>
         )}
       </div>
 
@@ -120,22 +123,24 @@ export function DuelPage() {
         </div>
       ) : (
         <div className="row center">
-          <button className="primary" disabled={!pick} onClick={submit}>
+          <button className="primary" disabled={!pick} onClick={() => pick && submit(pick)}>
             {pick ? '이 카드로 대결!' : '낼 카드를 고르세요'}
           </button>
+          <button onClick={() => submit(null)}>빈손으로 힘 모으기</button>
         </div>
       )}
 
-      <Bar name={me.name} life={me.life} max={R.life} hand={me.hand.length} deck={me.deck.length} />
+      <Bar name={me.name} life={me.life} max={R.life} power={me.power} hand={me.hand.length} deck={me.deck.length} />
       <div className="duel-hand">
         {me.hand.map((h) => (
           <CardView
             key={h.iid}
             card={h.card}
             size="sm"
-            hideCost
             selected={pick === h.iid}
-            onClick={over ? undefined : () => setPick(pick === h.iid ? null : h.iid)}
+            dim={!canAfford(me, h.card)}
+            glow={!over && canAfford(me, h.card)}
+            onClick={over || !canAfford(me, h.card) ? undefined : () => setPick(pick === h.iid ? null : h.iid)}
           />
         ))}
       </div>
@@ -150,12 +155,28 @@ export function DuelPage() {
   );
 }
 
-function Bar({ name, life, max, hand, deck }: { name: string; life: number; max: number; hand: number; deck: number }) {
+function Played({ who, card, left }: { who: string; card: Card | null; left: number }) {
+  if (!card)
+    return (
+      <div className="duel-slot">
+        <div className="duel-empty">✋<br />빈손</div>
+        <small>{who} · 힘 모음</small>
+      </div>
+    );
+  return (
+    <div className="duel-slot">
+      <CardView card={card} health={Math.max(0, left)} maxHealth={card.health} dim={left <= 0} />
+      <small>{who} · {left <= 0 ? '쓰러짐' : '버팀'}</small>
+    </div>
+  );
+}
+
+function Bar({ name, life, max, power, hand, deck }: { name: string; life: number; max: number; power: number; hand: number; deck: number }) {
   return (
     <div className="squad-bar duel-bar">
       <b>{name}</b> · ❤️ {life}/{max}
       <span className="duel-life"><span style={{ width: `${(life / max) * 100}%` }} /></span>
-      손패 {hand} · 덱 {deck}
+      <b className="duel-power">⚡ {power}</b> · 손패 {hand} · 덱 {deck}
     </div>
   );
 }
