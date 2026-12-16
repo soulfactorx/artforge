@@ -2,7 +2,7 @@
 // 한 장 대결(실험실): 캐릭터 카드만, 매 턴 서로 한 장씩 동시에 내서 맞붙는 최소 규칙 화면.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useBack } from './back';
-import { canAfford, clashLine, createDuel, DUEL_RULES, duelAiPick, playRound, validateDuelDeck, type DuelState } from '../engine/duel';
+import { canAfford, clashLine, createDuel, isCharacter, DUEL_RULES, duelAiPick, playRound, validateDuelDeck, type DuelState } from '../engine/duel';
 import type { Card } from '../engine/types';
 import { SQUAD_CHAR_DECKS } from '../data/squadSamples';
 import { useApp } from '../store/store';
@@ -22,6 +22,7 @@ interface DeckChoice {
 }
 
 const R = DUEL_RULES;
+const MY_CARDS = 'duel_my_cards';
 
 type Phase = 'launch' | 'reveal' | 'clash' | 'hit' | 'done';
 interface Anim {
@@ -52,9 +53,18 @@ export function DuelPage() {
       const cards = d.cardIds.map((id) => map.get(id)).filter((c): c is Card => !!c);
       return { id: d.id, name: d.name, cards, problems: validateDuelDeck(cards) };
     });
-    return [...SQUAD_CHAR_DECKS.map((d) => ({ id: d.id, name: `샘플: ${d.name}`, cards: d.cards, problems: [] })), ...mine];
+    // 내가 만든 캐릭터 카드 전부(덱을 따로 짜지 않아도 바로 대결). 모자라면 반복해서 최소 장수를 채움
+    const chars = app.cards.filter(isCharacter);
+    const own: DeckChoice = {
+      id: MY_CARDS,
+      name: `내 캐릭터 카드 (${chars.length}장${chars.length && chars.length < R.minDeck ? `, 반복해서 ${R.minDeck}장` : ''})`,
+      cards: chars.length ? Array.from({ length: Math.max(chars.length, R.minDeck) }, (_, i) => chars[i % chars.length]) : [],
+      problems: chars.length ? [] : ['아직 만든 캐릭터 카드가 없어요. "카드 만들기"에서 사진으로 캐릭터 카드를 만들어 보세요'],
+    };
+    return [own, ...SQUAD_CHAR_DECKS.map((d) => ({ id: d.id, name: `샘플: ${d.name}`, cards: d.cards, problems: [] })), ...mine];
   }, [app]);
-  const [myDeck, setMyDeck] = useState(SQUAD_CHAR_DECKS[0].id);
+  const hasMine = app.cards.some(isCharacter);
+  const [myDeck, setMyDeck] = useState(hasMine ? MY_CARDS : SQUAD_CHAR_DECKS[0].id);
   const [foeDeck, setFoeDeck] = useState(SQUAD_CHAR_DECKS[1].id);
   const [game, setGame] = useState<DuelState | null>(null);
   const [pick, setPick] = useState<string | null>(null);
