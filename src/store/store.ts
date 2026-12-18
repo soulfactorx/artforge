@@ -186,6 +186,19 @@ export const actions = {
     const gone = new Set(ids);
     update({ heroes: state.heroes.filter((h) => !gone.has(h.id)), teams: state.teams.map((t) => ({ ...t, members: t.members.filter((m) => !gone.has(m)) })) });
   },
+  /** 중복 정리: 지운 카드가 팀에 있으면 남긴 카드로 바꿔 넣어요(이미 팀에 있으면 그냥 빠져요) */
+  removeDupes(replace: Record<string, string>) {
+    const gone = new Set(Object.keys(replace));
+    const teams = state.teams.map((t) => {
+      const out: string[] = [];
+      for (const m of t.members) {
+        const id = gone.has(m) ? replace[m] : m;
+        if (!out.includes(id)) out.push(id);
+      }
+      return { ...t, members: out };
+    });
+    update({ heroes: state.heroes.filter((h) => !gone.has(h.id)), teams });
+  },
   deleteHero(id: string) {
     update({ heroes: state.heroes.filter((h) => h.id !== id), teams: state.teams.map((t) => ({ ...t, members: t.members.filter((m) => m !== id) })) });
   },

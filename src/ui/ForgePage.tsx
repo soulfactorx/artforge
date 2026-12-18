@@ -10,6 +10,7 @@ import { analyzeWithVision } from '../vision/providers';
 import { AiBatchPanel, useAiBatch } from './AiBatch';
 import { removeAi } from '../forge/reinterpret';
 import { HeroCard } from './HeroCard';
+import { closestPhoto, DUP_SAME } from '../forge/dupes';
 import { StatShape } from './HeroDetail';
 
 interface Draft {
@@ -19,6 +20,8 @@ interface Draft {
   status: 'ready' | 'ai' | 'error';
   error?: string;
   aiUsed?: boolean;
+  /** 이미 있는 카드(또는 앞서 고른 사진)와 같은 사진 */
+  dupOf?: string;
 }
 
 interface Picked {
@@ -123,6 +126,8 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
     setProgress({ done: 0, total: list.length });
     const errors: string[] = [];
     let made = 0;
+    let dups = 0;
+    const made_: Draft[] = [];
     let batch: Draft[] = [];
     const flush = () => {
       const b = batch;
@@ -134,7 +139,12 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
       try {
         const img = await loadImageFile(list[i].file);
         const hero = heroFromPhoto({ features: img.features, meta: img.meta, hash: img.hash, thumb: img.thumb });
-        batch.push({ key: `${hero.id}_${list[i].key}`, img, hero, status: 'ready' });
+        const known = [...app.heroes, ...draftsRef.current.map((d) => d.hero), ...made_.map((d) => d.hero)];
+        const dup = closestPhoto(img.hash, known, DUP_SAME);
+        const d: Draft = { key: `${hero.id}_${list[i].key}`, img, hero, status: 'ready', dupOf: dup ? dup.hero.name : undefined };
+        batch.push(d);
+        made_.push(d);
+        if (dup) dups++;
         made++;
       } catch (e) {
         errors.push((e as Error).message);
@@ -147,6 +157,7 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
     clearPicked();
     setProgress(null);
     const lines = [`${made}명을 만들었어요.${stopped ? ' (중간에 멈춤)' : ''}`];
+    if (dups) lines.push(`${dups}장은 이미 있는 사진과 같아요. 카드에 ⚠ 표시가 있어요.`);
     if (tooBig) lines.push(`10MB를 넘는 사진 ${tooBig}장은 뺐어요.`);
     if (errors.length) lines.push(`${errors.length}장은 열 수 없었어요:`, ...errors.slice(0, 10), ...(errors.length > 10 ? [`…외 ${errors.length - 10}장`] : []));
     setMsg(lines.join('\n'));
@@ -237,6 +248,7 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
                   <li key={i}>{n}</li>
                 ))}
               </ul>
+              {d.dupOf && <p className="draft-dup">⚠ 이미 있는 사진: {d.dupOf}</p>}
               {d.error && <p className="small danger-text">AI 해석 실패: {d.error}</p>}
               <div className="row">
                 {model && (
@@ -258,6 +270,7 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
       <AiBatchPanel batch={batch} />
       {drafts.length > 0 && !busy && picked.length === 0 && (
         <div className="row sticky">
+          {drafts.some((d) => d.dupOf) && <button onClick={() => setDrafts((ds) => ds.filter((d) => !d.dupOf))}>⚠ 중복 {drafts.filter((d) => d.dupOf).length}장 빼기</button>}
           {model && !batch.running && aiTodo.length > 0 && <button onClick={runAiAll}>🤖 모두 AI 해석 ({aiTodo.length})</button>}
           <button className="primary" disabled={drafts.some((d) => d.status === 'ai')} onClick={save}>
             {drafts.length}명 저장

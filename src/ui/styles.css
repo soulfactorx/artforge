@@ -373,3 +373,13 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .ai-batch .row.tight { justify-content: flex-end; }
 .made-by { font-size: 0.82em; margin: 2px 0 6px; color: var(--muted); }
 .made-by.ai { color: #8fb0ff; }
+/* 중복 사진 정리 */
+.dup-groups { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.dup-group .row { margin: 0 0 6px; }
+.dup-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.dup-item { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 0 0 auto; width: 96px; }
+.dup-item .hero { width: 96px; }
+.dup-mark { display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 800; font-size: 0.8em; }
+.dup-mark.keep { background: var(--accent); color: #000; }
+.dup-mark.drop { background: #d33; color: #fff; }
+.draft-dup { background: #5a3a00; color: #ffd27a; border-radius: 8px; padding: 4px 8px; font-size: 0.85em; }
