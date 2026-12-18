@@ -192,7 +192,13 @@ export function createDuel(rules: DuelRules, a: DuelSetup, b: DuelSetup, seed: n
 }
 
 /** 지금 힘으로 낼 수 있는 카드인지 */
-export const canAfford = (p: DuelPlayer, c: Card) => c.cost <= p.power;
+/**
+ * 대결 코스트: 카드의 원래 코스트에는 대결에서 쓰지 않는 효과·키워드 값이 들어 있어서(같은 코스트라도 스탯이 낮음),
+ * 대결에서는 공격력·체력만으로 다시 정합니다. ceil((공격력+체력)/2) - 1, 최소 1
+ */
+export const duelCost = (c: Card) => Math.max(1, Math.ceil((c.attack + c.health) / 2) - 1);
+
+export const canAfford = (p: DuelPlayer, c: Card) => duelCost(c) <= p.power;
 /** 필드 줄에 자리가 있는지 */
 export const lineOpen = (s: DuelState, p: DuelPlayer) => p.line.length < s.rules.lineSize;
 /** 지금 낼 수 있는 카드인지(힘과 자리) */
@@ -283,14 +289,14 @@ export function playRound(s: DuelState, picks: [DuelPick, DuelPick]): DuelState 
     const k = p.hand.findIndex((h) => h.iid === iid);
     if (k < 0) throw new DuelIllegal('손패에 없는 카드예요.');
     const c = p.hand[k].card;
-    if (!canAfford(p, c)) throw new DuelIllegal(`힘이 모자라요(필요 ${c.cost}, 지금 ${p.power}).`);
+    if (!canAfford(p, c)) throw new DuelIllegal(`힘이 모자라요(필요 ${duelCost(c)}, 지금 ${p.power}).`);
     if (!lineOpen(n, p)) throw new DuelIllegal(`필드 줄이 꽉 찼어요(최대 ${n.rules.lineSize}장).`);
     return p.hand.splice(k, 1)[0];
   }) as [DuelCard | null, DuelCard | null];
   n.players.forEach((p, i) => {
     const c = played[i];
     if (!c) return;
-    p.power -= c.card.cost;
+    p.power -= duelCost(c.card);
     p.line.push({ ...c, hp: c.card.health });
   });
   // 2) 맨 앞 카드끼리 싸움(상대 필드가 비었으면 상대 생명력을 때림)
@@ -316,7 +322,7 @@ export function playRound(s: DuelState, picks: [DuelPick, DuelPick]): DuelState 
     lifeLost: r.lifeLost,
     events: r.events,
     first: r.first,
-    spent: [played[0]?.card.cost ?? 0, played[1]?.card.cost ?? 0],
+    spent: [played[0] ? duelCost(played[0].card) : 0, played[1] ? duelCost(played[1].card) : 0],
   });
   if (n.history.length > 60) n.history.pop();
   // 3) 낸 사람만 한 장 뽑고, 힘이 쌓임
@@ -366,13 +372,13 @@ export function duelAiPick(s: DuelState, side: DuelSide): DuelPick {
   const foeFront: Fighter = foe.line[0] ? { ...foe.line[0] } : null;
   const foeScenes: Fighter[] = foeFront
     ? [foeFront]
-    : [...[...foe.deck, ...foe.hand].filter((h) => h.card.cost <= foe.power).map((h) => ({ iid: h.iid, card: h.card, hp: h.card.health })), null];
+    : [...[...foe.deck, ...foe.hand].filter((h) => duelCost(h.card) <= foe.power).map((h) => ({ iid: h.iid, card: h.card, hp: h.card.health })), null];
   const rng = new Rng((s.rng ^ (s.round * 2654435761) ^ (side * 0x9e3779b9)) >>> 0);
   const options: { pick: DuelPick; card: Card | null }[] = [
     { pick: null, card: null },
     ...me.hand.filter((h) => canPlay(s, me, h.card)).map((h) => ({ pick: h.iid, card: h.card })),
   ];
-  const want = Math.max(0, ...me.hand.map((h) => h.card.cost));
+  const want = Math.max(0, ...me.hand.map((h) => duelCost(h.card)));
   let best = options[0];
   let bestScore = -Infinity;
   for (const o of options) {
@@ -380,7 +386,7 @@ export function duelAiPick(s: DuelState, side: DuelSide): DuelPick {
     let score = foeScenes.reduce((a, f) => a + sceneScore(myFront, f, s.rules.pierce), 0) / foeScenes.length;
     // 뒤에 줄 세우면 다음 턴들의 버팀목(줄이 짧을수록 값어치가 큼)
     if (o.card && me.line.length > 0) score += worth(o.card) * (me.line.length === 1 ? 0.45 : 0.2);
-    const left = me.power - (o.card?.cost ?? 0);
+    const left = me.power - (o.card ? duelCost(o.card) : 0);
     score += Math.min(left, want) * 0.2;
     score += rng.next() * 0.5;
     if (score > bestScore) {

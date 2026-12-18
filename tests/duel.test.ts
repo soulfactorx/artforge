@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SQUAD_CHAR_DECKS } from '../src/data/squadSamples';
-import { createDuel, elementMult, fight, resolveFronts, skillOf, speedOf, DUEL_RULES, duelAiPick, playRound, validateDuelDeck, type DuelState, type DuelUnit } from '../src/engine/duel';
+import { createDuel, duelCost, elementMult, fight, resolveFronts, skillOf, speedOf, DUEL_RULES, duelAiPick, playRound, validateDuelDeck, type DuelState, type DuelUnit } from '../src/engine/duel';
 import type { Card } from '../src/engine/types';
 
 const A = SQUAD_CHAR_DECKS[0].cards;
@@ -23,7 +23,7 @@ describe('한 장 대결(실험)', () => {
     const t = { ...A[0], cost: 2 };
     const big = { ...t, attack: 1, health: 9 };
     const hit = { ...t, attack: 2, health: 9 };
-    let s = createDuel(DUEL_RULES, { name: 'a', deck: Array(12).fill(big) }, { name: 'b', deck: Array(12).fill(hit) }, 1);
+    let s = createDuel({ ...DUEL_RULES, startPower: 10 }, { name: 'a', deck: Array(12).fill(big) }, { name: 'b', deck: Array(12).fill(hit) }, 1);
     s = playRound(s, [s.players[0].hand[0].iid, s.players[1].hand[0].iid]);
     expect(s.players[0].line.map((u) => u.hp)).toEqual([7]); // 2 맞음, 남음
     expect(s.players[1].line.map((u) => u.hp)).toEqual([8]);
@@ -77,9 +77,16 @@ describe('한 장 대결(실험)', () => {
     expect(q.poison).toBe(1); // 바로 한 번 깎이고 1턴 남음
   });
 
+  it('대결 코스트는 공격력·체력으로 정한다(원래 코스트의 효과값은 빼고)', () => {
+    expect(duelCost(mk(1, 2))).toBe(1);
+    expect(duelCost(mk(2, 3))).toBe(2);
+    expect(duelCost(mk(3, 4))).toBe(3);
+    expect(duelCost({ ...mk(2, 2), cost: 7 })).toBe(1);
+  });
+
   it('줄이 꽉 차면 더 낼 수 없다', () => {
     const t = { ...A[0], cost: 0, attack: 0, health: 5 };
-    let s = createDuel(DUEL_RULES, { name: 'a', deck: Array(12).fill(t) }, { name: 'b', deck: Array(12).fill(t) }, 1);
+    let s = createDuel({ ...DUEL_RULES, startPower: 10 }, { name: 'a', deck: Array(12).fill(t) }, { name: 'b', deck: Array(12).fill(t) }, 1);
     for (let i = 0; i < DUEL_RULES.lineSize; i++) s = playRound(s, [s.players[0].hand[0].iid, null]);
     expect(s.players[0].line.length).toBe(DUEL_RULES.lineSize);
     expect(() => playRound(s, [s.players[0].hand[0].iid, null])).toThrow(/꽉 찼어요/);
@@ -97,8 +104,8 @@ describe('한 장 대결(실험)', () => {
   });
 
   it('힘: 코스트만큼 쓰고 매 턴 쌓이며, 낸 사람만 한 장 뽑는다', () => {
-    const cheap = A.filter((c) => c.cost === 2);
-    const pricey = A.filter((c) => c.cost >= 4);
+    const cheap = A.filter((c) => duelCost(c) === 1);
+    const pricey = [{ ...A[0], attack: 5, health: 5 }]; // 대결 코스트 4
     const deck = [...cheap, ...cheap, ...cheap, ...cheap, ...cheap].slice(0, 20);
     const s = createDuel(DUEL_RULES, { name: 'a', deck }, { name: 'b', deck: pricey.concat(pricey, pricey, pricey) }, 3);
     const P = DUEL_RULES.startPower, G = DUEL_RULES.powerPerTurn;
@@ -106,7 +113,7 @@ describe('한 장 대결(실험)', () => {
     // B는 비싼 카드뿐이라 낼 수 없음
     expect(() => playRound(s, [s.players[0].hand[0].iid, s.players[1].hand[0].iid])).toThrow(/힘이 모자라요/);
     const n = playRound(s, [s.players[0].hand[0].iid, null]);
-    expect(n.players[0].power).toBe(P - 2 + G);
+    expect(n.players[0].power).toBe(P - 1 + G);
     expect(n.players[1].power).toBe(P + G);
     expect(n.players[0].hand.length).toBe(3);
     expect(n.players[0].line.length).toBe(1);
