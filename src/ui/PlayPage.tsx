@@ -1,17 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 대전 준비: 내 팀 6명 확인 → 상대 공개와 밴 → 4명 선발·배치 → 대전
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AI_LEVELS, chooseBan, chooseLineup, type AiLevel } from '../game/ai';
 import { createBattle, type BattleState } from '../game/battle';
 import { Rng } from '../game/rng';
 import { SAMPLE_HEROES } from '../game/samples';
 import type { Hero } from '../game/types';
-import { actions, allHeroes, heroById, useApp } from '../store/store';
+import { actions, allHeroes, heroById, matchSave, useApp } from '../store/store';
 import { BattleView } from './BattleView';
 import { HeroCard } from './HeroCard';
 import { TeamPicker } from './TeamPicker';
 
 type Step = 'team' | 'ban' | 'lineup' | 'battle';
+interface SavedMatch {
+  v: 1;
+  step: Exclude<Step, 'team'>;
+  foeTeam: Hero[];
+  foeName: string;
+  myBan: number | null;
+  foeBan: number | null;
+  lineup: (Hero | null)[];
+  foeLineup: Hero[];
+  battle: BattleState | null;
+}
 const SLOT_NAMES = ['왼쪽', '가운데', '오른쪽', '대기석'];
 const FOE_NAMES = ['떠돌이 악단', '골목 탐험대', '새벽 원정대', '바닷가 패거리', '숲속 동아리', '밤하늘 클럽'];
 
@@ -27,6 +38,80 @@ export function PlayPage() {
   const [lineup, setLineup] = useState<(Hero | null)[]>([null, null, null, null]);
   const [battle, setBattle] = useState<BattleState | null>(null);
   const [foeLineup, setFoeLineup] = useState<Hero[]>([]);
+
+  // 하던 대전: 라운드마다 저장하고, 앱을 다시 열면 이어해요
+  const live = useRef<BattleState | null>(null);
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    void matchSave.load<SavedMatch>().then((m) => {
+      if (m && m.v === 1 && m.step && !(m.battle && m.battle.winner !== null)) {
+        setFoeTeam(m.foeTeam);
+        setFoeName(m.foeName);
+        setMyBan(m.myBan);
+        setFoeBan(m.foeBan);
+        setLineup(m.lineup);
+        setFoeLineup(m.foeLineup);
+        live.current = m.battle;
+        setBattle(m.battle);
+        setStep(m.step === 'battle' && !m.battle ? 'lineup' : m.step);
+      }
+      setRestored(true);
+    });
+  }, []);
+  const snapshot = (): SavedMatch | null => (step === 'team' ? null : { v: 1, step, foeTeam, foeName, myBan, foeBan, lineup, foeLineup, battle: step === 'battle' ? live.current : null });
+  useEffect(() => {
+    if (!restored) return;
+    const m = snapshot();
+    if (m) matchSave.save(m);
+    else matchSave.clear();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, step, foeTeam, foeName, myBan, foeBan, lineup, foeLineup, battle]);
+  const onProgress = (s: BattleState) => {
+    live.current = s;
+    if (s.winner !== null) matchSave.clear();
+    else {
+      const m = snapshot();
+      if (m) matchSave.save({ ...m, battle: s });
+    }
+  };
+
+  // 대전 중 뒤로가기: 앱을 닫지 않고 한 단계 뒤로(대전 화면에서는 메뉴 열기)
+  const [menuSignal, setMenuSignal] = useState(0);
+  const inMatch = step !== 'team' && !editing;
+  const pushed = useRef(false);
+  const ignorePop = useRef(false);
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    if (inMatch && !pushed.current) {
+      history.pushState({ artforgeMatch: 1 }, '', location.href);
+      pushed.current = true;
+    } else if (!inMatch && pushed.current) {
+      pushed.current = false;
+      ignorePop.current = true;
+      history.back();
+    }
+  }, [inMatch]);
+  useEffect(() => {
+    const onPop = () => {
+      if (ignorePop.current) {
+        ignorePop.current = false;
+        return;
+      }
+      if (!pushed.current) return;
+      const st = stepRef.current;
+      if (st === 'ban') {
+        pushed.current = false;
+        setStep('team');
+        return;
+      }
+      history.pushState({ artforgeMatch: 1 }, '', location.href);
+      if (st === 'battle') setMenuSignal((n) => n + 1);
+      else if (st === 'lineup') setStep('ban');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   const myTeam = useMemo(() => app.team.map((id) => heroById(id, app)).filter((h): h is Hero => !!h), [app]);
   const teamOk = myTeam.length === 6;
@@ -73,7 +158,9 @@ export function PlayPage() {
     const rng = new Rng(Math.floor(Math.random() * 1e9));
     const f = foes ?? chooseLineup(foePool, rng);
     setFoeLineup(f);
-    setBattle(createBattle({ name: '나', heroes: mine }, { name: foeName, isAI: true, heroes: f }, rng.int(1e9)));
+    const b = createBattle({ name: '나', heroes: mine }, { name: foeName, isAI: true, heroes: f }, rng.int(1e9));
+    live.current = b;
+    setBattle(b);
     setStep('battle');
   };
 
@@ -108,6 +195,8 @@ export function PlayPage() {
         level={app.aiLevel}
         onExit={() => setStep('team')}
         onRematch={() => begin(lineup as Hero[], foeLineup)}
+        onProgress={onProgress}
+        menuSignal={menuSignal}
       />
     );
 

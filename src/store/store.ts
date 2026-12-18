@@ -156,6 +156,24 @@ export async function loadAll() {
   emit();
 }
 
+/** 하던 대전(앱을 다시 열면 이어하기). 카드 그림이 커서 IndexedDB에 둬요 */
+export const matchSave = {
+  async load<T>(): Promise<T | null> {
+    if (!idb) return null;
+    try {
+      return ((await get('match', idb)) as T | undefined) ?? null;
+    } catch {
+      return null;
+    }
+  },
+  save(m: unknown) {
+    if (idb) void set('match', m, idb).catch(() => undefined);
+  },
+  clear() {
+    if (idb) void del('match', idb).catch(() => undefined);
+  },
+};
+
 function update(patch: Partial<AppState>) {
   state = { ...state, ...patch };
   if (patch.teams || patch.activeTeamId) state.team = state.teams.find((t) => t.id === state.activeTeamId)?.members ?? [];

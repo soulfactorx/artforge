@@ -132,9 +132,13 @@ interface Props {
   level: AiLevel;
   onExit: () => void;
   onRematch: () => void;
+  /** 라운드가 끝날 때마다 새 상태를 알려 줘요(저장용) */
+  onProgress?: (s: BattleState) => void;
+  /** 값이 바뀌면 메뉴를 열어요(뒤로가기) */
+  menuSignal?: number;
 }
 
-export function BattleView({ initial, level, onExit, onRematch }: Props) {
+export function BattleView({ initial, level, onExit, onRematch, onProgress, menuSignal }: Props) {
   const [state, setState] = useState(initial);
   const [orders, setOrders] = useState<Orders>([null, null, null]);
   const [selected, setSelected] = useState(0);
@@ -144,6 +148,12 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
   const [hintsOn, setHintsOn] = useState(() => localStorage.getItem(HINT_KEY) !== '0');
   const [hintIdx, setHintIdx] = useState(0);
   const [hideResult, setHideResult] = useState(false);
+  const lastMenuSignal = useRef(menuSignal);
+  useEffect(() => {
+    if (menuSignal === lastMenuSignal.current) return;
+    lastMenuSignal.current = menuSignal;
+    setPopup((p) => (p?.kind === 'menu' ? null : { kind: 'menu' }));
+  }, [menuSignal]);
   const seed = useRef(Math.floor(Math.random() * 1e9));
   // 명령 패널 높이를 가장 컸던 값으로 고정해서, 명령 공개·결과 화면에서도 카드 크기가 변하지 않게 한다.
   const panelRef = useRef<HTMLDivElement>(null);
@@ -260,6 +270,7 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
     if (error) return;
     const ai = chooseOrders(state, 1, level, seed.current++);
     const { state: after, report } = resolveRound(state, orders, ai);
+    onProgress?.(after);
     setPlay({ before: state, after, report, step: 0 });
     setPopup(null);
   };
@@ -601,6 +612,7 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
               💡 힌트·위협 표시 {hintsOn ? '끄기' : '켜기'}
             </button>
             <p className="muted small">상대: {foe.name} · AI {AI_LEVELS[level].name}</p>
+            <p className="muted small">하던 대전은 라운드마다 저장돼요. 앱이 꺼져도 다시 열면 이어할 수 있어요.</p>
             <button className="danger" onClick={onExit}>
               그만하기
             </button>
