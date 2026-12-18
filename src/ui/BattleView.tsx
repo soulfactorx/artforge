@@ -142,6 +142,24 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
   const [hintIdx, setHintIdx] = useState(0);
   const [hideResult, setHideResult] = useState(false);
   const seed = useRef(Math.floor(Math.random() * 1e9));
+  // 명령 패널 높이를 가장 컸던 값으로 고정해서, 명령 공개·결과 화면에서도 카드 크기가 변하지 않게 한다.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelH, setPanelH] = useState(0);
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const h = el.scrollHeight + (el.offsetHeight - el.clientHeight);
+      setPanelH((prev) => (h > prev ? h : prev));
+    });
+    ro.observe(el);
+    const reset = () => setPanelH(0);
+    window.addEventListener('resize', reset);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', reset);
+    };
+  }, []);
 
   // 대전 중에는 위 메뉴를 숨기고 한 화면으로
   useEffect(() => {
@@ -446,11 +464,11 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
         {benchChip(0)}
       </div>
 
-      <div className="panel command">
+      <div className="panel command" ref={panelRef} style={panelH ? { height: panelH } : undefined}>
         {play ? (
           <>
             <div className="playlog">
-              {play.report.events.slice(Math.max(0, play.step - 3), play.step).map((e, i) => (
+              {play.report.events.slice(Math.max(0, play.step - 6), play.step).map((e, i) => (
                 <div key={i}>{describeEvent(e, name, sideName)}</div>
               ))}
             </div>
