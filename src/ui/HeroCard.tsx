@@ -31,9 +31,11 @@ interface Props {
   /** 예상 HP(체력 막대에 줄어들 부분을 표시) */
   ghostHp?: number;
   className?: string;
+  /** 필살기 효과 설명도 카드에 보여 줌 */
+  skillText?: boolean;
 }
 
-export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, onClick, badge, overlay, corner, ghostHp, className }: Props) {
+export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, onClick, badge, overlay, corner, ghostHp, className, skillText }: Props) {
   const el = ELEMENT_INFO[hero.element];
   const role = ROLE_INFO[hero.role];
   const sk = SKILLS[hero.skill];
@@ -65,6 +67,7 @@ export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, o
             {sk.icon} {sk.name} <b>{Math.max(1, sk.cost - (unit?.awakened ? 1 : 0))}</b>
           </div>
         )}
+        {skillText && <div className="hero-skill-text">{sk.text}</div>}
         <div className="hero-stats">
           <span className="pow" title="힘">⚔{pow}</span>
           <span className="spd" title="속도">💨{hero.spd}</span>

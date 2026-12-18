@@ -106,6 +106,7 @@ export function TeamPicker({ all, initial, name: initialName, onDone, onCancel }
               key={h.id}
               hero={h}
               size="md"
+              skillText
               selected={at >= 0}
               dim={at < 0 && ids.length >= 6}
               onClick={() => toggle(h.id)}
