@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 대전 준비: 내 팀 6명 확인 → 상대 공개와 밴 → 4명 선발·배치 → 대전
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AI_LEVELS, chooseBan, chooseLineup, type AiLevel } from '../game/ai';
 import { createBattle, type BattleState } from '../game/battle';
 import { Rng } from '../game/rng';
@@ -91,29 +91,29 @@ export function PlayPage() {
 
   if (step === 'ban')
     return (
-      <div className="page">
-        <h2>상대 팀 공개 · 밴</h2>
-        <p className="muted">
-          <b>{foeName}</b>의 6명이에요. 이번 판에서 빼고 싶은 상대 캐릭터 1명을 누르세요.
+      <FitScreen>
+        <h2 className="fit-title">상대 팀 공개 · 밴</h2>
+        <p className="muted fit-sub">
+          <b>{foeName}</b>의 6명 중 이번 판에서 뺄 1명을 누르세요.
         </p>
-        <div className="grid six">
+        <div className="fit-grid">
           {foeTeam.map((h, i) => (
             <HeroCard key={h.id} hero={h} size="md" selected={myBan === i} onClick={() => setMyBan(i)} badge={myBan === i ? <span className="order ban">밴</span> : null} />
           ))}
         </div>
-        <h3>상대가 밴한 내 캐릭터</h3>
-        <div className="grid six">
+        <div className="fit-label muted small">상대가 밴한 내 캐릭터</div>
+        <div className="fit-row">
           {myTeam.map((h, i) => (
             <HeroCard key={h.id} hero={h} size="sm" dim={i === foeBan} badge={i === foeBan ? <span className="order ban">밴</span> : null} />
           ))}
         </div>
-        <div className="row sticky">
-          <button className="primary" disabled={myBan === null} onClick={() => setStep('lineup')}>
+        <div className="row tight">
+          <button className="primary grow" disabled={myBan === null} onClick={() => setStep('lineup')}>
             다음: 4명 고르기
           </button>
           <button onClick={() => setStep('team')}>뒤로</button>
         </div>
-      </div>
+      </FitScreen>
     );
 
   if (step === 'lineup')
@@ -190,4 +190,13 @@ export function PlayPage() {
       {!teamOk && <p className="muted">팀에 캐릭터 6명이 필요해요.</p>}
     </div>
   );
+}
+
+/** 스크롤 없이 한 화면에 다 들어가는 화면(머리글 숨김) */
+function FitScreen({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    document.body.classList.add('in-battle');
+    return () => document.body.classList.remove('in-battle');
+  }, []);
+  return <div className="fit-screen">{children}</div>;
 }

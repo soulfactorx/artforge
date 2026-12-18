@@ -193,7 +193,12 @@ button.icon.small { padding: 0 7px; font-size: 0.85em; color: var(--muted); }
 .battle .stage .slot { min-height: 0; height: 100%; }
 .battle .stage .hero, .battle .stage .slot.empty { aspect-ratio: auto; height: 100%; }
 .battle .stage .hero .art.emoji span { margin-top: -30%; font-size: clamp(30px, 9vh, 64px); }
-.battle .midline { min-height: 30px; padding: 4px 6px; margin: 0; font-size: 0.85em; }
+.battle .midline { height: 30px; min-height: 0; flex: 0 0 auto; padding: 4px 6px; margin: 0; font-size: 0.85em; overflow: hidden; }
+.battle .midline > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.battle .bar { flex: 0 0 auto; }
+.panel.command { overflow: hidden; display: flex; flex-direction: column; }
+.battle .playlog { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.battle .playlog div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto; }
 .battle .panel { margin: 0; padding: 6px; }
 .panel.command { flex: 0 0 auto; }
 .hero-corner { position: absolute; top: 24px; right: 3px; z-index: 3; }
@@ -232,3 +237,19 @@ button.icon.small { padding: 0 7px; font-size: 0.85em; color: var(--muted); }
   .battle .cmds button small { display: none; }
   .hint-bar > span:first-child { -webkit-line-clamp: 1; }
 }
+
+/* 한 화면 고정 레이아웃(밴 선택) */
+.fit-screen { height: 100dvh; display: flex; flex-direction: column; gap: 6px; padding: 8px 0; max-width: 560px; margin: 0 auto; }
+.fit-title { margin: 0; font-size: 1.15em; }
+.fit-sub { margin: 0; font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fit-grid { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.fit-grid .hero { aspect-ratio: auto; height: 100%; min-height: 0; }
+.fit-grid .hero .art.emoji span { margin-top: -30%; font-size: clamp(30px, 8vh, 64px); }
+.fit-label { margin: 0; }
+.fit-row { flex: 0 0 auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; height: clamp(64px, 12vh, 100px); }
+.fit-row .hero { aspect-ratio: auto; height: 100%; border-radius: 8px; }
+.fit-row .hero .hero-top { display: none; }
+.fit-row .hero .hero-stats { display: none; }
+.fit-row .hero .hero-name { font-size: 0.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fit-row .hero .art.emoji span { margin-top: -20%; font-size: clamp(18px, 4vh, 30px); }
+.fit-screen .row.tight { margin: 0; }
