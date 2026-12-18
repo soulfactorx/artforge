@@ -23,6 +23,14 @@ export const RULES = {
   reviveHp: 6,
   /** 내 캐릭터가 쓰러지면 얻는 기세(역전 장치) */
   koMomentum: 2,
+  /** 집중으로 얻는 기세(전략가는 +1 더) */
+  focusMomentum: 2,
+  /** 집중한 다음 공격에 더하는 피해 */
+  focusCharge: 3,
+  /** 집중 중인 캐릭터가 받는 추가 피해(무방비) */
+  focusVulnerable: 0,
+  /** 집중한 힘이 공격할 때까지 남는지(아니면 다음 라운드에만 유효) */
+  chargeKeeps: true,
 };
 
 export type Side = 0 | 1;
@@ -218,6 +226,7 @@ export function validateOrders(state: BattleState, side: Side, orders: Orders): 
 
 interface Flags {
   focusing: Set<string>;
+  usedCharge: Set<string>;
   guarded: Set<string>;
   protect: Map<string, { guarder: string; side: Side; half: boolean; used: boolean }>;
   taunt: [string | null, string | null];
@@ -235,6 +244,7 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
   const climax = s.round >= RULES.climaxRound;
   const f: Flags = {
     focusing: new Set(),
+    usedCharge: new Set(),
     guarded: new Set(),
     protect: new Map(),
     taunt: [null, null],
@@ -333,7 +343,7 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
         ev.push({ t: 'guard', side: a.side, uid: u.uid, target: t.uid, half });
       }
     } else if (o.kind === 'focus') {
-      const n = u.hero.role === 'tactician' ? 2 : 1;
+      const n = RULES.focusMomentum + (u.hero.role === 'tactician' ? 1 : 0);
       f.focusing.add(u.uid);
       gain(a.side, n);
       ev.push({ t: 'focus', side: a.side, uid: u.uid, gain: n });
@@ -381,8 +391,9 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
     if (opts.label) tags.push(opts.label);
     let dmg = opts.pow ?? powOf(actor);
     if (actor.charged) {
-      dmg += 2;
-      tags.push('집중 +2');
+      f.usedCharge.add(actor.uid);
+      dmg += RULES.focusCharge;
+      tags.push(`집중 +${RULES.focusCharge}`);
     }
     const cheer = f.cheer[side];
     if (cheer && cheer !== actor.uid) {
@@ -394,8 +405,10 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
       tags.push('상성 +1');
     }
     if (f.focusing.has(target.uid)) {
-      dmg += 1;
-      tags.push('무방비 +1');
+      if (RULES.focusVulnerable) {
+        dmg += RULES.focusVulnerable;
+        tags.push(`무방비 +${RULES.focusVulnerable}`);
+      }
       if (actor.hero.role === 'striker') {
         dmg += 2;
         tags.push('돌격 +2');
@@ -562,7 +575,7 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
     }
     for (const u of [...sd.stage, sd.bench]) {
       if (!u) continue;
-      u.charged = f.focusing.has(u.uid);
+      u.charged = f.focusing.has(u.uid) || (RULES.chargeKeeps && u.charged && !f.usedCharge.has(u.uid));
       u.guardStreak = f.guarded.has(u.uid) ? u.guardStreak + 1 : 0;
       u.bound = f.boundNext.has(u.uid);
     }

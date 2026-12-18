@@ -274,3 +274,33 @@ body.on-play.fit-tab .app { height: 100dvh; display: flex; flex-direction: colum
 body.on-play.fit-tab main { flex: 1 1 0; min-height: 0; }
 body.on-play.fit-tab main > div:first-child { height: 100%; }
 .fit-screen.in-tab { height: 100%; }
+
+/* 캐릭터 검색·필터 */
+.hero-filter { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.hf-row { display: flex; gap: 6px; align-items: center; }
+.hf-row input { flex: 1; min-width: 0; padding: 6px 10px; }
+.hf-row select { width: auto; flex: 0 0 auto; padding: 6px 6px; }
+.hf-row.chips { flex-wrap: nowrap; gap: 4px; }
+.hf-row.chips button { padding: 4px 8px; font-size: 0.85em; white-space: nowrap; flex: 0 0 auto; }
+.hf-row.chips .hf-el { margin-left: auto; font-size: 0.85em; padding: 4px 4px; }
+.hf-sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 2px; }
+.hf-label { margin-left: 2px; }
+@media (max-width: 420px) { .hf-label { display: none; } }
+.hf-status { display: flex; gap: 8px; align-items: center; }
+button.link { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.team-picker .hero-filter { margin: 0; flex: 0 0 auto; }
+.team-picker .fit-title { white-space: nowrap; }
+.tp-summary { display: flex; gap: 6px; white-space: nowrap; overflow: hidden; }
+.tp-summary .warn { color: #ef7a5a; }
+.tp-empty { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; }
+.info-btn { padding: 0 6px; border-radius: 999px; font-size: 0.85em; line-height: 1.5; background: #000a; border-color: #fff4; }
+.team-picker .row.tight button { padding: 7px 8px; white-space: nowrap; }
+.hf-row.chips { min-width: 0; }
+.hf-row.chips .hf-el { min-width: 0; max-width: 92px; }
+@media (max-width: 380px) {
+  .hf-row.chips button { padding: 4px 6px; }
+  .hf-row.chips .hf-el { max-width: 70px; }
+  .hf-sep { display: none; }
+}
+.remove-x { display: inline-block; background: #000b; border-radius: 999px; padding: 0 5px; font-size: 0.7em; line-height: 1.5; }
+.fit-row .hero-corner { top: 3px; }

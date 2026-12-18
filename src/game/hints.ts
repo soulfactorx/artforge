@@ -18,7 +18,7 @@ export function battleHints(state: BattleState, side: Side = 0): Hint[] {
   const add = (weight: number, icon: string, text: string) => hints.push({ icon, text, weight });
 
   if (state.round === 1) {
-    add(50, '💡', '첫 라운드는 기세가 0이라 필살기를 못 써요. 집중으로 기세를 모으거나, 상대가 집중할 것 같은 캐릭터를 공격해 보세요(무방비라 +1).');
+    add(50, '💡', '첫 라운드는 기세가 0이라 필살기를 못 써요. 집중하면 기세 +2와 다음 공격 +3을 함께 얻어요.');
   }
 
   // 쓰러뜨릴 수 있는 공격
@@ -41,7 +41,7 @@ export function battleHints(state: BattleState, side: Side = 0): Hint[] {
 
   foe.stage.forEach((e) => {
     if (!alive(e)) return;
-    if (e.charged) add(70, '✦', `상대 ${e.hero.name}이(가) 지난 라운드에 집중해서 이번 공격이 +2 세요.`);
+    if (e.charged) add(70, '✦', `상대 ${e.hero.name}이(가) 지난 라운드에 집중해서 다음 공격이 +3 세요. 막기로 받아치기 좋아요.`);
     if (e.guardStreak > 0) add(55, '💤', `상대 ${e.hero.name}은(는) 연속으로 막아 지쳤어요. 이번에 막아도 절반만 막아요.`);
     if (foe.momentum >= skillCost(e)) {
       const sk = SKILLS[e.hero.skill];
@@ -61,9 +61,9 @@ export function battleHints(state: BattleState, side: Side = 0): Hint[] {
 
   if (state.round === RULES.climaxRound - 1) add(50, '🔥', `다음 라운드부터 클라이맥스라 모든 공격이 +1 세져요.`);
   if (state.round >= RULES.maxRounds - 2) add(50, '⏱', `${RULES.maxRounds}라운드가 끝나면 남은 HP 합으로 승부가 나요.`);
-  if (me.momentum === 0 && state.round > 1) add(20, '💡', '기세가 없어요. 책략 캐릭터가 집중하면 기세 +2를 얻어요.');
+  if (me.momentum === 0 && state.round > 1) add(20, '💡', '기세가 없어요. 집중하면 기세 +2(책략은 +3)를 얻어요.');
   add(10, '💡', '같은 적을 두 명이 이어서 때리면 두 번째 공격부터 +1(연계), 태그가 같은 이웃이면 +2(인연)예요.');
-  add(9, '💡', '상대가 막을 것 같으면 집중으로 이득을 쌓고, 상대가 집중할 것 같으면 그 캐릭터를 공격하세요.');
+  add(9, '💡', '상대가 막을 것 같으면 집중으로 힘을 모으고, 상대가 집중했으면 막기로 받아치세요.');
 
   return hints.sort((a, b) => b.weight - a.weight);
 }

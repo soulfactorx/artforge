@@ -51,7 +51,7 @@ export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, o
         <span className="chip" title={el.name}>
           {el.icon}
         </span>
-        {unit?.charged && <span className="chip st" title="집중: 이번 공격 +2">✦</span>}
+        {unit?.charged && <span className="chip st" title="집중: 다음 공격 +3">✦</span>}
         {unit?.awakened && <span className="chip st" title="각성: POW +1, 필살기 -1">🔆</span>}
         {unit?.bound && <span className="chip st" title="속박: 이번 라운드 행동 불가">⛓️</span>}
         {unit && unit.guardStreak > 0 && <span className="chip st" title="지침: 다음 막기는 절반만">💤</span>}

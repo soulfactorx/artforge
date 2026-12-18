@@ -16,12 +16,12 @@ const all = (o: Orders[number]): Orders => [o, o, o];
 const hpOf = (s: BattleState, side: 0 | 1, slot: number) => s.sides[side].stage[slot]!.hp;
 
 describe('3인 지휘전 규칙', () => {
-  it('공격은 POW만큼 피해를 주고, 집중한 대상은 +1을 더 받는다', () => {
+  it('공격은 POW만큼 피해를 주고, 돌격은 집중 중인 대상에게 +2', () => {
     const s0 = start();
     const { state } = resolveRound(s0, [{ kind: 'attack', target: 0 }, F, F], all(F));
-    expect(hpOf(state, 1, 0)).toBe(20 - 3 - 1 - 2); // 무방비 +1, 돌격 +2
-    expect(state.sides[0].momentum).toBe(2);
-    expect(state.sides[1].momentum).toBe(3);
+    expect(hpOf(state, 1, 0)).toBe(20 - 3 - 2); // 돌격 +2
+    expect(state.sides[0].momentum).toBe(4);
+    expect(state.sides[1].momentum).toBe(6);
   });
 
   it('막기는 첫 공격을 0으로 만들고 반격 1, 수호는 반격 POW', () => {
@@ -37,15 +37,15 @@ describe('3인 지휘전 규칙', () => {
     let s = start();
     s = resolveRound(s, all(F), [{ kind: 'guard', target: 0 }, F, F]).state;
     s = resolveRound(s, [{ kind: 'attack', target: 0 }, F, F], [{ kind: 'guard', target: 0 }, F, F]).state;
-    // 집중 +2로 5, 절반 2
-    expect(hpOf(s, 1, 0)).toBe(18);
+    // 집중 +3으로 6, 절반 3
+    expect(hpOf(s, 1, 0)).toBe(17);
   });
 
-  it('집중하면 다음 라운드 공격 +2', () => {
+  it('집중하면 다음 공격 +3', () => {
     let s = start();
     s = resolveRound(s, all(F), all({ kind: 'guard', target: 1 })).state;
     s = resolveRound(s, [{ kind: 'attack', target: 2 }, F, F], [{ kind: 'guard', target: 1 }, { kind: 'guard', target: 1 }, { kind: 'guard', target: 1 }]).state;
-    expect(hpOf(s, 1, 2)).toBe(15);
+    expect(hpOf(s, 1, 2)).toBe(14);
   });
 
   it('빠른 쪽이 먼저 쓰러뜨리면 느린 쪽은 행동하지 못하고, 같은 속도는 동시에 친다', () => {
@@ -70,13 +70,13 @@ describe('3인 지휘전 규칙', () => {
   it('교대: 돌격형은 들어오며 2 피해, 나간 캐릭터는 대기석에서 회복', () => {
     const a = team('a', [{}, {}, {}, { role: 'striker' }]);
     let s = resolveRound(start(), all(F), [{ kind: 'attack', target: 0 }, F, F]).state;
-    expect(hpOf(s, 0, 0)).toBe(14); // 무방비 +1, 돌격 +2
+    expect(hpOf(s, 0, 0)).toBe(15); // 돌격 +2
     s = start(a);
     s = resolveRound(s, all(F), [{ kind: 'attack', target: 0 }, F, F]).state;
     const before = hpOf(s, 1, 0);
     s = resolveRound(s, [{ kind: 'swap' }, F, F], all(F)).state;
     expect(s.sides[0].stage[0]!.hero.id).toBe('a3');
-    expect(s.sides[0].bench!.hp).toBe(14 + 2);
+    expect(s.sides[0].bench!.hp).toBe(15 + 2);
     expect(hpOf(s, 1, 0)).toBe(before - 2);
   });
 
@@ -99,10 +99,19 @@ describe('3인 지휘전 규칙', () => {
     s = resolveRound(s, [{ kind: 'skill', target: 0 }, F, F], all(F)).state;
     expect(s.sides[1].ko).toBe(1);
     expect(s.sides[1].stage[0]!.hero.id).toBe('b3');
-    expect(s.sides[0].momentum).toBe(6 - 5 + 2);
+    expect(s.sides[0].momentum).toBe(6 - 5 + 2 + 2);
     s.sides[1].stage.forEach((u) => (u!.hp = 1));
     s = resolveRound(s, [{ kind: 'attack', target: 0 }, { kind: 'attack', target: 1 }, { kind: 'attack', target: 2 }], all(F)).state;
     expect(s.winner).toBe(0);
+  });
+
+  it('집중한 힘은 공격할 때까지 남는다', () => {
+    let s = start();
+    s = resolveRound(s, all(F), all(F)).state;
+    s = resolveRound(s, all({ kind: 'guard', target: 1 }), all(F)).state;
+    expect(s.sides[0].stage[0]!.charged).toBe(true);
+    s = resolveRound(s, [{ kind: 'attack', target: 0 }, { kind: 'guard', target: 1 }, { kind: 'guard', target: 1 }], all({ kind: 'guard', target: 2 })).state;
+    expect(s.sides[0].stage[0]!.charged).toBe(false);
   });
 
   it('12라운드가 끝나면 남은 HP 합으로 판정한다', () => {
