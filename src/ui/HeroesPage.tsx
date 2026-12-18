@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { reinterpretHero, runBatch } from '../forge/reinterpret';
 import { actions, allHeroes, useApp } from '../store/store';
 import { HeroCard } from './HeroCard';
 import { HeroDetail } from './HeroDetail';
@@ -13,6 +14,9 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
   const [picking, setPicking] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  const [aiProg, setAiProg] = useState<{ done: number; total: number } | null>(null);
+  const aiStop = useRef(false);
+  const model = app.models.find((m) => m.id === app.activeModelId) ?? null;
   const all = useMemo(() => allHeroes(app), [app]);
   const { query, setQuery, filtered: list } = useHeroQuery(all);
   const hero = open ? all.find((h) => h.id === open) : null;
@@ -40,6 +44,30 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
     actions.addTeam(sel);
     stopPicking();
     setTeams(true);
+  };
+  const aiTargets = selHeroes.filter((h) => h!.source === 'photo' && h!.art.kind === 'image');
+  const aiSelected = async () => {
+    if (!model || !aiTargets.length) return;
+    if (!confirm(`${model.label}로 ${aiTargets.length}명을 다시 해석할까요? 이름·속성·역할·스탯이 바뀔 수 있어요.`)) return;
+    aiStop.current = false;
+    setAiProg({ done: 0, total: aiTargets.length });
+    let ok = 0;
+    const errors: string[] = [];
+    await runBatch(
+      aiTargets.map((h) => h!),
+      async (h) => {
+        try {
+          actions.updateHero(await reinterpretHero(h, model));
+          ok++;
+        } catch (e) {
+          errors.push(`${h.name}: ${(e as Error).message}`);
+        }
+      },
+      { concurrency: 2, onProgress: (done, total) => setAiProg({ done, total }), stopped: () => aiStop.current },
+    );
+    setAiProg(null);
+    setNote(`AI로 ${ok}명을 다시 해석했어요.${errors.length ? ` 실패 ${errors.length}명: ${errors.slice(0, 3).join(' / ')}` : ''}${aiStop.current ? ' (중간에 멈춤)' : ''}`);
+    stopPicking();
   };
   const allIds = list.map((h) => h.id);
   const allOn = allIds.length > 0 && allIds.every((id) => sel.includes(id));
@@ -84,6 +112,19 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
           );
         })}
       </div>
+      {aiProg && (
+        <div className="panel forge-progress sticky-top">
+          <div className="row between">
+            <b>
+              AI 해석 중 {aiProg.done}/{aiProg.total}
+            </b>
+            <button onClick={() => (aiStop.current = true)}>멈추기</button>
+          </div>
+          <div className="hpbar big">
+            <i style={{ width: `${(100 * aiProg.done) / aiProg.total}%` }} />
+          </div>
+        </div>
+      )}
       {picking && (
         <div className="row sticky select-bar">
           <b className="sel-count">{sel.length}명</b>
@@ -91,6 +132,11 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
           <button className="primary" disabled={!sel.length || sel.length > 6} onClick={teamFromSelected} title={sel.length > 6 ? '팀은 6명까지예요' : ''}>
             👥 새 팀{sel.length > 6 ? ' (6명까지)' : ''}
           </button>
+          {model && (
+            <button disabled={!aiTargets.length || !!aiProg} onClick={() => void aiSelected()} title="고른 내 캐릭터를 AI로 다시 해석">
+              🤖{aiTargets.length ? ` ${aiTargets.length}` : ''}
+            </button>
+          )}
           <button className="danger" disabled={!deletable.length} onClick={removeSelected}>
             🗑 삭제{deletable.length ? ` ${deletable.length}` : ''}
           </button>
@@ -104,6 +150,8 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
           onClose={() => setOpen(null)}
           onToggleTeam={() => actions.setTeam(app.team.includes(hero.id) ? app.team.filter((x) => x !== hero.id) : [...app.team, hero.id])}
           onRename={hero.source === 'photo' ? (name) => actions.updateHero({ ...hero, name }) : undefined}
+          onSave={hero.source === 'photo' ? (h) => actions.updateHero(h) : undefined}
+          onReinterpret={model && hero.source === 'photo' && hero.art.kind === 'image' ? async () => actions.updateHero(await reinterpretHero(hero, model)) : undefined}
           onDelete={
             hero.source === 'photo'
               ? () => {

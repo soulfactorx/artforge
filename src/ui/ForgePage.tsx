@@ -7,6 +7,7 @@ import { heroFromVision } from '../forge/fromVision';
 import type { Hero } from '../game/types';
 import { actions, useApp } from '../store/store';
 import { analyzeWithVision } from '../vision/providers';
+import { runBatch } from '../forge/reinterpret';
 import { HeroCard } from './HeroCard';
 import { StatShape } from './HeroDetail';
 
@@ -55,6 +56,18 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
     } catch (e) {
       patch(d.key, { status: 'error', error: (e as Error).message });
     }
+  };
+
+  // AI 해석 여러 장: 2장씩 동시에
+  const [aiProg, setAiProg] = useState<{ done: number; total: number } | null>(null);
+  const aiStop = useRef(false);
+  const aiTodo = drafts.filter((d) => !d.aiUsed && d.status !== 'ai');
+  const runAiAll = async () => {
+    if (!model || !aiTodo.length) return;
+    aiStop.current = false;
+    setAiProg({ done: 0, total: aiTodo.length });
+    await runBatch(aiTodo, runAi, { concurrency: 2, onProgress: (done, total) => setAiProg({ done, total }), stopped: () => aiStop.current });
+    setAiProg(null);
   };
 
   // 1) 사진 고르기: 바로 만들지 않고 확인 목록에 담아요
@@ -225,8 +238,22 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
           </div>
         ))}
       </div>
+      {aiProg && (
+        <div className="panel forge-progress">
+          <div className="row between">
+            <b>
+              AI 해석 중 {aiProg.done}/{aiProg.total}
+            </b>
+            <button onClick={() => (aiStop.current = true)}>멈추기</button>
+          </div>
+          <div className="hpbar big">
+            <i style={{ width: `${(100 * aiProg.done) / aiProg.total}%` }} />
+          </div>
+        </div>
+      )}
       {drafts.length > 0 && !busy && picked.length === 0 && (
         <div className="row sticky">
+          {model && !aiProg && aiTodo.length > 0 && <button onClick={() => void runAiAll()}>🤖 모두 AI 해석 ({aiTodo.length})</button>}
           <button className="primary" disabled={drafts.some((d) => d.status === 'ai')} onClick={save}>
             {drafts.length}명 저장
           </button>

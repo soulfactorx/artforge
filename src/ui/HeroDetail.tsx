@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { BASE, BUDGET, ELEMENT_INFO, POW_COST, ROLE_INFO } from '../game/hero';
-import { SKILLS } from '../game/skills';
+import { BASE, BUDGET, ELEMENT_INFO, makeHero, POW_COST, ROLE_INFO } from '../game/hero';
+import { SKILL_IDS, SKILLS } from '../game/skills';
 import { traitText } from '../game/traits';
-import type { Hero } from '../game/types';
+import { ELEMENTS, ROLES, type Element, type Hero, type Role, type SkillId } from '../game/types';
 import { HeroCard } from './HeroCard';
 
 export function StatShape({ hero }: { hero: Hero }) {
@@ -42,10 +42,40 @@ interface Props {
   onToggleTeam: () => void;
   onRename?: (name: string) => void;
   onDelete?: () => void;
+  /** 내 캐릭터 고치기(이름·소개·속성·역할·필살기·태그) */
+  onSave?: (hero: Hero) => void;
+  /** AI로 다시 해석(비전 모델이 있을 때) */
+  onReinterpret?: () => Promise<void>;
 }
 
-export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRename, onDelete }: Props) {
+export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRename, onDelete, onSave, onReinterpret }: Props) {
   const [name, setName] = useState(hero.name);
+  const [editing, setEditing] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
+  if (editing && onSave)
+    return (
+      <HeroEditor
+        hero={hero}
+        onCancel={() => setEditing(false)}
+        onSave={(h) => {
+          onSave(h);
+          setEditing(false);
+        }}
+      />
+    );
+  const runAi = async () => {
+    if (!onReinterpret) return;
+    setAiBusy(true);
+    setAiError('');
+    try {
+      await onReinterpret();
+    } catch (e) {
+      setAiError((e as Error).message);
+    } finally {
+      setAiBusy(false);
+    }
+  };
   const role = ROLE_INFO[hero.role];
   const sk = SKILLS[hero.skill];
   return (
@@ -54,7 +84,7 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
         <div className="detail-top">
           <HeroCard hero={hero} size="lg" />
           <div className="detail-info">
-            {onRename ? (
+            {onRename && !onSave ? (
               <input value={name} maxLength={14} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== hero.name && onRename(name.trim())} />
             ) : (
               <h3>{hero.name}</h3>
@@ -98,16 +128,97 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
             </ul>
           </details>
         )}
+        {aiError && <p className="small danger-text">AI 해석 실패: {aiError}</p>}
         <div className="row">
           <button className="primary" disabled={!inTeam && teamFull} onClick={onToggleTeam}>
             {inTeam ? '팀에서 빼기' : teamFull ? '팀이 가득 찼어요' : '팀에 넣기'}
           </button>
+          {onSave && <button onClick={() => setEditing(true)}>✏️ 변경</button>}
+          {onReinterpret && (
+            <button disabled={aiBusy} onClick={() => void runAi()}>
+              {aiBusy ? 'AI 해석 중…' : '🤖 AI로 재해석'}
+            </button>
+          )}
           {onDelete && (
             <button className="danger" onClick={onDelete}>
               삭제
             </button>
           )}
           <button onClick={onClose}>닫기</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 내 캐릭터 고치기. 스탯 포인트 배분과 특성은 사진이 정한 그대로 둬요 */
+function HeroEditor({ hero, onSave, onCancel }: { hero: Hero; onSave: (h: Hero) => void; onCancel: () => void }) {
+  const [d, setD] = useState({ name: hero.name, flavor: hero.flavor, element: hero.element, role: hero.role, skill: hero.skill, tags: hero.tags.join(', ') });
+  const set = (p: Partial<typeof d>) => setD((x) => ({ ...x, ...p }));
+  const save = () => {
+    const tags = [...new Set(d.tags.split(',').map((t) => t.trim()).filter(Boolean))].slice(0, 4);
+    const next = makeHero({ ...hero, name: d.name.trim() || hero.name, flavor: d.flavor.trim(), element: d.element, role: d.role, skill: d.skill, tags, alloc: hero.alloc, trait: hero.trait ?? null });
+    onSave({ ...next, notes: [...(hero.notes ?? []).filter((n) => !n.startsWith('직접 고침')), '직접 고침: 이름·소개·속성·역할·필살기·태그'] });
+  };
+  const preview: Hero = { ...hero, name: d.name, element: d.element, role: d.role, skill: d.skill };
+  return (
+    <div className="modal-bg" onClick={onCancel}>
+      <div className="modal detail" onClick={(e) => e.stopPropagation()}>
+        <h3 className="modal-title">캐릭터 변경</h3>
+        <div className="detail-top">
+          <HeroCard hero={preview} size="lg" />
+          <div className="detail-info edit-form">
+            <label>
+              이름
+              <input value={d.name} maxLength={14} onChange={(e) => set({ name: e.target.value })} />
+            </label>
+            <label>
+              소개
+              <input value={d.flavor} maxLength={60} onChange={(e) => set({ flavor: e.target.value })} />
+            </label>
+            <label>
+              속성
+              <select value={d.element} onChange={(e) => set({ element: e.target.value as Element })}>
+                {ELEMENTS.map((el) => (
+                  <option key={el} value={el}>
+                    {ELEMENT_INFO[el].icon} {ELEMENT_INFO[el].name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              역할
+              <select value={d.role} onChange={(e) => set({ role: e.target.value as Role })}>
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_INFO[r].icon} {ROLE_INFO[r].name} — {ROLE_INFO[r].passive}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              필살기
+              <select value={d.skill} onChange={(e) => set({ skill: e.target.value as SkillId })}>
+                {SKILL_IDS.map((k) => (
+                  <option key={k} value={k}>
+                    {SKILLS[k].icon} {SKILLS[k].name} (기세 {SKILLS[k].cost})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="muted small">{SKILLS[d.skill].text}</p>
+            <label>
+              인연 태그(쉼표로 구분)
+              <input value={d.tags} onChange={(e) => set({ tags: e.target.value })} />
+            </label>
+            <p className="muted small">스탯(체력·힘·속도)과 고유 특성은 사진이 정한 그대로예요. 바꾸고 싶으면 AI로 재해석해 보세요.</p>
+          </div>
+        </div>
+        <div className="row">
+          <button className="primary" onClick={save}>
+            저장
+          </button>
+          <button onClick={onCancel}>취소</button>
         </div>
       </div>
     </div>
