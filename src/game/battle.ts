@@ -320,8 +320,10 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
         break;
       case 'heal': {
         const amt = Math.min(n, u.maxHp - u.hp);
+        if (!amt) break; // 이미 가득 차 있으면 조용히
         u.hp += amt;
         say(`HP +${amt}`);
+        ev.push({ t: 'heal', side, uid: u.uid, amount: amt });
         break;
       }
       case 'mend': {

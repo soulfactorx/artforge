@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 대전 화면: 스크롤 없이 한 화면. 명령 고르기 → 동시 공개 → 해결 연출. 자세한 정보는 팝업으로 띄웁니다.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AI_LEVELS, chooseOrders, type AiLevel } from '../game/ai';
 import { alive, legalOrders, powOf, resolveRound, RULES, skillCost, validateOrders, type BattleEvent, type BattleState, type Order, type Orders, type RoundReport, type Side, type Unit } from '../game/battle';
 import { ELEMENT_INFO, ROLE_INFO } from '../game/hero';
@@ -9,10 +9,10 @@ import { previewRound, previewStrike, threatMap, type StrikePreview } from '../g
 import { SKILLS } from '../game/skills';
 import { traitText } from '../game/traits';
 import { HeroCard } from './HeroCard';
+import { fxOf, type Shot } from './battleFx';
 import { StatShape } from './HeroDetail';
 
 const SLOT_NAME = ['왼쪽', '가운데', '오른쪽'];
-const STEP_MS = 650;
 const HINT_KEY = 'artforge.hints.v1';
 const TUTORIAL_KEY = 'artforge.tutorial.v1';
 
@@ -217,7 +217,8 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
       }, 500);
       return () => clearTimeout(t);
     }
-    const t = setTimeout(() => setPlay({ ...play, step: play.step + 1 }), play.step === 0 ? 900 : STEP_MS);
+    const wait = play.step === 0 ? 900 : fxOf(play.report.events, play.step - 1, () => '').dur;
+    const t = setTimeout(() => setPlay({ ...play, step: play.step + 1 }), wait);
     return () => clearTimeout(t);
   }, [play]);
 
@@ -326,6 +327,78 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
     return null;
   };
 
+  // 연출: 카드 움직임과 화면 위 효과
+  const colorOf = (uid: string) => {
+    const f = beforeUnits.get(uid) ?? units.get(uid);
+    return f ? ELEMENT_INFO[f.unit.hero.element].color : '#fff';
+  };
+  const fx = play && play.step > 0 ? fxOf(play.report.events, play.step - 1, colorOf) : null;
+  const fxStep = play?.step ?? 0;
+  const fxClass = (uid: string) => {
+    if (!fx) return '';
+    const c = fx.cards.get(uid);
+    if (c) return c.cls;
+    return active.has(uid) ? '' : 'fx-bystander';
+  };
+  const battleRef = useRef<HTMLDivElement>(null);
+  const [shotPos, setShotPos] = useState<{ key: string; shot: Shot; x: number; y: number; tx: number; ty: number; ang: number; len: number }[]>([]);
+  useLayoutEffect(() => {
+    const root = battleRef.current;
+    if (!root || !fx) {
+      setShotPos([]);
+      return;
+    }
+    const box = root.getBoundingClientRect();
+    const center = (key: string) => {
+      const el = root.querySelector(key.startsWith('bar') ? `[data-bar="${key.slice(3)}"] .pips` : `[data-uid="${key}"]`);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 };
+    };
+    for (const [uid, c] of fx.cards) {
+      const el = root.querySelector<HTMLElement>(`[data-fx="${uid}"]`);
+      if (!el) continue;
+      const a = center(uid);
+      const b = c.aim ? center(c.aim) : null;
+      el.style.setProperty('--dx', a && b ? `${((b.x - a.x) * (c.amp ?? 0.4)).toFixed(1)}px` : '0px');
+      el.style.setProperty('--dy', a && b ? `${((b.y - a.y) * (c.amp ?? 0.4)).toFixed(1)}px` : '0px');
+    }
+    const out: typeof shotPos = [];
+    fx.shots.forEach((shot, i) => {
+      const a = center(shot.from);
+      if (!a) return;
+      const b = shot.to ? center(shot.to) : null;
+      const dx = b ? b.x - a.x : 0;
+      const dy = b ? b.y - a.y : 0;
+      out.push({ key: `${fxStep}-${i}`, shot, x: a.x, y: a.y, tx: dx, ty: dy, ang: (Math.atan2(dy, dx) * 180) / Math.PI, len: Math.hypot(dx, dy) });
+    });
+    setShotPos(out);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fxStep, play?.report]);
+
+  const fxLayer = (
+    <div className="fx-layer" aria-hidden>
+      {shotPos.map(({ key, shot, x, y, tx, ty, ang, len }) => {
+        const st = { left: x, top: y, '--tx': `${tx}px`, '--ty': `${ty}px`, '--ang': `${ang}deg`, '--len': `${len}px`, '--c': shot.color ?? '#fff', animationDelay: `${shot.delay ?? 0}ms` } as CSSProperties;
+        if (shot.kind === 'slash') {
+          // 대상 위에 긋는 베기 자국(공격 방향으로)
+          return (
+            <div key={key} className={`fx-slash ${shot.big ? 'big' : ''}`} style={{ ...st, left: x + tx, top: y + ty }}>
+              <i />
+              <i />
+            </div>
+          );
+        }
+        if (shot.kind === 'beam') return <div key={key} className="fx-beam" style={st} />;
+        return (
+          <div key={key} className={`fx-${shot.kind} ${shot.big ? 'big' : ''}`} style={st}>
+            <span>{shot.icon}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+
   const viewUnit = (u: Unit | null): Unit | null => (u ? { ...u, hp: hp.get(u.uid) ?? u.hp } : null);
   const revealed = play ? play.report.orders : null;
 
@@ -358,7 +431,8 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
             }
           }
           return (
-            <div key={u.uid} className="slot">
+            <div key={u.uid} className="slot" data-uid={u.uid}>
+              <div key={fx?.cards.has(u.uid) ? `${u.uid}:${fxStep}` : u.uid} className={`fx ${fxClass(u.uid)}`} data-fx={u.uid}>
               <HeroCard
                 hero={u.hero}
                 unit={vu}
@@ -373,6 +447,7 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
                 corner={pred}
                 overlay={floatFor(u.uid)}
               />
+              </div>
             </div>
           );
         })}
@@ -393,7 +468,7 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
     if (!b) return <span className="bench-chip muted">대기석 없음</span>;
     const vb = viewUnit(b)!;
     return (
-      <button className={`bench-chip ${active.has(b.uid) ? 'active' : ''}`} onClick={() => setPopup({ kind: 'unit', uid: b.uid })}>
+      <button key={fx?.cards.has(b.uid) ? `${b.uid}:${fxStep}` : b.uid} data-uid={b.uid} data-fx={b.uid} className={`bench-chip ${active.has(b.uid) ? 'active' : ''} ${fx?.cards.has(b.uid) ? fx.cards.get(b.uid)!.cls : ''}`} onClick={() => setPopup({ kind: 'unit', uid: b.uid })}>
         {b.hero.art.kind === 'emoji' ? b.hero.art.emoji : <img src={b.hero.art.url} alt="" />} {b.hero.name} <b>❤{vb.hp}</b>
         {floatFor(b.uid)}
       </button>
@@ -452,8 +527,9 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
   })();
 
   return (
-    <div className="battle">
-      <div className="bar foe">
+    <div className={`battle ${play && play.step > 0 ? 'playing' : ''}`} ref={battleRef}>
+      {fxLayer}
+      <div className="bar foe" data-bar="1">
         <button className="icon" onClick={() => setPopup({ kind: 'menu' })} aria-label="메뉴">
           ☰
         </button>
@@ -467,7 +543,7 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
       {renderSide(1)}
       <div className={`midline ${climax ? 'climax' : ''}`}>
         {play ? (
-          <span className="event">{event ? describeEvent(event, name, sideName) : '명령 공개!'}</span>
+          <span key={fxStep} className={`event caption ${event ? `ev-${event.t}` : 'ev-reveal'}`}>{event ? describeEvent(event, name, sideName) : '⚡ 명령 공개!'}</span>
         ) : over ? (
           <span className="event">{state.winner === 0 ? '🎉 승리!' : state.winner === 1 ? '패배…' : '무승부'}</span>
         ) : (
@@ -478,7 +554,7 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
         )}
       </div>
       {renderSide(0)}
-      <div className="bar me">
+      <div className="bar me" data-bar="0">
         <b className="bar-name">나</b>
         {pips(shown.sides[0].momentum, commanding ? spend : 0, commanding && roundPreview ? roundPreview.momentum[0] : undefined)}
         <span className="ko" title="내가 쓰러뜨린 상대 캐릭터">
