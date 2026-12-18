@@ -1,192 +1,69 @@
-import { useEffect, useState } from 'react';
-import { useBack } from './back';
-import { clampRules, RULE_FIELDS, STANDARD_RULES } from '../data/presets';
-import { newId } from '../engine/designer';
-import { CATEGORY_LABEL, STYLE_DESC, STYLE_LABEL } from '../engine/labels';
-import { CATEGORIES, GAME_STYLES, type Category, type GameStyle, type MutatorId, type RulePreset, type Rules } from '../engine/types';
-import { MUTATOR_IDS, MUTATORS } from '../data/mutators';
-import { actions, useApp } from '../store/store';
-import { allPresets } from './lookup';
-import { RuleModules } from './RuleModules';
-import { checkModules, isRankedOk, moduleSummary } from '../engine/modules';
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { BUDGET, ELEMENT_INFO, ROLE_INFO } from '../game/hero';
+import { RULES } from '../game/battle';
+import { SKILL_IDS, SKILLS } from '../game/skills';
+import type { Role } from '../game/types';
 
 export function RulesPage() {
-  const app = useApp();
-  const presets = allPresets(app);
-  const [edit, setEdit] = useState<RulePreset | null>(null);
-  useBack(!!edit, () => setEdit(null));
-  const editId = edit?.id;
-  // 편집 화면을 열거나 닫으면 맨 위부터 보이게
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [editId]);
-  const newRule = () => setEdit({ id: newId('preset'), name: '새 규칙', description: '', builtin: false, rules: { ...STANDARD_RULES } });
-
-  // 새로 만들기·편집은 목록 아래가 아니라 별도 화면으로(뒤로 가기·← 목록으로 돌아감)
-  if (edit)
-    return (
-      <div className="page">
-        <div className="row">
-          <button onClick={() => setEdit(null)}>← 목록</button>
-          <h2 style={{ margin: 0 }}>{presets.some((p) => p.id === edit.id) ? '규칙 편집' : '새 규칙'}</h2>
-        </div>
-          <div className="box rule-editor">
-          <label>
-            이름
-            <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value.slice(0, 30) })} />
-          </label>
-          <label>
-            설명
-            <input value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value.slice(0, 80) })} />
-          </label>
-          <label>
-            대전 방식
-            <select
-              value={edit.rules.style ?? 'growth'}
-              onChange={(e) => {
-                const style = e.target.value as GameStyle;
-                setEdit({ ...edit, rules: { ...edit.rules, style, statScale: style === 'tribute' ? edit.rules.statScale ?? 500 : undefined } });
-              }}
-            >
-              {GAME_STYLES.map((g) => (
-                <option key={g} value={g}>{STYLE_LABEL[g]}</option>
-              ))}
-            </select>
-            <small className="muted">{STYLE_DESC[edit.rules.style ?? 'growth']}</small>
-          </label>
-          {edit.rules.style === 'tribute' && (
-            <label>
-              수치 표시 배율 <small>(1~1000, 체력 16 × 500 = 8000)</small>
-              <input type="number" min={1} max={1000} value={edit.rules.statScale ?? 500} onChange={(e) => setEdit({ ...edit, rules: { ...edit.rules, statScale: Number(e.target.value) } })} />
-            </label>
-          )}
-          <div className="rule-grid">
-            {RULE_FIELDS.map((f) => (
-              <label key={f.key}>
-                {f.label} <small>({f.min}~{f.max})</small>
-                <input
-                  type="number"
-                  min={f.min}
-                  max={f.max}
-                  value={edit.rules[f.key] as number}
-                  onChange={(e) => setEdit({ ...edit, rules: { ...edit.rules, [f.key]: Number(e.target.value) } })}
-                />
-              </label>
-            ))}
-            <label className="check">
-              <input type="checkbox" checked={edit.rules.enforceElements} onChange={(e) => setEdit({ ...edit, rules: { ...edit.rules, enforceElements: e.target.checked } })} />
-              속성 제한(리더 + 보조 + 무색)
-            </label>
-          </div>
-          <h4>카테고리</h4>
-          <div className="rule-grid">
-            {CATEGORIES.map((c) => (
-              <div key={c} className="cat-rule">
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={!(edit.rules.bannedCategories ?? []).includes(c)}
-                    onChange={(e) => {
-                      const cur = edit.rules.bannedCategories ?? [];
-                      const next: Category[] = e.target.checked ? cur.filter((x) => x !== c) : [...cur, c];
-                      setEdit({ ...edit, rules: { ...edit.rules, bannedCategories: next } });
-                    }}
-                  />
-                  {CATEGORY_LABEL[c]} 허용
-                </label>
-                <label>
-                  코스트 보정 <small>(−2~+2)</small>
-                  <input
-                    type="number"
-                    min={-2}
-                    max={2}
-                    value={edit.rules.costMod?.[c] ?? 0}
-                    onChange={(e) => setEdit({ ...edit, rules: { ...edit.rules, costMod: { ...edit.rules.costMod, [c]: Number(e.target.value) } } })}
-                  />
-                </label>
-              </div>
-            ))}
-          </div>
-          <h4>변이 규칙 <small>(처음부터 켜 둘 규칙)</small></h4>
-          <div className="rule-grid">
-            {MUTATOR_IDS.map((m) => (
-              <label key={m} className="check" title={MUTATORS[m].rule}>
-                <input
-                  type="checkbox"
-                  checked={(edit.rules.mutators ?? []).includes(m)}
-                  onChange={(e) => {
-                    const cur = edit.rules.mutators ?? [];
-                    const next: MutatorId[] = e.target.checked ? [...cur, m] : cur.filter((x) => x !== m);
-                    setEdit({ ...edit, rules: { ...edit.rules, mutators: next } });
-                  }}
-                />
-                <span>
-                  <b>{MUTATORS[m].name}</b> <small>{MUTATORS[m].rule}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-          <RuleModules rules={edit.rules} onChange={(rules) => setEdit({ ...edit, rules })} myCards={app.cards} />
-          <div className="row">
-            <button
-              className="primary"
-              disabled={checkModules(edit.rules).errors.length > 0}
-              title={checkModules(edit.rules).errors.length ? '룰 모듈 충돌을 먼저 풀어 주세요' : ''}
-              onClick={() => {
-                actions.savePreset({ ...edit, builtin: false, rules: clampRules(edit.rules) });
-                setEdit(null);
-              }}
-            >
-              저장
-            </button>
-            <button onClick={() => setEdit({ ...edit, rules: { ...STANDARD_RULES } })}>스탠다드 값으로</button>
-            <button onClick={() => setEdit(null)}>취소</button>
-          </div>
-        </div>
-      </div>
-    );
-
   return (
-    <div className="page">
-      <h2>규칙과 프리셋</h2>
-      <p className="muted">새 규칙을 처음부터 만들거나, 공식 프리셋을 복사해서 숫자를 바꿔 나만의 하우스 룰을 만들 수 있습니다. 덱 검사와 대전에서 고를 수 있어요.</p>
-      <div className="row">
-        <button className="primary" onClick={newRule}>＋ 새 규칙 만들기</button>
-      </div>
-      <div className="preset-list">
-        {presets.map((p) => (
-          <div key={p.id} className="preset">
-            <b>{p.name}</b> {p.builtin && <span className="tag">공식</span>}{' '}
-            {!isRankedOk(p.rules) && <span className="tag warn" title="룰 모듈을 써서 랭크전에는 쓰지 않아요">🎲 모듈 · 랭크 제외</span>}
-            <div className="muted">{p.description}</div>
-            <div className="small">{ruleSummary(p.rules)}</div>
-            <div className="row">
-              <button onClick={() => setEdit({ ...p, id: newId('preset'), name: `${p.name} (수정)`, builtin: false, rules: { ...p.rules } })}>복사해서 수정</button>
-              {!p.builtin && <button onClick={() => setEdit(p)}>편집</button>}
-              {!p.builtin && <button className="danger" onClick={() => actions.deletePreset(p.id)}>삭제</button>}
-            </div>
-          </div>
+    <div className="page rules">
+      <h2>3인 지휘전 규칙</h2>
+      <p>
+        캐릭터 3명이 무대에 서고 1명이 대기석에서 기다려요. 매 라운드 두 사람이 무대 위 캐릭터마다 명령을 <b>몰래</b> 정하고, 동시에 공개해요. 상대 캐릭터 {RULES.koToWin}명을 먼저 쓰러뜨리면 이겨요.
+      </p>
+      <h3>명령</h3>
+      <ul>
+        <li>⚔ <b>공격</b>: 적 하나에게 POW만큼 피해</li>
+        <li>🛡 <b>막기</b>: 자신이나 이웃 아군이 받는 첫 공격을 0으로 만들고 공격자에게 반격 1. 두 라운드 연속 막으면 지쳐서 절반만 막아요</li>
+        <li>✦ <b>집중</b>: 기세 +1, 다음 라운드 공격 +2. 대신 이번 라운드 받는 피해 +1(무방비)</li>
+        <li>★ <b>필살기</b>: 기세를 써서 고유 기술 사용</li>
+        <li>↔ <b>교대</b>: 대기석 캐릭터와 바꿔요. 들어오는 캐릭터는 역할별 등장기를 써요. 대기석에서는 라운드마다 HP +{RULES.benchHeal}</li>
+      </ul>
+      <h3>해결 순서</h3>
+      <ol>
+        <li>교대와 등장기</li>
+        <li>막기, 집중, 즉시 필살기(도발·반사·응원·응급처치) — 그래서 막기는 속도와 상관없이 늘 제때 작동해요</li>
+        <li>공격과 나머지 필살기를 SPD 높은 순으로. 같은 SPD는 동시에. 자기 차례 전에 쓰러지면 행동하지 못해요</li>
+        <li>쓰러진 자리는 대기석 캐릭터가 채워요. 내 캐릭터가 쓰러지면 기세 +{RULES.koMomentum}</li>
+      </ol>
+      <h3>심리전의 축</h3>
+      <p>공격은 집중한 상대를 크게 때리고, 막기는 공격을 받아치고, 집중은 막기만 하는 상대를 상대로 이득을 쌓아요. 상대의 기세, 집중(✦), 지침(💤) 표시가 모두 보이니 다음 수를 읽어 보세요.</p>
+      <h3>역할</h3>
+      <ul>
+        {(Object.keys(ROLE_INFO) as Role[]).map((r) => (
+          <li key={r}>
+            {ROLE_INFO[r].icon} <b>{ROLE_INFO[r].name}</b>: {ROLE_INFO[r].passive}. 등장기: {ROLE_INFO[r].entry}
+          </li>
         ))}
-      </div>
+      </ul>
+      <h3>보너스</h3>
+      <ul>
+        <li><b>상성</b>: 🔥화염 &gt; 🌿숲 &gt; 🌊해류 &gt; 🔥화염, ✨광휘 ↔ 🌑그림자. 유리하면 피해 +1</li>
+        <li><b>연계</b>: 같은 라운드에 같은 적을 두 번째로 때리는 공격부터 +1</li>
+        <li><b>인연</b>: 태그가 같은 이웃 아군이 같은 적을 이어서 때리면 +2(연계 대신)</li>
+        <li><b>각성</b>: HP가 처음 절반 이하가 되면 POW +1, 필살기 비용 -1</li>
+        <li><b>클라이맥스</b>: {RULES.climaxRound}라운드부터 모든 공격 +1. {RULES.maxRounds}라운드가 끝나면 남은 HP 합으로 판정</li>
+      </ul>
+      <h3>기세와 필살기</h3>
+      <p>기세는 팀 공용이고 0에서 시작해 최대 {RULES.maxMomentum}까지 쌓여요.</p>
+      <table>
+        <tbody>
+          {SKILL_IDS.map((id) => (
+            <tr key={id}>
+              <td>{SKILLS[id].cost}</td>
+              <td>
+                {SKILLS[id].icon} {SKILLS[id].name}
+              </td>
+              <td>{SKILLS[id].text}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <h3>같은 예산 규칙</h3>
+      <p>
+        모든 캐릭터는 HP 10, POW 2, SPD 1에서 시작해 {BUDGET}포인트를 나눠 받아요. HP +2는 1포인트, SPD +1은 1포인트(덤으로 HP +1), POW +1은 2포인트예요. 사진은 포인트를 어디에 쓸지만 정해요.
+      </p>
+      <p className="muted small">속성: {Object.values(ELEMENT_INFO).map((e) => `${e.icon}${e.name}`).join(' · ')}</p>
     </div>
   );
-}
-
-/** 프리셋의 특수 규칙을 한 줄로 */
-export function ruleSummary(r: Rules): string {
-  const k = r.statScale ?? 1;
-  const parts = [STYLE_LABEL[r.style ?? 'growth'], `체력 ${r.leaderHp * k}`, `덱 ${r.deckSize}장`, `같은 카드 ${r.copies}장`, `시작 에테르 ${r.startEther}/${r.maxEther}`];
-  if (r.drawPerTurn !== 1) parts.push(`턴당 ${r.drawPerTurn}장`);
-  if (r.frontSlots + r.backSlots !== 6) parts.push(`전장 ${r.frontSlots + r.backSlots}칸`);
-  if (!r.enforceElements) parts.push('속성 제한 없음');
-  if (r.tagSynergy !== 1) parts.push(`동료 ×${r.tagSynergy}`);
-  if (r.skillCost !== 2) parts.push(`리더 스킬 ${r.skillCost}`);
-  if (r.maxUnits) parts.push(`유닛 최대 ${r.maxUnits}장`);
-  for (const c of r.bannedCategories ?? []) parts.push(`${CATEGORY_LABEL[c]} 금지`);
-  for (const [c, v] of Object.entries(r.costMod ?? {})) if (v) parts.push(`${CATEGORY_LABEL[c as Category]} 코스트 ${v > 0 ? '+' : ''}${v}`);
-  for (const m of r.mutators ?? []) parts.push(MUTATORS[m].name);
-  if (r.chaosEvery) parts.push(`${r.chaosEvery}라운드마다 변이 추가`);
-  for (const m of r.modules ?? []) parts.push(moduleSummary(m, r.customDice));
-  parts.push(r.turnSeconds ? `턴 ${r.turnSeconds}초` : '시간 무제한');
-  return parts.join(' · ');
 }

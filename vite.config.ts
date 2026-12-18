@@ -34,7 +34,7 @@ export default defineConfig({
       manifest: {
         name: '아트포지 ArtForge',
         short_name: '아트포지',
-        description: '내 사진과 그림으로 카드를 만들어 싸우는 오픈소스 카드 배틀 게임',
+        description: '내 사진이 캐릭터가 되는 오픈소스 심리전 카드 배틀, 3인 지휘전',
         lang: 'ko',
         theme_color: '#15161c',
         background_color: '#15161c',
@@ -57,5 +57,5 @@ export default defineConfig({
       },
     }),
   ],
-  test: { environment: 'node' },
+  test: { environment: 'node', include: ['tests/**/*.test.ts'] },
 });

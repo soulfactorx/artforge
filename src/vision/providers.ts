@@ -4,7 +4,6 @@
 // - gemini: Google Gemini generateContent
 // - ollama: 로컬 Ollama /api/chat
 import { parseVisionResult, VISION_JSON_SCHEMA, VISION_SYSTEM_PROMPT, type VisionResult } from './schema';
-import { recordUsage, type UsagePurpose } from '../store/usage';
 
 interface CallResult {
   text: string;
@@ -15,18 +14,9 @@ interface CallResult {
 
 const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-/** 호출 하나를 감싸 토큰 사용량과 걸린 시간을 기록합니다 */
-async function tracked(cfg: VisionModelConfig, purpose: UsagePurpose, run: () => Promise<CallResult>): Promise<string> {
-  const t0 = performance.now();
-  const base = { ts: Date.now(), purpose, modelId: cfg.id, modelLabel: cfg.label, provider: cfg.provider, model: cfg.model };
-  try {
-    const r = await run();
-    recordUsage({ ...base, input: r.input, output: r.output, unknown: r.unknown, ms: Math.round(performance.now() - t0), ok: true });
-    return r.text;
-  } catch (e) {
-    recordUsage({ ...base, input: 0, output: 0, ms: Math.round(performance.now() - t0), ok: false, error: (e as Error).message.slice(0, 200) });
-    throw e;
-  }
+/** 호출 하나(사용량 기록은 하지 않음) */
+async function tracked(_cfg: VisionModelConfig, run: () => Promise<CallResult>): Promise<string> {
+  return (await run()).text;
 }
 
 export type ProviderKind = 'anthropic' | 'openai' | 'gemini' | 'ollama';
@@ -223,14 +213,14 @@ async function callOllama(cfg: VisionModelConfig, img: VisionImage, signal?: Abo
   return { text, ...ollamaUsage(data) };
 }
 
-export async function analyzeWithVision(cfg: VisionModelConfig, img: VisionImage, signal?: AbortSignal, purpose: UsagePurpose = 'card'): Promise<VisionResult> {
+export async function analyzeWithVision(cfg: VisionModelConfig, img: VisionImage, signal?: AbortSignal): Promise<VisionResult> {
   if (!cfg.model.trim()) throw new Error('모델 이름이 비어 있습니다');
   const call = { anthropic: callAnthropic, openai: callOpenAI, gemini: callGemini, ollama: callOllama }[cfg.provider];
   let lastError: unknown;
   // 스키마 검증에 실패하면 한 번 더 요청합니다(설계서 10.2).
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const text = await tracked(cfg, purpose, () => call(cfg, img, signal));
+      const text = await tracked(cfg, () => call(cfg, img, signal));
       return parseVisionResult(text);
     } catch (e) {
       lastError = e;
@@ -257,88 +247,4 @@ export function testImage(): VisionImage {
   ctx.arc(32, 32, 14, 0, Math.PI * 2);
   ctx.fill();
   return { base64: c.toDataURL('image/jpeg', 0.9).split(',')[1], mediaType: 'image/jpeg' };
-}
-
-// ───────── 글만 주고받는 JSON 호출(AI 대전 상대용). 같은 등록 모델을 그대로 씁니다.
-
-export interface TextJsonRequest {
-  system: string;
-  user: string;
-  schema: Record<string, unknown>;
-  maxTokens?: number;
-}
-
-export async function chatJson(cfg: VisionModelConfig, req: TextJsonRequest, signal?: AbortSignal, purpose: UsagePurpose = 'battle'): Promise<string> {
-  if (!cfg.model.trim()) throw new Error('모델 이름이 비어 있습니다');
-  return tracked(cfg, purpose, () => chatJsonRaw(cfg, req, signal));
-}
-
-async function chatJsonRaw(cfg: VisionModelConfig, req: TextJsonRequest, signal?: AbortSignal): Promise<CallResult> {
-  if (cfg.provider === 'anthropic') {
-    const { default: Anthropic } = await import('@anthropic-ai/sdk');
-    const client = new Anthropic({ apiKey: cfg.apiKey, baseURL: cfg.baseUrl || undefined, dangerouslyAllowBrowser: true });
-    const response = await client.messages.create(
-      {
-        model: cfg.model,
-        max_tokens: req.maxTokens ?? 2000,
-        system: req.system,
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: req.schema } },
-        messages: [{ role: 'user', content: req.user }],
-      },
-      { signal },
-    );
-    if (response.stop_reason === 'refusal') throw new Error('모델이 응답을 거절했습니다');
-    const text = response.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('');
-    if (!text) throw new Error(`빈 응답 (stop_reason: ${response.stop_reason})`);
-    return { text, ...anthropicUsage(response.usage) };
-  }
-  if (cfg.provider === 'openai') {
-    const headers: Record<string, string> = {};
-    if (cfg.apiKey) headers.authorization = `Bearer ${cfg.apiKey}`;
-    const body: Record<string, unknown> = {
-      model: cfg.model,
-      messages: [
-        { role: 'system', content: req.system },
-        { role: 'user', content: req.user },
-      ],
-    };
-    if (cfg.jsonMode) body.response_format = { type: 'json_object' };
-    const data = await postJson(`${trimSlash(cfg.baseUrl)}/chat/completions`, body, headers, signal);
-    const text = data?.choices?.[0]?.message?.content;
-    if (typeof text !== 'string') throw new Error('응답에 choices[0].message.content가 없습니다');
-    return { text, ...openaiUsage(data) };
-  }
-  if (cfg.provider === 'gemini') {
-    const data = await postJson(
-      `${trimSlash(cfg.baseUrl)}/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,
-      {
-        systemInstruction: { parts: [{ text: req.system }] },
-        contents: [{ role: 'user', parts: [{ text: req.user }] }],
-        generationConfig: { responseMimeType: 'application/json' },
-      },
-      { 'x-goog-api-key': cfg.apiKey },
-      signal,
-    );
-    const parts = data?.candidates?.[0]?.content?.parts;
-    const text = Array.isArray(parts) ? parts.map((p: { text?: string }) => p.text ?? '').join('') : '';
-    if (!text) throw new Error('Gemini 응답에 텍스트가 없습니다');
-    return { text, ...geminiUsage(data) };
-  }
-  const data = await postJson(
-    `${trimSlash(cfg.baseUrl)}/api/chat`,
-    {
-      model: cfg.model,
-      stream: false,
-      format: req.schema,
-      messages: [
-        { role: 'system', content: req.system },
-        { role: 'user', content: req.user },
-      ],
-    },
-    {},
-    signal,
-  );
-  const text = data?.message?.content;
-  if (typeof text !== 'string') throw new Error('Ollama 응답에 message.content가 없습니다');
-  return { text, ...ollamaUsage(data) };
 }

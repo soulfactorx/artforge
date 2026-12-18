@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { ReactNode } from 'react';
+import type { Unit } from '../game/battle';
+import { ELEMENT_INFO, ROLE_INFO } from '../game/hero';
+import { SKILLS } from '../game/skills';
+import type { Hero } from '../game/types';
+
+export function HeroArtView({ hero }: { hero: Hero }) {
+  if (hero.art.kind === 'image') return <div className="art" style={{ backgroundImage: `url(${hero.art.url})` }} />;
+  return (
+    <div className="art emoji" style={{ background: hero.art.bg }}>
+      <span>{hero.art.emoji}</span>
+    </div>
+  );
+}
+
+interface Props {
+  hero: Hero;
+  unit?: Unit | null;
+  size?: 'sm' | 'md' | 'lg';
+  selected?: boolean;
+  dim?: boolean;
+  targetable?: boolean;
+  onClick?: () => void;
+  /** 카드 위에 붙는 표시(명령 칩 등) */
+  badge?: ReactNode;
+  /** 떠오르는 숫자 등 연출 */
+  overlay?: ReactNode;
+  className?: string;
+}
+
+export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, onClick, badge, overlay, className }: Props) {
+  const el = ELEMENT_INFO[hero.element];
+  const role = ROLE_INFO[hero.role];
+  const sk = SKILLS[hero.skill];
+  const hp = unit ? unit.hp : hero.hp;
+  const max = unit ? unit.maxHp : hero.hp;
+  const pow = hero.pow + (unit?.awakened ? 1 : 0);
+  const cls = ['hero', size, selected && 'selected', dim && 'dim', targetable && 'targetable', unit?.awakened && 'awakened', unit && unit.hp <= 0 && 'down', onClick && 'clickable', className].filter(Boolean).join(' ');
+  return (
+    <div className={cls} style={{ ['--el' as string]: el.color }} onClick={onClick} role={onClick ? 'button' : undefined}>
+      <HeroArtView hero={hero} />
+      <div className="hero-top">
+        <span className="chip" title={role.name}>
+          {role.icon}
+        </span>
+        <span className="chip" title={el.name}>
+          {el.icon}
+        </span>
+        {unit?.charged && <span className="chip st" title="집중: 이번 공격 +2">✦</span>}
+        {unit?.awakened && <span className="chip st" title="각성: POW +1, 필살기 -1">🔆</span>}
+        {unit?.bound && <span className="chip st" title="속박: 이번 라운드 행동 불가">⛓️</span>}
+        {unit && unit.guardStreak > 0 && <span className="chip st" title="지침: 다음 막기는 절반만">💤</span>}
+      </div>
+      {badge && <div className="hero-badge">{badge}</div>}
+      <div className="hero-bottom">
+        <div className="hero-name">{hero.name}</div>
+        {size !== 'sm' && (
+          <div className="hero-skill" title={sk.text}>
+            {sk.icon} {sk.name} <b>{Math.max(1, sk.cost - (unit?.awakened ? 1 : 0))}</b>
+          </div>
+        )}
+        <div className="hero-stats">
+          <span className="pow" title="힘">⚔{pow}</span>
+          <span className="spd" title="속도">💨{hero.spd}</span>
+          <span className="hp" title="체력">
+            ❤{hp}
+            {unit && hp !== max ? `/${max}` : ''}
+          </span>
+        </div>
+        {unit && (
+          <div className="hpbar">
+            <i style={{ width: `${Math.max(0, (100 * hp) / max)}%` }} />
+          </div>
+        )}
+      </div>
+      {overlay}
+    </div>
+  );
+}
