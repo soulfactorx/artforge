@@ -10,18 +10,48 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
   const app = useApp();
   const [open, setOpen] = useState<string | null>(null);
   const [teams, setTeams] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [sel, setSel] = useState<string[]>([]);
+  const [note, setNote] = useState('');
   const all = useMemo(() => allHeroes(app), [app]);
   const { query, setQuery, filtered: list } = useHeroQuery(all);
   const hero = open ? all.find((h) => h.id === open) : null;
   const mine = app.heroes.length;
   const activeTeam = app.teams.find((t) => t.id === app.activeTeamId);
   if (teams) return <TeamsView onClose={() => setTeams(false)} onPlay={onPlay} />;
+
+  const toggleSel = (id: string) => setSel((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  const stopPicking = () => {
+    setPicking(false);
+    setSel([]);
+  };
+  const selHeroes = sel.map((id) => all.find((h) => h.id === id)).filter((h) => !!h);
+  const deletable = selHeroes.filter((h) => h!.source === 'photo');
+  const removeSelected = () => {
+    if (!deletable.length) return;
+    const skipped = selHeroes.length - deletable.length;
+    if (!confirm(`내 캐릭터 ${deletable.length}명을 삭제할까요?${skipped ? ` (샘플 ${skipped}명은 지울 수 없어서 빼요)` : ''} 팀에서도 빠져요.`)) return;
+    actions.deleteHeroes(deletable.map((h) => h!.id));
+    setNote(`${deletable.length}명을 삭제했어요.`);
+    stopPicking();
+  };
+  const teamFromSelected = () => {
+    if (!sel.length || sel.length > 6) return;
+    actions.addTeam(sel);
+    stopPicking();
+    setTeams(true);
+  };
+  const allIds = list.map((h) => h.id);
+  const allOn = allIds.length > 0 && allIds.every((id) => sel.includes(id));
   return (
     <div className="page">
       <div className="row between">
         <h2>캐릭터 {all.length}</h2>
         <div className="row">
-          <button onClick={() => setTeams(true)}>👥 팀 만들기 ({app.teams.length})</button>
+          <button className={picking ? 'on' : ''} onClick={() => (picking ? stopPicking() : setPicking(true))}>
+            {picking ? '선택 끝' : '☑ 선택'}
+          </button>
+          <button onClick={() => setTeams(true)}>👥 팀 ({app.teams.length})</button>
           <button className="primary" onClick={onForge}>
             📷 사진으로
           </button>
@@ -30,11 +60,42 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
       <HeroFilter query={query} onChange={setQuery} count={list.length} total={all.length} mine={mine} />
       {query.source === 'photo' && mine === 0 && <p className="muted">아직 내 캐릭터가 없어요. 사진을 올리면 캐릭터가 돼요.</p>}
       {list.length === 0 && !(query.source === 'photo' && mine === 0) && <p className="muted">조건에 맞는 캐릭터가 없어요.</p>}
+      {note && !picking && (
+        <p className="muted small">
+          {note}{' '}
+          <button className="link" onClick={() => setNote('')}>
+            닫기
+          </button>
+        </p>
+      )}
+      {picking && <p className="muted small">카드를 눌러 여러 명을 고르세요. 고른 캐릭터를 한꺼번에 삭제하거나 새 팀으로 만들 수 있어요.</p>}
       <div className="grid six">
-        {list.map((h) => (
-          <HeroCard key={h.id} hero={h} size="md" onClick={() => setOpen(h.id)} badge={app.team.includes(h.id) ? <span className="order" title={activeTeam?.name}>⭐팀</span> : null} />
-        ))}
+        {list.map((h) => {
+          const at = sel.indexOf(h.id);
+          return (
+            <HeroCard
+              key={h.id}
+              hero={h}
+              size="md"
+              selected={picking && at >= 0}
+              onClick={() => (picking ? toggleSel(h.id) : setOpen(h.id))}
+              badge={picking ? <span className={`pick-mark ${at >= 0 ? 'on' : ''}`}>{at >= 0 ? at + 1 : ''}</span> : app.team.includes(h.id) ? <span className="order" title={activeTeam?.name}>⭐팀</span> : null}
+            />
+          );
+        })}
       </div>
+      {picking && (
+        <div className="row sticky select-bar">
+          <b className="sel-count">{sel.length}명</b>
+          <button onClick={() => setSel(allOn ? sel.filter((id) => !allIds.includes(id)) : [...new Set([...sel, ...allIds])])}>{allOn ? '선택 해제' : '모두 선택'}</button>
+          <button className="primary" disabled={!sel.length || sel.length > 6} onClick={teamFromSelected} title={sel.length > 6 ? '팀은 6명까지예요' : ''}>
+            👥 새 팀{sel.length > 6 ? ' (6명까지)' : ''}
+          </button>
+          <button className="danger" disabled={!deletable.length} onClick={removeSelected}>
+            🗑 삭제{deletable.length ? ` ${deletable.length}` : ''}
+          </button>
+        </div>
+      )}
       {hero && (
         <HeroDetail
           hero={hero}
