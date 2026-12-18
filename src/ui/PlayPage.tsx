@@ -19,6 +19,7 @@ export function PlayPage() {
   const app = useApp();
   const [step, setStep] = useState<Step>('team');
   const [editing, setEditing] = useState(false);
+  const [freshTeam, setFreshTeam] = useState<{ id: string; prev: string } | null>(null);
   const [foeTeam, setFoeTeam] = useState<Hero[]>([]);
   const [foeName, setFoeName] = useState('');
   const [myBan, setMyBan] = useState<number | null>(null);
@@ -29,6 +30,7 @@ export function PlayPage() {
 
   const myTeam = useMemo(() => app.team.map((id) => heroById(id, app)).filter((h): h is Hero => !!h), [app]);
   const teamOk = myTeam.length === 6;
+  const activeTeam = app.teams.find((t) => t.id === app.activeTeamId);
 
   const startBan = () => {
     const rng = new Rng(Math.floor(Math.random() * 1e9));
@@ -70,11 +72,21 @@ export function PlayPage() {
       <TeamPicker
         all={allHeroes(app)}
         initial={app.team}
-        onDone={(ids) => {
-          actions.setTeam(ids);
+        name={activeTeam?.name}
+        onDone={(ids, name) => {
+          actions.saveTeam(app.activeTeamId, { members: ids, name });
+          setEditing(false);
+          setFreshTeam(null);
+        }}
+        onCancel={() => {
+          // 방금 만든 빈 팀을 취소하면 지우고 원래 팀으로
+          if (freshTeam) {
+            actions.deleteTeam(freshTeam.id);
+            actions.setActiveTeam(freshTeam.prev);
+          }
+          setFreshTeam(null);
           setEditing(false);
         }}
-        onCancel={() => setEditing(false)}
       />
     );
 
@@ -164,8 +176,29 @@ export function PlayPage() {
         내 팀 6명으로 AI와 겨뤄요. 서로 1명씩 밴하고 4명이 출전, 상대 3명을 먼저 쓰러뜨리면 승리!
       </p>
       <div className="row between fit-head">
-        <b>내 팀 {myTeam.length}/6</b>
-        <button onClick={() => setEditing(true)}>팀 바꾸기</button>
+        <div className="team-switch">
+          <select
+            value={app.activeTeamId}
+            aria-label="대전할 팀"
+            onChange={(e) => {
+              if (e.target.value === '__new') {
+                const prev = app.activeTeamId;
+                const id = actions.addTeam();
+                actions.setActiveTeam(id);
+                setFreshTeam({ id, prev });
+                setEditing(true);
+              } else actions.setActiveTeam(e.target.value);
+            }}
+          >
+            {app.teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                👥 {t.name} ({t.members.length}/6)
+              </option>
+            ))}
+            <option value="__new">＋ 새 팀 만들기</option>
+          </select>
+        </div>
+        <button onClick={() => setEditing(true)}>편집</button>
       </div>
       <div className="fit-grid">
         {myTeam.map((h) => (

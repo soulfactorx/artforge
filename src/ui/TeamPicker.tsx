@@ -37,7 +37,8 @@ function usePerPage() {
   return n;
 }
 
-export function TeamPicker({ all, initial, onDone, onCancel }: { all: Hero[]; initial: string[]; onDone: (ids: string[]) => void; onCancel: () => void }) {
+export function TeamPicker({ all, initial, name: initialName, onDone, onCancel }: { all: Hero[]; initial: string[]; name?: string; onDone: (ids: string[], name: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState(initialName ?? '내 팀');
   const [ids, setIds] = useState(initial.filter((id) => all.some((h) => h.id === id)));
   const [info, setInfo] = useState<string | null>(null);
   const { query, setQuery, filtered: list } = useHeroQuery(all);
@@ -63,7 +64,8 @@ export function TeamPicker({ all, initial, onDone, onCancel }: { all: Hero[]; in
   return (
     <div className="fit-screen team-picker">
       <div className="row between fit-head">
-        <h2 className="fit-title">팀 고르기 {ids.length}/6</h2>
+        <input className="tp-name" value={name} maxLength={12} onChange={(e) => setName(e.target.value)} aria-label="팀 이름" />
+        <b className="tp-count">{ids.length}/6</b>
         <span className="tp-summary muted small">
           {ROLES.map((r) => (
             <span key={r} className={roleCount(r) === 0 && team.length ? 'warn' : ''}>
@@ -137,8 +139,8 @@ export function TeamPicker({ all, initial, onDone, onCancel }: { all: Hero[]; in
         </button>
       </div>
       <div className="row tight">
-        <button className="primary grow" disabled={ids.length !== 6} onClick={() => onDone(ids)}>
-          완료
+        <button className="primary grow" onClick={() => onDone(ids, name.trim() || initialName || '내 팀')}>
+          {ids.length === 6 ? '저장' : `저장 (${ids.length}/6)`}
         </button>
         <button disabled={ids.length >= 6} onClick={() => setIds(autoFill(ids, list.filter((h) => !ids.includes(h.id)).length >= 6 - ids.length ? list : all, all))} title="빈자리를 역할이 고르게 채워요">
           자동 채우기
