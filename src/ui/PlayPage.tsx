@@ -31,13 +31,23 @@ export function PlayPage() {
   const myTeam = useMemo(() => app.team.map((id) => heroById(id, app)).filter((h): h is Hero => !!h), [app]);
   const teamOk = myTeam.length === 6;
   const activeTeam = app.teams.find((t) => t.id === app.activeTeamId);
+  // 상대 팀: 'random'이면 샘플 캐릭터로 꾸린 팀, 아니면 내가 만든 팀을 AI가 써요
+  const foePick = app.foeTeamId;
+  const setFoePick = actions.setFoeTeam;
+  const teamHeroes = (members: string[]) => members.map((id) => heroById(id, app)).filter((h): h is Hero => !!h);
+  const foeSource = app.teams.find((t) => t.id === foePick && teamHeroes(t.members).length === 6) ?? null;
 
   const startBan = () => {
     const rng = new Rng(Math.floor(Math.random() * 1e9));
-    // 상대 팀: 샘플 캐릭터 중 내 팀에 없는 6명
-    const pool = SAMPLE_HEROES.filter((h) => !app.team.includes(h.id));
-    setFoeTeam(rng.shuffle([...pool]).slice(0, 6));
-    setFoeName(rng.pick(FOE_NAMES));
+    if (foeSource) {
+      setFoeTeam(teamHeroes(foeSource.members));
+      setFoeName(`🤖 ${foeSource.name}`);
+    } else {
+      // 상대 팀: 샘플 캐릭터 중 내 팀에 없는 6명
+      const pool = SAMPLE_HEROES.filter((h) => !app.team.includes(h.id));
+      setFoeTeam(rng.shuffle([...pool]).slice(0, 6));
+      setFoeName(rng.pick(FOE_NAMES));
+    }
     setMyBan(null);
     setFoeBan(chooseBan(myTeam, rng));
     setLineup([null, null, null, null]);
@@ -173,7 +183,7 @@ export function PlayPage() {
   return (
     <FitTab>
       <p className="muted fit-sub">
-        내 팀 6명으로 AI와 겨뤄요. 서로 1명씩 밴하고 4명이 출전, 상대 3명을 먼저 쓰러뜨리면 승리!
+        내 팀 6명으로 AI와 겨뤄요. 상대로 내가 만든 다른 팀을 고르면 AI가 그 팀을 써요. 서로 1명씩 밴하고 4명이 출전, 상대 3명을 먼저 쓰러뜨리면 승리!
       </p>
       <div className="row between fit-head">
         <div className="team-switch">
@@ -209,6 +219,20 @@ export function PlayPage() {
             + 추가
           </button>
         ))}
+      </div>
+      <div className="row fit-foe">
+        <span className="muted small">상대</span>
+        <select value={foeSource ? foeSource.id : 'random'} aria-label="상대 팀" onChange={(e) => setFoePick(e.target.value)}>
+          <option value="random">🎲 AI가 꾸린 팀 (매번 바뀜)</option>
+          {app.teams.map((t) => {
+            const n = teamHeroes(t.members).length;
+            return (
+              <option key={t.id} value={t.id} disabled={n < 6}>
+                🤖 내 팀 「{t.name}」{n < 6 ? ` (${n}/6, 6명 필요)` : t.id === app.activeTeamId ? ' (같은 팀끼리)' : ''}
+              </option>
+            );
+          })}
+        </select>
       </div>
       <div className="level fit-level">
         <span>AI 난이도</span>
