@@ -176,6 +176,10 @@ export const actions = {
   updateHero(h: Hero) {
     update({ heroes: state.heroes.map((x) => (x.id === h.id ? h : x)) });
   },
+  deleteHeroes(ids: string[]) {
+    const gone = new Set(ids);
+    update({ heroes: state.heroes.filter((h) => !gone.has(h.id)), teams: state.teams.map((t) => ({ ...t, members: t.members.filter((m) => !gone.has(m)) })) });
+  },
   deleteHero(id: string) {
     update({ heroes: state.heroes.filter((h) => h.id !== id), teams: state.teams.map((t) => ({ ...t, members: t.members.filter((m) => m !== id) })) });
   },
