@@ -475,3 +475,12 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
   .fx, .fx-layer * { animation-duration: 0.01s !important; }
 }
 .battle .midline { position: relative; z-index: 6; }
+/* 말풍선 대사 */
+.fx-say { position: absolute; width: 0; height: 0; z-index: 3; }
+.fx-say span { position: absolute; left: 0; bottom: 0; transform: translate(-50%, 0); max-width: min(220px, 60vw); width: max-content; padding: 5px 10px; border-radius: 12px; background: #fff; color: #16171d; font-weight: 700; font-size: 0.82em; line-height: 1.25; text-align: center; box-shadow: 0 3px 10px #0008; animation: fxSay var(--say-dur, 1.4s) ease-out both; animation-delay: inherit; word-break: keep-all; }
+.fx-say span::after { content: ''; position: absolute; left: calc(50% + var(--tx)); bottom: -6px; width: 12px; height: 12px; background: inherit; transform: translateX(-50%) rotate(45deg); border-radius: 2px; }
+.fx-say.foe span { background: #ffe2dc; }
+.fx-say.mine span { background: #e4f1ff; }
+@keyframes fxSay { 0% { transform: translate(-50%, 8px) scale(0.6); opacity: 0; } 10% { transform: translate(-50%, 0) scale(1.06); opacity: 1; } 16% { transform: translate(-50%, 0) scale(1); } 88% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -6px); } }
+.end-line { margin: 4px 0; font-size: 0.95em; }
+.end-line b { color: var(--accent); margin-right: 4px; }

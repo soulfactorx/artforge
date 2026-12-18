@@ -9,12 +9,14 @@ import { previewRound, previewStrike, threatMap, type StrikePreview } from '../g
 import { SKILLS } from '../game/skills';
 import { traitText } from '../game/traits';
 import { HeroCard } from './HeroCard';
-import { fxOf, type Shot } from './battleFx';
+import { fxOf, type LineCtx, type Shot } from './battleFx';
+import { pickLine } from '../game/lines';
 import { StatShape } from './HeroDetail';
 
 const SLOT_NAME = ['왼쪽', '가운데', '오른쪽'];
 const HINT_KEY = 'artforge.hints.v1';
 const TUTORIAL_KEY = 'artforge.tutorial.v1';
+const LINES_KEY = 'artforge.lines.v1';
 
 type Mode = { kind: 'idle' } | { kind: 'target'; order: 'attack' | 'guard' | 'skill'; slot: number };
 type Popup = null | { kind: 'menu' } | { kind: 'log' } | { kind: 'hints' } | { kind: 'unit'; uid: string } | { kind: 'tutorial' } | { kind: 'help' };
@@ -149,6 +151,15 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
   const [play, setPlay] = useState<{ before: BattleState; after: BattleState; report: RoundReport; step: number } | null>(null);
   const [popup, setPopup] = useState<Popup>(() => (localStorage.getItem(TUTORIAL_KEY) ? null : { kind: 'tutorial' }));
   const [hintsOn, setHintsOn] = useState(() => localStorage.getItem(HINT_KEY) !== '0');
+  const [linesOn, setLinesOn] = useState(() => localStorage.getItem(LINES_KEY) !== '0');
+  // 대전 시작 인사(첫 라운드에 한 번)
+  const [intro, setIntro] = useState(() => initial.round === 1 && initial.reports.length === 0);
+  useEffect(() => {
+    if (!intro) return;
+    const t = setTimeout(() => setIntro(false), 2600);
+    return () => clearTimeout(t);
+  }, [intro]);
+  const fxDur = useRef(700);
   const [hintIdx, setHintIdx] = useState(0);
   const [hideResult, setHideResult] = useState(false);
   const lastMenuSignal = useRef(menuSignal);
@@ -217,7 +228,7 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
       }, 500);
       return () => clearTimeout(t);
     }
-    const wait = play.step === 0 ? 900 : fxOf(play.report.events, play.step - 1, () => '').dur;
+    const wait = play.step === 0 ? 900 : fxDur.current;
     const t = setTimeout(() => setPlay({ ...play, step: play.step + 1 }), wait);
     return () => clearTimeout(t);
   }, [play]);
@@ -332,7 +343,34 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
     const f = beforeUnits.get(uid) ?? units.get(uid);
     return f ? ELEMENT_INFO[f.unit.hero.element].color : '#fff';
   };
-  const fx = play && play.step > 0 ? fxOf(play.report.events, play.step - 1, colorOf) : null;
+  const lineCtx: LineCtx | null =
+    linesOn && play
+      ? {
+          hero: (uid) => (beforeUnits.get(uid) ?? units.get(uid))?.unit.hero,
+          hp: (uid) => {
+            const f = beforeUnits.get(uid);
+            const after = hpAfter(play.report, play.step, beforeUnits).get(uid);
+            return f && after !== undefined ? { hp: after, max: f.unit.maxHp } : undefined;
+          },
+          ally: (uid) => {
+            const f = beforeUnits.get(uid);
+            if (!f) return undefined;
+            const now = hpAfter(play.report, play.step, beforeUnits);
+            return shown.sides[f.side].stage.find((u) => u && u.uid !== uid && (now.get(u.uid) ?? 0) > 0)?.uid;
+          },
+          round: shown.round,
+        }
+      : null;
+  const fx = play && play.step > 0 ? fxOf(play.report.events, play.step - 1, colorOf, lineCtx) : null;
+  fxDur.current = fx?.dur ?? 700;
+  // 대전 시작 인사: 양쪽 가운데 캐릭터
+  const introShots: Shot[] =
+    intro && linesOn && !play
+      ? ([0, 1] as Side[]).flatMap((sd, k) => {
+          const u = state.sides[sd].stage[1] ?? state.sides[sd].stage.find((x) => x);
+          return u ? [{ kind: 'say' as const, from: u.uid, text: pickLine(u.hero, 'start', `start:${state.rng}`), delay: k * 700 }] : [];
+        })
+      : [];
   const fxStep = play?.step ?? 0;
   const fxClass = (uid: string) => {
     if (!fx) return '';
@@ -344,7 +382,8 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
   const [shotPos, setShotPos] = useState<{ key: string; shot: Shot; x: number; y: number; tx: number; ty: number; ang: number; len: number }[]>([]);
   useLayoutEffect(() => {
     const root = battleRef.current;
-    if (!root || !fx) {
+    const shots = fx ? fx.shots : introShots;
+    if (!root || !shots.length) {
       setShotPos([]);
       return;
     }
@@ -353,9 +392,9 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
       const el = root.querySelector(key.startsWith('bar') ? `[data-bar="${key.slice(3)}"] .pips` : `[data-uid="${key}"]`);
       if (!el) return null;
       const r = el.getBoundingClientRect();
-      return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2 };
+      return { x: r.left - box.left + r.width / 2, y: r.top - box.top + r.height / 2, top: r.top - box.top, bottom: r.bottom - box.top };
     };
-    for (const [uid, c] of fx.cards) {
+    for (const [uid, c] of fx?.cards ?? []) {
       const el = root.querySelector<HTMLElement>(`[data-fx="${uid}"]`);
       if (!el) continue;
       const a = center(uid);
@@ -364,9 +403,17 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
       el.style.setProperty('--dy', a && b ? `${((b.y - a.y) * (c.amp ?? 0.4)).toFixed(1)}px` : '0px');
     }
     const out: typeof shotPos = [];
-    fx.shots.forEach((shot, i) => {
+    shots.forEach((shot, i) => {
       const a = center(shot.from);
       if (!a) return;
+      if (shot.kind === 'say') {
+        // 말풍선: 카드 위쪽에(위 줄 카드는 카드 안쪽 위에), 화면 밖으로 안 나가게
+        const half = Math.min(110, box.width / 2 - 8);
+        const x = Math.max(half + 6, Math.min(box.width - half - 6, a.x));
+        const y = a.top < 70 ? a.top + 34 : a.top + 6;
+        out.push({ key: `${fxStep}-${intro ? 'i' : ''}${i}`, shot, x, y, tx: a.x - x, ty: 0, ang: 0, len: 0 });
+        return;
+      }
       const b = shot.to ? center(shot.to) : null;
       const dx = b ? b.x - a.x : 0;
       const dy = b ? b.y - a.y : 0;
@@ -374,7 +421,7 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
     });
     setShotPos(out);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fxStep, play?.report]);
+  }, [fxStep, play?.report, intro, linesOn]);
 
   const fxLayer = (
     <div className="fx-layer" aria-hidden>
@@ -390,6 +437,12 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
           );
         }
         if (shot.kind === 'beam') return <div key={key} className="fx-beam" style={st} />;
+        if (shot.kind === 'say')
+          return (
+            <div key={key} className={`fx-say ${beforeUnits.get(shot.from)?.side === 1 || units.get(shot.from)?.side === 1 ? 'foe' : 'mine'}`} style={st}>
+              <span>{shot.text}</span>
+            </div>
+          );
         return (
           <div key={key} className={`fx-${shot.kind} ${shot.big ? 'big' : ''}`} style={st}>
             <span>{shot.icon}</span>
@@ -475,6 +528,17 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
     );
   };
 
+  // 끝난 뒤 한마디: 양쪽에서 HP가 가장 많이 남은 캐릭터
+  const endLines = (() => {
+    if (state.winner === null) return [];
+    return ([0, 1] as Side[]).flatMap((sd) => {
+      const pool = [...state.sides[sd].stage, state.sides[sd].bench].filter((u): u is Unit => !!u && u.hp > 0);
+      const u = pool.sort((a, b) => b.hp - a.hp)[0] ?? state.sides[sd].fallen.at(-1);
+      if (!u) return [];
+      const win = state.winner === sd || (state.winner === 'draw' && sd === 0);
+      return [{ uid: u.uid, name: u.hero.name, text: pickLine(u.hero, win ? 'victory' : 'defeat', `end:${state.rng}`) }];
+    });
+  })();
   const climax = shown.round >= RULES.climaxRound;
   const over = state.winner !== null && !play;
   const hint = hints[hintIdx % Math.max(1, hints.length)];
@@ -664,6 +728,11 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
       {over && !hideResult && !popup && (
         <Modal onClose={() => setHideResult(true)} title={state.winner === 0 ? '🎉 승리했어요!' : state.winner === 1 ? '졌어요' : '무승부'}>
           <p className="muted">{state.endReason === 'hp' ? '남은 HP 합으로 판정했어요.' : `${state.reports.at(-1)?.round}라운드 만에 끝났어요.`}</p>
+          {linesOn && endLines.map((l) => (
+            <p key={l.uid} className="end-line">
+              <b>{l.name}</b> “{l.text}”
+            </p>
+          ))}
           <div className="row">
             <button className="primary" onClick={onRematch}>
               다시 하기
@@ -688,6 +757,15 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
               }}
             >
               💡 힌트·위협 표시 {hintsOn ? '끄기' : '켜기'}
+            </button>
+            <button
+              onClick={() => {
+                const v = !linesOn;
+                setLinesOn(v);
+                localStorage.setItem(LINES_KEY, v ? '1' : '0');
+              }}
+            >
+              💬 캐릭터 대사 {linesOn ? '끄기' : '켜기'}
             </button>
             <p className="muted small">상대: {foe.name} · AI {AI_LEVELS[level].name}</p>
             <p className="muted small">하던 대전은 라운드마다 저장돼요. 앱이 꺼져도 다시 열면 이어할 수 있어요.</p>

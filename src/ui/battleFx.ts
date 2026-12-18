@@ -3,7 +3,8 @@
 import type { BattleEvent, Side } from '../game/battle';
 import { ROLE_INFO } from '../game/hero';
 import { SKILLS } from '../game/skills';
-import type { SkillId } from '../game/types';
+import type { Hero, SkillId } from '../game/types';
+import { chance, pickLine, type LineVars, type Situation } from '../game/lines';
 
 /** 카드에 붙는 움직임. aim이 있으면 그 카드 쪽으로 amp만큼 움직여요 */
 export interface CardFx {
@@ -14,7 +15,9 @@ export interface CardFx {
 
 /** 화면 위 효과. from/to는 카드 uid 또는 'bar0'/'bar1'(기세 막대) */
 export interface Shot {
-  kind: 'bolt' | 'slash' | 'beam' | 'pop' | 'burst' | 'sparkle';
+  kind: 'bolt' | 'slash' | 'beam' | 'pop' | 'burst' | 'sparkle' | 'say';
+  /** 말풍선 글 */
+  text?: string;
   from: string;
   to?: string;
   icon?: string;
@@ -46,7 +49,109 @@ function skillContext(events: BattleEvent[], idx: number, uid: string): SkillId 
 
 const skillByName = (name: string) => Object.values(SKILLS).find((s) => s.name === name);
 
-export function fxOf(events: BattleEvent[], idx: number, colorOf: (uid: string) => string): EventFx {
+/** 대사를 고를 때 쓰는 전투 정보 */
+export interface LineCtx {
+  hero: (uid: string) => Hero | undefined;
+  /** 이 이벤트까지 반영한 HP와 최대 HP */
+  hp: (uid: string) => { hp: number; max: number } | undefined;
+  /** 같은 편에서 살아 있는 다른 무대 캐릭터 */
+  ally: (uid: string) => string | undefined;
+  round: number;
+}
+
+/** 이벤트에 맞는 대사(말풍선) */
+function linesOf(events: BattleEvent[], idx: number, c: LineCtx): Shot[] {
+  const e = events[idx];
+  const out: Shot[] = [];
+  const key = `${c.round}:${idx}`;
+  const nm = (uid?: string) => (uid ? c.hero(uid)?.name : undefined);
+  const say = (uid: string, sit: Situation, p: number, vars: LineVars = {}, delay = 0, skill?: SkillId) => {
+    const h = c.hero(uid);
+    if (!h || chance(`${key}:${uid}:${sit}`) >= p) return false;
+    out.push({ kind: 'say', from: uid, text: pickLine(h, sit, key, vars, skill), delay });
+    return true;
+  };
+  switch (e.t) {
+    case 'hit': {
+      const victim = e.reflected ? e.from.uid : e.to.uid;
+      const next = events[idx + 1];
+      if (next?.t === 'ko' && next.uid === victim && !e.reflected) {
+        say(e.from.uid, 'kill', 1, { t: nm(victim) });
+        break;
+      }
+      let spoke = false;
+      if (e.blocked === 'full') spoke = say(e.from.uid, 'blocked', 0.5);
+      else if (!skillContext(events, idx, e.from.uid)) spoke = say(e.from.uid, 'attack', 0.4, { t: nm(e.to.uid) });
+      if (e.blocked !== 'full') {
+        const v = c.hp(victim);
+        const d = spoke ? 380 : 220;
+        if (v && v.hp > 0 && v.hp <= v.max * 0.3) say(victim, 'pinch', 0.7, {}, d);
+        else if (e.amount >= 5) say(victim, 'bigHurt', 0.6, {}, d);
+        else if (!spoke) say(victim, 'hurt', 0.25, {}, d);
+      }
+      break;
+    }
+    case 'counter':
+      say(e.from.uid, 'counter', 0.6, { t: nm(e.to.uid) });
+      break;
+    case 'guard':
+      if (e.uid === e.target) say(e.uid, 'guardSelf', 0.4);
+      else say(e.uid, 'guard', 0.6, { a: nm(e.target) });
+      break;
+    case 'focus':
+      say(e.uid, 'focus', 0.5);
+      break;
+    case 'skill': {
+      const h = c.hero(e.uid);
+      if (!h) break;
+      const sk = SKILLS[e.skill];
+      const vars: LineVars = { s: sk.name, t: sk.target === 'enemy' ? nm(e.target) : undefined, a: sk.target === 'ally' ? nm(e.target) : undefined };
+      say(e.uid, 'skill', 1, vars, 0, e.skill);
+      break;
+    }
+    case 'heal':
+      if (events[idx - 1]?.t === 'skill') say(e.uid, 'healed', 0.6, {}, 250);
+      break;
+    case 'awaken':
+      say(e.uid, 'awaken', 1);
+      break;
+    case 'ko': {
+      say(e.uid, 'ko', 1);
+      const a = c.ally(e.uid);
+      if (a) say(a, 'allyDown', 0.5, { a: nm(e.uid) }, 550);
+      break;
+    }
+    case 'revive':
+      say(e.uid, 'revive', 1);
+      break;
+    case 'swap':
+    case 'push':
+      if (e.t === 'swap') say(e.in, 'swapIn', 0.7);
+      break;
+    case 'enter':
+      say(e.uid, 'swapIn', 0.5);
+      break;
+    case 'idle':
+      if (e.reason === 'bound') say(e.uid, 'bound', 0.8);
+      break;
+  }
+  return out;
+}
+
+export function fxOf(events: BattleEvent[], idx: number, colorOf: (uid: string) => string, lines?: LineCtx | null): EventFx {
+  const res = fxCore(events, idx, colorOf);
+  if (lines && events[idx]) {
+    const says = linesOf(events, idx, lines);
+    if (says.length) {
+      res.shots.push(...says);
+      const longest = Math.max(...says.map((x) => (x.text?.length ?? 0) * 45 + (x.delay ?? 0)));
+      res.dur = Math.max(res.dur, Math.min(1700, 750 + longest));
+    }
+  }
+  return res;
+}
+
+function fxCore(events: BattleEvent[], idx: number, colorOf: (uid: string) => string): EventFx {
   const e = events[idx];
   const cards = new Map<string, CardFx>();
   const shots: Shot[] = [];
