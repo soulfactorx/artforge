@@ -84,7 +84,7 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
     <div className="modal-bg" onClick={onClose}>
       <div className="modal detail" onClick={(e) => e.stopPropagation()}>
         <div className="detail-top">
-          <HeroCard hero={hero} size="lg" />
+          <HeroCard hero={hero} size="lg" showAi />
           <div className="detail-info">
             {onRename && !onSave ? (
               <input value={name} maxLength={14} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== hero.name && onRename(name.trim())} />
@@ -174,7 +174,7 @@ function HeroEditor({ hero, onSave, onCancel }: { hero: Hero; onSave: (h: Hero) 
       <div className="modal detail" onClick={(e) => e.stopPropagation()}>
         <h3 className="modal-title">캐릭터 변경</h3>
         <div className="detail-top">
-          <HeroCard hero={preview} size="lg" />
+          <HeroCard hero={preview} size="lg" showAi />
           <div className="detail-info edit-form">
             <label>
               이름
