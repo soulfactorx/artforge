@@ -70,6 +70,7 @@ export interface HeroInput {
   createdAt?: number;
   /** 고유 특성. 없으면(undefined) id로 정하고, null이면 특성 없음 */
   trait?: Trait | null;
+  aiModel?: string;
 }
 
 export function makeHero(h: HeroInput): Hero {
@@ -93,6 +94,7 @@ export function makeHero(h: HeroInput): Hero {
     notes: h.notes,
     createdAt: h.createdAt,
     ...(trait ? { trait } : {}),
+    ...(h.aiModel ? { aiModel: h.aiModel } : {}),
   };
 }
 

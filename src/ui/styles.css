@@ -344,3 +344,32 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .edit-form label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; margin-bottom: 6px; color: var(--muted); }
 .edit-form label input, .edit-form label select { color: var(--text); }
 .sticky-top { position: sticky; top: 90px; z-index: 6; }
+.chip.ai { background: #2b5cff; }
+/* AI 여러 장 처리 패널 */
+.ai-batch { position: fixed; left: 50%; transform: translateX(-50%); bottom: 8px; width: min(560px, calc(100vw - 16px)); z-index: 40; background: #1d2130f2; border: 1px solid #3a4260; border-radius: 14px; padding: 8px 10px; box-shadow: 0 8px 30px #000a; backdrop-filter: blur(6px); }
+.ab-head { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.ab-head b { white-space: nowrap; }
+.ab-counts { display: flex; gap: 6px; font-size: 0.82em; flex-wrap: wrap; }
+.ab-c { white-space: nowrap; }
+.ab-c.fail { color: #ff8a7a; }
+.ab-time { margin-left: auto; white-space: nowrap; }
+.ab-toggle { color: var(--muted); }
+.ab-bar { display: flex; height: 6px; background: #fff2; border-radius: 3px; overflow: hidden; margin: 6px 0; }
+.ab-bar i { display: block; height: 100%; transition: width 0.3s; }
+.ab-bar i.done { background: var(--good, #4ec97a); }
+.ab-bar i.fail { background: #ef5a5a; }
+.ab-bar i.run { background: repeating-linear-gradient(45deg, #6aa0ff, #6aa0ff 4px, #3a6ad0 4px, #3a6ad0 8px); }
+.ab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; max-height: 28vh; overflow-y: auto; }
+.ab-item { position: relative; padding: 0; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: #111; border: 2px solid transparent; }
+.ab-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ab-ph { display: flex; align-items: center; justify-content: center; height: 100%; }
+.ab-st { position: absolute; right: 1px; bottom: 1px; font-size: 0.75em; background: #000b; border-radius: 4px; padding: 0 2px; }
+.ab-item.wait img, .ab-item.skip img { opacity: 0.35; filter: grayscale(1); }
+.ab-item.run { border-color: #6aa0ff; animation: pulse 1s infinite; }
+.ab-item.done { border-color: #4ec97a; }
+.ab-item.fail { border-color: #ef5a5a; }
+.ab-item.picked { outline: 2px solid #fff; }
+.ab-detail { margin: 6px 0 0; }
+.ai-batch .row.tight { justify-content: flex-end; }
+.made-by { font-size: 0.82em; margin: 2px 0 6px; color: var(--muted); }
+.made-by.ai { color: #8fb0ff; }

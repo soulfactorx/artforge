@@ -11,9 +11,10 @@ export interface HeroQuery {
   source: 'all' | 'photo' | 'sample';
   role: Role | 'all';
   element: Element | 'all';
+  ai: 'all' | 'ai' | 'plain';
   sort: SortKey;
 }
-export const EMPTY_QUERY: HeroQuery = { q: '', source: 'all', role: 'all', element: 'all', sort: 'default' };
+export const EMPTY_QUERY: HeroQuery = { q: '', source: 'all', role: 'all', element: 'all', ai: 'all', sort: 'default' };
 
 const SORTS: Record<SortKey, string> = { default: '기본 순', name: '이름 순', pow: '⚔ 힘 순', spd: '💨 속도 순', hp: '❤ 체력 순' };
 
@@ -29,7 +30,7 @@ function matches(h: Hero, q: string): boolean {
 }
 
 export function applyQuery(list: Hero[], f: HeroQuery): Hero[] {
-  const out = list.filter((h) => (f.source === 'all' || h.source === f.source) && (f.role === 'all' || h.role === f.role) && (f.element === 'all' || h.element === f.element) && matches(h, f.q.trim()));
+  const out = list.filter((h) => (f.source === 'all' || h.source === f.source) && (f.role === 'all' || h.role === f.role) && (f.element === 'all' || h.element === f.element) && (f.ai === 'all' || (f.ai === 'ai') === !!h.aiModel) && matches(h, f.q.trim()));
   if (f.sort === 'name') out.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   else if (f.sort !== 'default') {
     const k = f.sort;
@@ -46,11 +47,16 @@ export function useHeroQuery(list: Hero[]) {
 
 export function HeroFilter({ query, onChange, count, total, mine, compact }: { query: HeroQuery; onChange: (q: HeroQuery) => void; count: number; total: number; mine?: number; compact?: boolean }) {
   const set = (p: Partial<HeroQuery>) => onChange({ ...query, ...p });
-  const active = query.q || query.source !== 'all' || query.role !== 'all' || query.element !== 'all';
+  const active = query.q || query.source !== 'all' || query.role !== 'all' || query.element !== 'all' || query.ai !== 'all';
   return (
     <div className="hero-filter">
       <div className="hf-row">
         <input type="search" placeholder="🔍 이름, 태그, 필살기로 찾기" value={query.q} onChange={(e) => set({ q: e.target.value })} aria-label="캐릭터 검색" />
+        <select value={query.ai} onChange={(e) => set({ ai: e.target.value as HeroQuery['ai'] })} aria-label="AI 해석 여부">
+          <option value="all">🤖 전체</option>
+          <option value="ai">🤖 AI 해석</option>
+          <option value="plain">📐 공식만</option>
+        </select>
         <select value={query.sort} onChange={(e) => set({ sort: e.target.value as SortKey })} aria-label="정렬">
           {(Object.keys(SORTS) as SortKey[]).map((k) => (
             <option key={k} value={k}>

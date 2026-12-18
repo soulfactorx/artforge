@@ -25,6 +25,7 @@ export function heroFromVision(base: Hero, f: PixelFeatures, hash: string, v: Vi
     weights: w,
     tags,
     flavor: v.flavor || base.flavor,
+    aiModel: modelLabel,
     notes: [
       `${modelLabel}이(가) 본 것: ${v.subject}`,
       `속성 ${ELEMENT_INFO[v.element].name}, 역할 ${ROLE_INFO[v.role].name}`,

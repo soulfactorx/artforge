@@ -114,6 +114,12 @@ export async function loadAll() {
   if (idb) {
     heroes = ((await get('heroes', idb)) as Hero[] | undefined) ?? [];
     // v0.34: 특성이 없던 캐릭터에 특성을 붙이고 새 예산에 맞춰 스탯을 다시 나눔
+    // v0.36.1: 예전에 AI로 해석한 캐릭터 표시
+    heroes = heroes.map((h) => {
+      if (h.aiModel) return h;
+      const n = h.notes?.find((x) => x.includes('이(가) 본 것:'));
+      return n ? { ...h, aiModel: n.split('이(가) 본 것:')[0].trim() } : h;
+    });
     if (heroes.some((h) => !h.trait)) {
       heroes = heroes.map((h) => (h.trait ? h : makeHero({ ...h, trait: undefined })));
       await set('heroes', heroes, idb);

@@ -7,7 +7,7 @@ import { heroFromVision } from '../forge/fromVision';
 import type { Hero } from '../game/types';
 import { actions, useApp } from '../store/store';
 import { analyzeWithVision } from '../vision/providers';
-import { runBatch } from '../forge/reinterpret';
+import { AiBatchPanel, useAiBatch } from './AiBatch';
 import { HeroCard } from './HeroCard';
 import { StatShape } from './HeroDetail';
 
@@ -46,28 +46,39 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
 
   const patch = (key: string, p: Partial<Draft>) => setDrafts((ds) => ds.map((d) => (d.key === key ? { ...d, ...p } : d)));
 
-  const runAi = async (d: Draft) => {
-    if (!model) return;
+  /** 한 장 AI 해석. 실패하면 카드에 표시하고 오류를 다시 던져요(여러 장 패널이 셀 수 있게) */
+  const aiOne = async (d: Draft, signal?: AbortSignal): Promise<string> => {
+    if (!model) throw new Error('AI 모델이 없어요');
     patch(d.key, { status: 'ai', error: undefined });
     try {
-      const v = await analyzeWithVision(model, d.img.visionImage);
+      const v = await analyzeWithVision(model, d.img.visionImage, signal);
       const base = heroFromPhoto({ features: d.img.features, meta: d.img.meta, hash: d.img.hash, thumb: d.img.thumb });
-      patch(d.key, { hero: { ...heroFromVision(base, d.img.features, d.img.hash, v, model.label), id: d.hero.id }, status: 'ready', aiUsed: true });
+      const hero = { ...heroFromVision(base, d.img.features, d.img.hash, v, model.label), id: d.hero.id };
+      patch(d.key, { hero, status: 'ready', aiUsed: true });
+      return hero.name;
     } catch (e) {
-      patch(d.key, { status: 'error', error: (e as Error).message });
+      if (signal?.aborted) patch(d.key, { status: 'ready' });
+      else patch(d.key, { status: 'error', error: (e as Error).message });
+      throw e;
     }
   };
+  const runAi = (d: Draft) => aiOne(d).catch(() => undefined);
 
   // AI 해석 여러 장: 2장씩 동시에
-  const [aiProg, setAiProg] = useState<{ done: number; total: number } | null>(null);
-  const aiStop = useRef(false);
+  const batch = useAiBatch(2);
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
   const aiTodo = drafts.filter((d) => !d.aiUsed && d.status !== 'ai');
-  const runAiAll = async () => {
+  const runAiAll = () => {
     if (!model || !aiTodo.length) return;
-    aiStop.current = false;
-    setAiProg({ done: 0, total: aiTodo.length });
-    await runBatch(aiTodo, runAi, { concurrency: 2, onProgress: (done, total) => setAiProg({ done, total }), stopped: () => aiStop.current });
-    setAiProg(null);
+    void batch.start(
+      aiTodo.map((d) => ({ id: d.key, name: d.hero.name, thumb: d.img.thumb })),
+      async (id, signal) => {
+        const d = draftsRef.current.find((x) => x.key === id);
+        if (!d) throw new Error('목록에서 빠졌어요');
+        return aiOne(d, signal);
+      },
+    );
   };
 
   // 1) 사진 고르기: 바로 만들지 않고 확인 목록에 담아요
@@ -238,22 +249,10 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
           </div>
         ))}
       </div>
-      {aiProg && (
-        <div className="panel forge-progress">
-          <div className="row between">
-            <b>
-              AI 해석 중 {aiProg.done}/{aiProg.total}
-            </b>
-            <button onClick={() => (aiStop.current = true)}>멈추기</button>
-          </div>
-          <div className="hpbar big">
-            <i style={{ width: `${(100 * aiProg.done) / aiProg.total}%` }} />
-          </div>
-        </div>
-      )}
+      <AiBatchPanel batch={batch} />
       {drafts.length > 0 && !busy && picked.length === 0 && (
         <div className="row sticky">
-          {model && !aiProg && aiTodo.length > 0 && <button onClick={() => void runAiAll()}>🤖 모두 AI 해석 ({aiTodo.length})</button>}
+          {model && !batch.running && aiTodo.length > 0 && <button onClick={runAiAll}>🤖 모두 AI 해석 ({aiTodo.length})</button>}
           <button className="primary" disabled={drafts.some((d) => d.status === 'ai')} onClick={save}>
             {drafts.length}명 저장
           </button>

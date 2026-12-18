@@ -90,6 +90,7 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
               <h3>{hero.name}</h3>
             )}
             <p className="muted">{hero.flavor}</p>
+            {hero.source === 'photo' && <p className={`made-by ${hero.aiModel ? 'ai' : ''}`}>{hero.aiModel ? `🤖 AI 해석 (${hero.aiModel})` : '📐 공식으로 만듦 (AI 안 씀)'}</p>}
             <p>
               ❤ 체력 {hero.hp} · ⚔ 힘 {hero.pow} · 💨 속도 {hero.spd}
               <br />
