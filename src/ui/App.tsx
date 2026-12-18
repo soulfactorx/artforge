@@ -67,7 +67,7 @@ export function App() {
         <div hidden={page !== 'play'}>
           <PlayPage />
         </div>
-        {page === 'heroes' && <HeroesPage onForge={() => go('forge')} />}
+        {page === 'heroes' && <HeroesPage onForge={() => go('forge')} onPlay={() => go('play')} />}
         {page === 'forge' && <ForgePage onDone={() => go('heroes')} />}
         {page === 'rules' && <RulesPage />}
         {page === 'settings' && <SettingsPage />}

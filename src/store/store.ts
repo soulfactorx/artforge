@@ -15,7 +15,11 @@ const idb = typeof indexedDB !== 'undefined' ? createStore('artforge', 'kv') : u
 export interface AppState {
   loaded: boolean;
   heroes: Hero[];
-  /** 내 팀 6명(캐릭터 id) */
+  /** 저장한 팀들 */
+  teams: Team[];
+  /** 대전에 쓰는 팀 */
+  activeTeamId: string;
+  /** 대전에 쓰는 팀의 6명(캐릭터 id). teams에서 계산 */
   team: string[];
   aiLevel: AiLevel;
   models: VisionModelConfig[];
@@ -24,13 +28,22 @@ export interface AppState {
   migrated: number;
 }
 
+export interface Team {
+  id: string;
+  name: string;
+  members: string[];
+}
+
 const TEAM_KEY = 'artforge.team.v2';
+const TEAMS_KEY = 'artforge.teams.v1';
+const ACTIVE_TEAM_KEY = 'artforge.activeTeam.v1';
 const LEVEL_KEY = 'artforge.aiLevel.v2';
 const MODELS_KEY = 'artforge.models.v1';
 const ACTIVE_KEY = 'artforge.activeModel.v1';
 const DEFAULT_TEAM = ['s_ember-fox', 's_nurse', 's_diver', 's_sprout', 's_cat', 's_sunflower'];
 
-let state: AppState = { loaded: false, heroes: [], team: DEFAULT_TEAM, aiLevel: 'normal', models: [], activeModelId: null, migrated: 0 };
+const firstTeam = (members: string[]): Team => ({ id: 't1', name: '팀 1', members });
+let state: AppState = { loaded: false, heroes: [], teams: [firstTeam(DEFAULT_TEAM)], activeTeamId: 't1', team: DEFAULT_TEAM, aiLevel: 'normal', models: [], activeModelId: null, migrated: 0 };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -109,10 +122,17 @@ export async function loadAll() {
       await set('heroes.migrated', true, idb);
     }
   }
+  // 예전 한 팀 → 여러 팀 목록의 첫 팀
+  let teams = readJson<Team[] | null>(TEAMS_KEY, null);
+  if (!teams?.length) teams = [firstTeam(readJson<string[]>(TEAM_KEY, DEFAULT_TEAM))];
+  const savedActive = localStorage.getItem(ACTIVE_TEAM_KEY);
+  const activeTeamId = teams.some((t) => t.id === savedActive) ? savedActive! : teams[0].id;
   state = {
     loaded: true,
     heroes,
-    team: readJson<string[]>(TEAM_KEY, DEFAULT_TEAM),
+    teams,
+    activeTeamId,
+    team: teams.find((t) => t.id === activeTeamId)!.members,
     aiLevel: readJson<AiLevel>(LEVEL_KEY, 'normal'),
     models: readJson<VisionModelConfig[]>(MODELS_KEY, []),
     activeModelId: localStorage.getItem(ACTIVE_KEY),
@@ -123,9 +143,11 @@ export async function loadAll() {
 
 function update(patch: Partial<AppState>) {
   state = { ...state, ...patch };
+  if (patch.teams || patch.activeTeamId) state.team = state.teams.find((t) => t.id === state.activeTeamId)?.members ?? [];
   emit();
+  if (patch.teams) localStorage.setItem(TEAMS_KEY, JSON.stringify(state.teams));
+  if (patch.activeTeamId) localStorage.setItem(ACTIVE_TEAM_KEY, state.activeTeamId);
   if (patch.heroes && idb) void set('heroes', state.heroes, idb);
-  if (patch.team) localStorage.setItem(TEAM_KEY, JSON.stringify(state.team));
   if (patch.aiLevel) localStorage.setItem(LEVEL_KEY, JSON.stringify(state.aiLevel));
   if (patch.models) localStorage.setItem(MODELS_KEY, JSON.stringify(state.models));
   if ('activeModelId' in patch) {
@@ -150,10 +172,34 @@ export const actions = {
     update({ heroes: state.heroes.map((x) => (x.id === h.id ? h : x)) });
   },
   deleteHero(id: string) {
-    update({ heroes: state.heroes.filter((h) => h.id !== id), team: state.team.filter((t) => t !== id) });
+    update({ heroes: state.heroes.filter((h) => h.id !== id), teams: state.teams.map((t) => ({ ...t, members: t.members.filter((m) => m !== id) })) });
   },
+  /** 대전에 쓰는 팀의 구성원 바꾸기 */
   setTeam(team: string[]) {
-    update({ team });
+    actions.saveTeam(state.activeTeamId, { members: team });
+  },
+  saveTeam(id: string, p: Partial<Omit<Team, 'id'>>) {
+    update({ teams: state.teams.map((t) => (t.id === id ? { ...t, ...p } : t)) });
+  },
+  /** 새 팀을 만들고 id를 돌려줌 */
+  addTeam(members: string[] = [], name?: string): string {
+    let n = state.teams.length + 1;
+    while (state.teams.some((t) => t.name === `팀 ${n}`)) n++;
+    const id = `t${Date.now().toString(36)}`;
+    update({ teams: [...state.teams, { id, name: name ?? `팀 ${n}`, members }] });
+    return id;
+  },
+  copyTeam(id: string): string {
+    const t = state.teams.find((x) => x.id === id);
+    return actions.addTeam(t ? [...t.members] : [], t ? `${t.name} 복사` : undefined);
+  },
+  deleteTeam(id: string) {
+    if (state.teams.length <= 1) return;
+    const teams = state.teams.filter((t) => t.id !== id);
+    update({ teams, activeTeamId: state.activeTeamId === id ? teams[0].id : state.activeTeamId });
+  },
+  setActiveTeam(id: string) {
+    if (state.teams.some((t) => t.id === id)) update({ activeTeamId: id });
   },
   setAiLevel(aiLevel: AiLevel) {
     update({ aiLevel });

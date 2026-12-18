@@ -318,3 +318,17 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .hpbar.big { height: 10px; margin-top: 8px; }
 .row.nowrap { flex-wrap: nowrap; }
 .row.nowrap button { white-space: nowrap; }
+.tp-name { flex: 0 1 9em; min-width: 5em; font-weight: 700; padding: 4px 8px; }
+.tp-count { white-space: nowrap; }
+.team-picker .fit-head { gap: 6px; }
+.team-picker .tp-summary { margin-left: auto; }
+/* 팀 목록 */
+.teams { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.team-card { background: var(--panel); border-radius: 12px; padding: 10px; border: 2px solid transparent; }
+.team-card.active { border-color: var(--accent); }
+.team-card .fit-row { height: clamp(64px, 11vh, 96px); margin: 8px 0; }
+.team-card .row { margin: 0; }
+.team-card .row button { padding: 5px 10px; font-size: 0.88em; }
+.team-tag { background: var(--accent); color: #000; border-radius: 6px; padding: 0 6px; font-size: 0.75em; font-weight: 700; margin-left: 6px; }
+.team-switch { display: flex; gap: 6px; align-items: center; flex: 1; min-width: 0; }
+.team-switch select { flex: 1; min-width: 0; font-weight: 700; padding: 5px 8px; }
