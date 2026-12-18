@@ -8,11 +8,14 @@ import { HeroCard } from './HeroCard';
 import { HeroDetail } from './HeroDetail';
 import { HeroFilter, useHeroQuery } from './HeroFilter';
 import { TeamsView } from './TeamsView';
+import { DupesView } from './DupesView';
+import { DUP_SAME, findDupGroups } from '../forge/dupes';
 
 export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: () => void }) {
   const app = useApp();
   const [open, setOpen] = useState<string | null>(null);
   const [teams, setTeams] = useState(false);
+  const [dupes, setDupes] = useState(false);
   const [picking, setPicking] = useState(false);
   const [sel, setSel] = useState<string[]>([]);
   const [note, setNote] = useState('');
@@ -24,6 +27,8 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
   const hero = open ? all.find((h) => h.id === open) : null;
   const mine = app.heroes.length;
   const activeTeam = app.teams.find((t) => t.id === app.activeTeamId);
+  const dupCount = useMemo(() => findDupGroups(app.heroes, DUP_SAME).reduce((n, g) => n + g.heroes.length - 1, 0), [app.heroes]);
+  if (dupes) return <DupesView onClose={() => setDupes(false)} />;
   if (teams) return <TeamsView onClose={() => setTeams(false)} onPlay={onPlay} />;
 
   const toggleSel = (id: string) => setSel((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
@@ -92,6 +97,11 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
           <button className={picking ? 'on' : ''} onClick={() => (picking ? stopPicking() : setPicking(true))}>
             {picking ? '선택 끝' : '☑ 선택'}
           </button>
+          {mine > 1 && (
+            <button onClick={() => setDupes(true)} title="중복 사진 찾기·정리">
+              🧹{dupCount ? ` 중복 ${dupCount}` : ''}
+            </button>
+          )}
           <button onClick={() => setTeams(true)}>👥 팀 ({app.teams.length})</button>
           <button className="primary" onClick={onForge}>
             📷 사진으로
