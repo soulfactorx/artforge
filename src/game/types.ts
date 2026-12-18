@@ -45,4 +45,6 @@ export interface Hero {
   createdAt?: number;
   /** 고유 특성(조건 + 효과). 가격만큼 스탯 포인트가 줄어요 */
   trait?: Trait;
+  /** AI(비전 모델)로 해석했으면 그 모델 이름 */
+  aiModel?: string;
 }

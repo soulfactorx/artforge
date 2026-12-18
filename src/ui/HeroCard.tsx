@@ -54,6 +54,11 @@ export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, o
         <span className="chip" title={el.name}>
           {el.icon}
         </span>
+        {hero.aiModel && (
+          <span className="chip ai" title={`AI 해석: ${hero.aiModel}`}>
+            🤖
+          </span>
+        )}
         {hero.trait && (
           <span className="chip" title={`특성: ${traitText(hero.trait)}`}>
             {traitIcon(hero.trait)}
