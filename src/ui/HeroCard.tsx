@@ -34,9 +34,11 @@ interface Props {
   className?: string;
   /** 필살기 효과 설명도 카드에 보여 줌 */
   skillText?: boolean;
+  /** 🤖 AI 해석 표시(캐릭터 관리 화면에서만 켬) */
+  showAi?: boolean;
 }
 
-export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, onClick, badge, overlay, corner, ghostHp, className, skillText }: Props) {
+export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, onClick, badge, overlay, corner, ghostHp, className, skillText, showAi }: Props) {
   const el = ELEMENT_INFO[hero.element];
   const role = ROLE_INFO[hero.role];
   const sk = SKILLS[hero.skill];
@@ -54,7 +56,7 @@ export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, o
         <span className="chip" title={el.name}>
           {el.icon}
         </span>
-        {hero.aiModel && (
+        {showAi && hero.aiModel && (
           <span className="chip ai" title={`AI 해석: ${hero.aiModel}`}>
             🤖
           </span>

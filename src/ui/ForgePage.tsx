@@ -228,7 +228,7 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
       <div className="drafts">
         {drafts.map((d) => (
           <div key={d.key} className="draft">
-            <HeroCard hero={d.hero} size="md" />
+            <HeroCard hero={d.hero} size="md" showAi />
             <div className="draft-info">
               <input value={d.hero.name} maxLength={14} onChange={(e) => patch(d.key, { hero: { ...d.hero, name: e.target.value } })} />
               <StatShape hero={d.hero} />

@@ -118,6 +118,7 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
               key={h.id}
               hero={h}
               size="md"
+              showAi
               selected={picking && at >= 0}
               onClick={() => (picking ? toggleSel(h.id) : setOpen(h.id))}
               badge={picking ? <span className={`pick-mark ${at >= 0 ? 'on' : ''}`}>{at >= 0 ? at + 1 : ''}</span> : app.team.includes(h.id) ? <span className="order" title={activeTeam?.name}>⭐팀</span> : null}
