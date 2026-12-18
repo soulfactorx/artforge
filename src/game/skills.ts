@@ -25,7 +25,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
   pierce: { id: 'pierce', icon: '🗡️', name: '관통', cost: 4, target: 'enemy', timing: 'speed', text: '막기를 무시하는 POW+1 공격' },
   sweep: { id: 'sweep', icon: '🌪️', name: '휩쓸기', cost: 4, target: 'none', timing: 'speed', text: '적 무대 전원에게 2 피해' },
   reflect: { id: 'reflect', icon: '🪞', name: '반사', cost: 4, target: 'none', timing: 'instant', text: '이번 라운드 이 캐릭터가 받는 공격을 공격자에게 돌려줌' },
-  push: { id: 'push', icon: '💨', name: '밀쳐내기', cost: 4, target: 'enemy', timing: 'speed', text: '대상을 상대 대기석과 강제로 교대. 대기석이 비었으면 4 피해' },
+  push: { id: 'push', icon: '👐', name: '밀쳐내기', cost: 4, target: 'enemy', timing: 'speed', text: '대상을 상대 대기석과 강제로 교대. 대기석이 비었으면 4 피해' },
   smite: { id: 'smite', icon: '💥', name: '일격', cost: 5, target: 'enemy', timing: 'speed', text: 'POW×2 공격' },
   revive: { id: 'revive', icon: '🕊️', name: '재기', cost: 5, target: 'none', timing: 'speed', text: '쓰러진 아군 하나를 HP 6으로 대기석에 복귀(대기석이 비어 있을 때)' },
   bind: { id: 'bind', icon: '⛓️', name: '속박', cost: 5, target: 'enemy', timing: 'speed', text: '대상에게 POW 피해, 대상은 다음 라운드 행동 불가' },
