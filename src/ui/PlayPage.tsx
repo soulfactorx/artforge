@@ -118,31 +118,31 @@ export function PlayPage() {
 
   if (step === 'lineup')
     return (
-      <div className="page">
-        <h2>출전 4명과 자리 정하기</h2>
-        <p className="muted">누르는 순서대로 왼쪽, 가운데, 오른쪽, 대기석에 들어가요. 이웃한 칸끼리 서로 막아 줄 수 있고, 대기석 캐릭터는 교대할 때 등장기를 써요.</p>
-        <div className="lineup">
+      <FitScreen>
+        <h2 className="fit-title">출전 4명과 자리 정하기</h2>
+        <p className="muted fit-sub">누르는 순서대로 왼쪽 → 가운데 → 오른쪽 → 대기석</p>
+        <div className="fit-slots">
           {lineup.map((h, i) => (
-            <div key={i} className="lineup-slot">
+            <div key={i} className="fit-slot">
               <span className="muted small">{SLOT_NAMES[i]}</span>
               {h ? <HeroCard hero={h} size="sm" onClick={() => toggleLineup(h)} /> : <div className="slot empty">비었음</div>}
             </div>
           ))}
         </div>
-        <div className="grid six">
+        <div className="fit-grid">
           {myPool.map((h) => {
             const at = lineup.findIndex((x) => x?.id === h.id);
             return <HeroCard key={h.id} hero={h} size="md" selected={at >= 0} onClick={() => toggleLineup(h)} badge={at >= 0 ? <span className="order">{SLOT_NAMES[at]}</span> : null} />;
           })}
         </div>
-        <h3 className="muted small">상대 후보 (밴 제외)</h3>
-        <div className="grid six">
+        <div className="fit-label muted small">상대 후보 (밴 제외)</div>
+        <div className="fit-row">
           {foePool.map((h) => (
             <HeroCard key={h.id} hero={h} size="sm" />
           ))}
         </div>
-        <div className="row sticky">
-          <button className="primary" disabled={lineup.some((x) => !x)} onClick={() => begin()}>
+        <div className="row tight">
+          <button className="primary grow" disabled={lineup.some((x) => !x)} onClick={() => begin()}>
             대전 시작!
           </button>
           <button
@@ -155,25 +155,29 @@ export function PlayPage() {
           </button>
           <button onClick={() => setStep('ban')}>뒤로</button>
         </div>
-      </div>
+      </FitScreen>
     );
 
   return (
-    <div className="page">
-      <h2>대전</h2>
-      <p className="muted">
-        내 팀 6명으로 AI와 겨뤄요. 서로 상대 1명을 밴하고, 남은 5명 중 4명이 출전해요. 상대 캐릭터 3명을 먼저 쓰러뜨리면 이겨요.
+    <FitTab>
+      <p className="muted fit-sub">
+        내 팀 6명으로 AI와 겨뤄요. 서로 1명씩 밴하고 4명이 출전, 상대 3명을 먼저 쓰러뜨리면 승리!
       </p>
-      <div className="row between">
-        <h3>내 팀 {myTeam.length}/6</h3>
+      <div className="row between fit-head">
+        <b>내 팀 {myTeam.length}/6</b>
         <button onClick={() => setEditing(true)}>팀 바꾸기</button>
       </div>
-      <div className="grid six">
+      <div className="fit-grid">
         {myTeam.map((h) => (
           <HeroCard key={h.id} hero={h} size="md" />
         ))}
+        {Array.from({ length: Math.max(0, 6 - myTeam.length) }, (_, i) => (
+          <button key={`e${i}`} className="slot empty" onClick={() => setEditing(true)}>
+            + 추가
+          </button>
+        ))}
       </div>
-      <div className="level">
+      <div className="level fit-level">
         <span>AI 난이도</span>
         {(Object.keys(AI_LEVELS) as AiLevel[]).map((lv) => (
           <button key={lv} className={app.aiLevel === lv ? 'on' : ''} onClick={() => actions.setAiLevel(lv)} title={AI_LEVELS[lv].text}>
@@ -181,15 +185,21 @@ export function PlayPage() {
           </button>
         ))}
       </div>
-      <p className="muted small">{AI_LEVELS[app.aiLevel].text}</p>
-      <div className="row sticky">
-        <button className="primary big" disabled={!teamOk} onClick={startBan}>
-          상대 찾기
-        </button>
-      </div>
-      {!teamOk && <p className="muted">팀에 캐릭터 6명이 필요해요.</p>}
-    </div>
+      <p className="muted small fit-sub">{AI_LEVELS[app.aiLevel].text}</p>
+      <button className="primary big" disabled={!teamOk} onClick={startBan}>
+        {teamOk ? '상대 찾기' : '팀에 캐릭터 6명이 필요해요'}
+      </button>
+    </FitTab>
   );
+}
+
+/** 머리글은 남기고, 그 아래를 스크롤 없이 채우는 화면 */
+function FitTab({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    document.body.classList.add('fit-tab');
+    return () => document.body.classList.remove('fit-tab');
+  }, []);
+  return <div className="fit-screen in-tab">{children}</div>;
 }
 
 /** 스크롤 없이 한 화면에 다 들어가는 화면(머리글 숨김) */
