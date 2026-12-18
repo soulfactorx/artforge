@@ -127,6 +127,9 @@ function Modal({ children, onClose, title }: { children: ReactNode; onClose: () 
   );
 }
 
+/** 속박된 캐릭터는 쉬기만 할 수 있으니 미리 '쉬기'를 넣어 둬요 */
+const baseOrders = (s: BattleState): Orders => s.sides[0].stage.map((u) => (alive(u) && u.bound ? ({ kind: 'rest' } as Order) : null)) as Orders;
+
 interface Props {
   initial: BattleState;
   level: AiLevel;
@@ -140,7 +143,7 @@ interface Props {
 
 export function BattleView({ initial, level, onExit, onRematch, onProgress, menuSignal }: Props) {
   const [state, setState] = useState(initial);
-  const [orders, setOrders] = useState<Orders>([null, null, null]);
+  const [orders, setOrders] = useState<Orders>(() => baseOrders(initial));
   const [selected, setSelected] = useState(0);
   const [mode, setMode] = useState<Mode>({ kind: 'idle' });
   const [play, setPlay] = useState<{ before: BattleState; after: BattleState; report: RoundReport; step: number } | null>(null);
@@ -162,7 +165,7 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
     const el = panelRef.current;
     if (!el) return;
     const ro = new ResizeObserver(() => {
-      const h = el.scrollHeight + (el.offsetHeight - el.clientHeight);
+      const h = el.offsetHeight;
       setPanelH((prev) => (h > prev ? h : prev));
     });
     ro.observe(el);
@@ -209,7 +212,7 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
       const t = setTimeout(() => {
         setState(play.after);
         setPlay(null);
-        setOrders([null, null, null]);
+        setOrders(baseOrders(play.after));
         setMode({ kind: 'idle' });
       }, 500);
       return () => clearTimeout(t);
@@ -484,7 +487,7 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
         {benchChip(0)}
       </div>
 
-      <div className="panel command" ref={panelRef} style={panelH ? { height: panelH } : undefined}>
+      <div className="panel command" ref={panelRef} style={panelH ? { minHeight: panelH } : undefined}>
         {play ? (
           <>
             <div className="playlog">
@@ -568,16 +571,15 @@ export function BattleView({ initial, level, onExit, onRematch, onProgress, menu
                 </button>
               </div>
             )}
-            {sel?.bound && <p className="preview">⛓ 속박되어 이번 라운드는 쉬어요.</p>}
-            <p className="preview">{selPreview}</p>
-            <div className="row tight">
+            <p className="preview">{sel?.bound ? '⛓ 속박되어 이번 라운드는 쉬어요. 다른 캐릭터에게 명령을 내리세요.' : selPreview}</p>
+            <div className="row tight cmd-confirm">
               <button className="primary grow" disabled={!!error} onClick={confirm} title={error ?? ''}>
                 {error && orders.some((o, i) => !o && alive(me.stage[i])) ? `명령 ${orders.filter((o, i) => o && alive(me.stage[i])).length}/${me.stage.filter(alive).length}` : '명령 공개!'}
               </button>
               <button onClick={() => setOrders(chooseOrders(state, 0, 'normal', seed.current++))} title="보통 AI가 추천하는 명령으로 채워요">
                 추천
               </button>
-              <button onClick={() => setOrders([null, null, null])}>초기화</button>
+              <button onClick={() => setOrders(baseOrders(state))}>초기화</button>
             </div>
           </>
         )}

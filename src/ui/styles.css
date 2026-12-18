@@ -385,3 +385,4 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .draft-dup { background: #5a3a00; color: #ffd27a; border-radius: 8px; padding: 4px 8px; font-size: 0.85em; }
 .fit-foe { margin: 0; flex-wrap: nowrap; align-items: center; gap: 8px; }
 .fit-foe select { flex: 1; min-width: 0; }
+.cmd-confirm { flex: 0 0 auto; margin-top: auto; }
