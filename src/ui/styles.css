@@ -304,3 +304,17 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 }
 .remove-x { display: inline-block; background: #000b; border-radius: 999px; padding: 0 5px; font-size: 0.7em; line-height: 1.5; }
 .fit-row .hero-corner { top: 3px; }
+
+/* 사진 고른 뒤 확인 */
+.picked { margin-top: 10px; }
+.picked-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; margin: 8px 0; }
+.picked-item { position: relative; padding: 0; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #111; }
+.picked-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.picked-x { position: absolute; top: 3px; right: 3px; background: #000b; border-radius: 999px; padding: 0 5px; font-size: 0.75em; line-height: 1.5; }
+.picked-item.bad { outline: 2px solid #ef5a5a; }
+.picked-item.bad img { opacity: 0.4; }
+.picked-warn { position: absolute; left: 0; right: 0; bottom: 0; background: #ef5a5acc; color: #fff; font-size: 0.65em; text-align: center; }
+.forge-progress { margin-top: 10px; }
+.hpbar.big { height: 10px; margin-top: 8px; }
+.row.nowrap { flex-wrap: nowrap; }
+.row.nowrap button { white-space: nowrap; }
