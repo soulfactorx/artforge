@@ -341,3 +341,6 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .select-bar { flex-wrap: nowrap; align-items: center; }
 .select-bar button { white-space: nowrap; padding: 8px 10px; }
 .sel-count { white-space: nowrap; }
+.edit-form label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; margin-bottom: 6px; color: var(--muted); }
+.edit-form label input, .edit-form label select { color: var(--text); }
+.sticky-top { position: sticky; top: 90px; z-index: 6; }
