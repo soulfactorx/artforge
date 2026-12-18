@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// 대전 준비: 내 팀 6명 확인 → 상대 공개와 밴 → 4명 선발·배치 → 대전
+import { useMemo, useState } from 'react';
+import { AI_LEVELS, chooseBan, chooseLineup, type AiLevel } from '../game/ai';
+import { createBattle, type BattleState } from '../game/battle';
+import { Rng } from '../game/rng';
+import { SAMPLE_HEROES } from '../game/samples';
+import type { Hero } from '../game/types';
+import { actions, allHeroes, heroById, useApp } from '../store/store';
+import { BattleView } from './BattleView';
+import { HeroCard } from './HeroCard';
+import { TeamPicker } from './TeamPicker';
+
+type Step = 'team' | 'ban' | 'lineup' | 'battle';
+const SLOT_NAMES = ['왼쪽', '가운데', '오른쪽', '대기석'];
+const FOE_NAMES = ['떠돌이 악단', '골목 탐험대', '새벽 원정대', '바닷가 패거리', '숲속 동아리', '밤하늘 클럽'];
+
+export function PlayPage() {
+  const app = useApp();
+  const [step, setStep] = useState<Step>('team');
+  const [editing, setEditing] = useState(false);
+  const [foeTeam, setFoeTeam] = useState<Hero[]>([]);
+  const [foeName, setFoeName] = useState('');
+  const [myBan, setMyBan] = useState<number | null>(null);
+  const [foeBan, setFoeBan] = useState<number | null>(null);
+  const [lineup, setLineup] = useState<(Hero | null)[]>([null, null, null, null]);
+  const [battle, setBattle] = useState<BattleState | null>(null);
+  const [foeLineup, setFoeLineup] = useState<Hero[]>([]);
+
+  const myTeam = useMemo(() => app.team.map((id) => heroById(id, app)).filter((h): h is Hero => !!h), [app]);
+  const teamOk = myTeam.length === 6;
+
+  const startBan = () => {
+    const rng = new Rng(Math.floor(Math.random() * 1e9));
+    // 상대 팀: 샘플 캐릭터 중 내 팀에 없는 6명
+    const pool = SAMPLE_HEROES.filter((h) => !app.team.includes(h.id));
+    setFoeTeam(rng.shuffle([...pool]).slice(0, 6));
+    setFoeName(rng.pick(FOE_NAMES));
+    setMyBan(null);
+    setFoeBan(chooseBan(myTeam, rng));
+    setLineup([null, null, null, null]);
+    setStep('ban');
+  };
+
+  const myPool = myTeam.filter((_, i) => i !== foeBan);
+  const foePool = foeTeam.filter((_, i) => i !== myBan);
+
+  const toggleLineup = (h: Hero) => {
+    const i = lineup.findIndex((x) => x?.id === h.id);
+    const next = [...lineup];
+    if (i >= 0) next[i] = null;
+    else {
+      const empty = next.findIndex((x) => !x);
+      if (empty < 0) return;
+      next[empty] = h;
+    }
+    setLineup(next);
+  };
+
+  const begin = (mine: Hero[] = lineup as Hero[], foes?: Hero[]) => {
+    const rng = new Rng(Math.floor(Math.random() * 1e9));
+    const f = foes ?? chooseLineup(foePool, rng);
+    setFoeLineup(f);
+    setBattle(createBattle({ name: '나', heroes: mine }, { name: foeName, isAI: true, heroes: f }, rng.int(1e9)));
+    setStep('battle');
+  };
+
+  if (editing)
+    return (
+      <TeamPicker
+        all={allHeroes(app)}
+        initial={app.team}
+        onDone={(ids) => {
+          actions.setTeam(ids);
+          setEditing(false);
+        }}
+        onCancel={() => setEditing(false)}
+      />
+    );
+
+  if (step === 'battle' && battle)
+    return (
+      <BattleView
+        key={battle.rng}
+        initial={battle}
+        level={app.aiLevel}
+        onExit={() => setStep('team')}
+        onRematch={() => begin(lineup as Hero[], foeLineup)}
+      />
+    );
+
+  if (step === 'ban')
+    return (
+      <div className="page">
+        <h2>상대 팀 공개 · 밴</h2>
+        <p className="muted">
+          <b>{foeName}</b>의 6명이에요. 이번 판에서 빼고 싶은 상대 캐릭터 1명을 누르세요.
+        </p>
+        <div className="grid six">
+          {foeTeam.map((h, i) => (
+            <HeroCard key={h.id} hero={h} size="md" selected={myBan === i} onClick={() => setMyBan(i)} badge={myBan === i ? <span className="order ban">밴</span> : null} />
+          ))}
+        </div>
+        <h3>상대가 밴한 내 캐릭터</h3>
+        <div className="grid six">
+          {myTeam.map((h, i) => (
+            <HeroCard key={h.id} hero={h} size="sm" dim={i === foeBan} badge={i === foeBan ? <span className="order ban">밴</span> : null} />
+          ))}
+        </div>
+        <div className="row sticky">
+          <button className="primary" disabled={myBan === null} onClick={() => setStep('lineup')}>
+            다음: 4명 고르기
+          </button>
+          <button onClick={() => setStep('team')}>뒤로</button>
+        </div>
+      </div>
+    );
+
+  if (step === 'lineup')
+    return (
+      <div className="page">
+        <h2>출전 4명과 자리 정하기</h2>
+        <p className="muted">누르는 순서대로 왼쪽, 가운데, 오른쪽, 대기석에 들어가요. 이웃한 칸끼리 서로 막아 줄 수 있고, 대기석 캐릭터는 교대할 때 등장기를 써요.</p>
+        <div className="lineup">
+          {lineup.map((h, i) => (
+            <div key={i} className="lineup-slot">
+              <span className="muted small">{SLOT_NAMES[i]}</span>
+              {h ? <HeroCard hero={h} size="sm" onClick={() => toggleLineup(h)} /> : <div className="slot empty">비었음</div>}
+            </div>
+          ))}
+        </div>
+        <div className="grid six">
+          {myPool.map((h) => {
+            const at = lineup.findIndex((x) => x?.id === h.id);
+            return <HeroCard key={h.id} hero={h} size="md" selected={at >= 0} onClick={() => toggleLineup(h)} badge={at >= 0 ? <span className="order">{SLOT_NAMES[at]}</span> : null} />;
+          })}
+        </div>
+        <h3 className="muted small">상대 후보 (밴 제외)</h3>
+        <div className="grid six">
+          {foePool.map((h) => (
+            <HeroCard key={h.id} hero={h} size="sm" />
+          ))}
+        </div>
+        <div className="row sticky">
+          <button className="primary" disabled={lineup.some((x) => !x)} onClick={() => begin()}>
+            대전 시작!
+          </button>
+          <button
+            onClick={() => {
+              const auto = chooseLineup(myPool, new Rng(Math.floor(Math.random() * 1e9)));
+              setLineup(auto);
+            }}
+          >
+            자동 배치
+          </button>
+          <button onClick={() => setStep('ban')}>뒤로</button>
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="page">
+      <h2>대전</h2>
+      <p className="muted">
+        내 팀 6명으로 AI와 겨뤄요. 서로 상대 1명을 밴하고, 남은 5명 중 4명이 출전해요. 상대 캐릭터 3명을 먼저 쓰러뜨리면 이겨요.
+      </p>
+      <div className="row between">
+        <h3>내 팀 {myTeam.length}/6</h3>
+        <button onClick={() => setEditing(true)}>팀 바꾸기</button>
+      </div>
+      <div className="grid six">
+        {myTeam.map((h) => (
+          <HeroCard key={h.id} hero={h} size="md" />
+        ))}
+      </div>
+      <div className="level">
+        <span>AI 난이도</span>
+        {(Object.keys(AI_LEVELS) as AiLevel[]).map((lv) => (
+          <button key={lv} className={app.aiLevel === lv ? 'on' : ''} onClick={() => actions.setAiLevel(lv)} title={AI_LEVELS[lv].text}>
+            {AI_LEVELS[lv].name}
+          </button>
+        ))}
+      </div>
+      <p className="muted small">{AI_LEVELS[app.aiLevel].text}</p>
+      <div className="row sticky">
+        <button className="primary big" disabled={!teamOk} onClick={startBan}>
+          상대 찾기
+        </button>
+      </div>
+      {!teamOk && <p className="muted">팀에 캐릭터 6명이 필요해요.</p>}
+    </div>
+  );
+}

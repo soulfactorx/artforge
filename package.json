@@ -1,7 +1,7 @@
 {
   "name": "artforge",
-  "version": "0.29.1",
-  "description": "내 사진과 그림으로 카드를 만들어 싸우는 오픈소스 카드 배틀 게임",
+  "version": "0.30.0",
+  "description": "내 사진이 캐릭터가 되는 오픈소스 심리전 카드 배틀, 3인 지휘전",
   "license": "AGPL-3.0-or-later",
   "private": true,
   "type": "module",
