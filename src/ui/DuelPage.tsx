@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// 한 장 대결(실험실): 캐릭터 카드만, 매 턴 서로 한 장씩 동시에 내서 맞붙는 최소 규칙 화면.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+// 한 장 대결(실험실): 캐릭터 카드만, 매 턴 서로 한 장씩 동시에 내는 최소 규칙 화면.
+// 낸 카드는 쓰러질 때까지 필드 줄에 남고, 맨 앞 카드끼리 싸웁니다.
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useBack } from './back';
-import { canAfford, clashLine, createDuel, isCharacter, DUEL_RULES, duelAiPick, playRound, validateDuelDeck, type DuelState } from '../engine/duel';
+import { canPlay, clashLine, createDuel, isCharacter, DUEL_RULES, duelAiPick, lineOpen, playRound, validateDuelDeck, type DuelClash, type DuelState, type DuelUnit } from '../engine/duel';
 import type { Card } from '../engine/types';
 import { SQUAD_CHAR_DECKS } from '../data/squadSamples';
 import { useApp } from '../store/store';
@@ -33,17 +34,40 @@ interface Anim {
   mine: string | null;
   from: DOMRect | null;
 }
+
 const RULE_LINES = [
   `덱은 캐릭터 카드만 써요(최대 ${R.deckSize}장, 다른 종류는 빠져요). 생명력은 서로 ${R.life}, 손패 ${R.hand}장으로 시작해요.`,
   `⚡ 힘: 처음에 ${R.startPower}, 매 턴 ${R.powerPerTurn}씩 쌓여요(최대 ${R.maxPower}). 안 쓴 힘은 다음 턴으로 넘어가요.`,
-  '매 턴 두 사람이 손패에서 캐릭터 한 장씩 몰래 골라 동시에 공개해요. 카드를 내려면 코스트만큼 힘을 써요.',
-  '카드를 안 내고 빈손으로 힘을 모을 수도 있어요. 대신 상대가 카드를 내면 그대로 맞아서 그 카드 공격력만큼 생명력을 잃어요.',
-  '두 카드가 서로 공격력만큼 상대 카드 체력을 깎아요.',
-  '한쪽만 살아남으면 그쪽이 이기고, 진 사람은 살아남은 카드의 공격력만큼 생명력을 잃어요. 둘 다 살거나 둘 다 쓰러지면 무승부예요.',
-  '낸 카드는 버려지고, 카드를 낸 사람만 한 장 뽑아요.',
-  `상대 생명력을 0으로 만들면 승리. 누군가 낼 카드가 떨어지거나 ${R.maxRounds}턴이 지나면 생명력이 많은 쪽이 이겨요.`,
+  '매 턴 두 사람이 손패에서 캐릭터 한 장씩 몰래 골라 동시에 공개해요. 카드를 내려면 코스트만큼 힘을 써요. 빈손으로 힘을 모아도 돼요.',
+  `낸 카드는 체력이 0이 될 때까지 필드에 남아요. 새로 낸 카드는 내 필드 줄 맨 뒤에 서서 기다려요(줄에는 ${R.lineSize}장까지).`,
+  '매 턴 양쪽 맨 앞 카드끼리 서로 공격력만큼 체력을 깎아요. 다친 체력은 회복되지 않아요.',
+  '맨 앞 카드가 쓰러지면 다음 턴에 뒤에서 기다리던 카드가 앞으로 나와요.',
+  '상대를 쓰러뜨리고 남은 피해는 상대 생명력으로 넘어가요(관통). 상대 필드가 비어 있으면 내 맨 앞 카드가 상대 생명력을 그대로 때려요.',
+  '카드를 낸 사람만 한 장 뽑아요.',
+  `상대 생명력을 0으로 만들면 승리. 둘 다 카드가 다 떨어지거나 ${R.maxRounds}턴이 지나면 생명력이 많은 쪽이 이겨요.`,
   '지금은 코스트·공격력·체력만 써요. 키워드·효과·속성은 아직 아무 일도 하지 않아요.',
 ];
+
+/** 연출 중 필드 줄: 이전 줄 + 이번에 낸 카드(맨 뒤) */
+function stagedLine(a: Anim, side: 0 | 1): DuelUnit[] {
+  const c = a.next.history[0];
+  const line = a.prev.players[side].line.map((u) => ({ ...u }));
+  const iid = c.playedIid[side];
+  const card = c.played[side];
+  if (iid && card) line.push({ iid, card, hp: card.health });
+  return line;
+}
+
+function resultText(c: DuelClash | undefined): { text: string; cls: string } {
+  if (!c) return { text: '', cls: '' };
+  const [lm, lf] = c.lifeLost;
+  const parts: string[] = [];
+  if (lf) parts.push(`AI -${lf}`);
+  if (lm) parts.push(`나 -${lm}`);
+  const deaths = c.fronts.filter((f) => f && f.after <= 0).length;
+  if (!parts.length) parts.push(!c.fronts[0] && !c.fronts[1] ? '둘 다 힘을 모았어요' : deaths ? '쓰러뜨렸어요' : '맞붙었어요');
+  return { text: parts.join(' · '), cls: lf > lm ? 'win' : lm > lf ? 'lose' : '' };
+}
 
 export function DuelPage() {
   const app = useApp();
@@ -71,18 +95,15 @@ export function DuelPage() {
   useBack(!!pick, () => setPick(null));
   const settings = useSettings();
   const [anim, setAnim] = useState<Anim | null>(null);
-  const mySlot = useRef<HTMLDivElement>(null);
-  const foeSlot = useRef<HTMLDivElement>(null);
-  const myBar = useRef<HTMLDivElement>(null);
-  const foeBar = useRef<HTMLDivElement>(null);
   const [lastDrawn, setLastDrawn] = useState<string | null>(null);
 
-  // 단계 진행: 내기(카드가 날아감) → 공개(뒤집기) → 맞부딪침 → 생명력 피해 → 끝
+  // 단계 진행: 내기(카드가 날아감) → 공개(뒤집기) → 맨 앞끼리 맞부딪침 → 생명력 피해 → 끝
   useEffect(() => {
     if (!anim) return;
     const c = anim.next.history[0];
-    const dur = { launch: 520, reveal: 620, clash: 760, hit: 700, done: 0 }[anim.phase];
-    const nextPhase: Record<Phase, Phase | null> = { launch: 'reveal', reveal: 'clash', clash: c.winner !== null ? 'hit' : 'done', hit: 'done', done: null };
+    const anyFront = !!(c.fronts[0] || c.fronts[1]);
+    const dur = { launch: 520, reveal: 560, clash: anyFront ? 760 : 0, hit: 700, done: 0 }[anim.phase];
+    const nextPhase: Record<Phase, Phase | null> = { launch: 'reveal', reveal: 'clash', clash: c.lifeLost.some((l) => l > 0) ? 'hit' : 'done', hit: 'done', done: null };
     if (anim.phase === 'done') {
       const prevIds = new Set(anim.prev.players[0].hand.map((h) => h.iid));
       setLastDrawn(anim.next.players[0].hand.find((h) => !prevIds.has(h.iid))?.iid ?? null);
@@ -101,20 +122,22 @@ export function DuelPage() {
     const c = anim.next.history[0];
     const power = settings.fxIntensity;
     const sfx = (id: Parameters<typeof playSound>[0]) => settings.sound && playSound(id, settings.volume);
-    const mid = (el: Element | null) => {
-      const r = el?.getBoundingClientRect();
+    const el = (sel: string) => document.querySelector(sel);
+    const unitEl = (iid: string | null | undefined) => (iid ? el(`.duel-field [data-unit="${CSS.escape(iid)}"] .card, .duel-field [data-unit="${CSS.escape(iid)}"] .duel-cardback`) : null);
+    const barEl = (side: number) => el(`[data-bar="${side}"]`);
+    const mid = (e: Element | null) => {
+      const r = e?.getBoundingClientRect();
       return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
     };
-    const cardEl = (slot: RefObject<HTMLDivElement | null>) => slot.current?.querySelector('.card, .duel-empty, .duel-cardback') ?? null;
     if (anim.phase === 'launch') {
-      // 손패에서 필드로 날아가기
-      const el = cardEl(mySlot);
-      const to = el?.getBoundingClientRect();
-      if (el && to && anim.from) {
+      // 손패에서 내 필드 줄 맨 뒤로 날아가기
+      const e = unitEl(anim.mine);
+      const to = e?.getBoundingClientRect();
+      if (e && to && anim.from) {
         const dx = anim.from.left + anim.from.width / 2 - (to.left + to.width / 2);
         const dy = anim.from.top + anim.from.height / 2 - (to.top + to.height / 2);
         const sc = anim.from.width / to.width;
-        el.animate(
+        e.animate(
           [
             { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0.9 },
             { transform: `translate(${dx * 0.3}px, ${dy * 0.3 - 30}px) scale(1.12) rotate(-4deg)`, opacity: 1, offset: 0.6 },
@@ -123,56 +146,55 @@ export function DuelPage() {
           { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' },
         );
       }
-      sfx('play');
+      if (anim.mine) sfx('play');
     } else if (anim.phase === 'reveal') {
-      const p = mid(cardEl(foeSlot));
-      if (p && c.cards[1]) burst('sparkle', p.x, p.y, ELEMENT_COLOR[c.cards[1].element], power);
-      sfx('summon');
+      const p = mid(unitEl(c.playedIid[1]));
+      if (p && c.played[1]) {
+        burst('sparkle', p.x, p.y, ELEMENT_COLOR[c.played[1].element], power);
+        sfx('summon');
+      }
     } else if (anim.phase === 'clash') {
-      const slots = [mySlot, foeSlot] as const;
+      // 맨 앞 카드가 상대 맨 앞(없으면 상대 생명력 바)으로 돌진
       let hitAt = 0;
-      c.cards.forEach((card, i) => {
-        if (!card) return;
-        const from = cardEl(slots[i]);
-        const target = cardEl(slots[1 - i]);
+      const targets: (Element | null)[] = [null, null];
+      c.fronts.forEach((f, i) => {
+        if (!f) return;
+        const from = unitEl(f.iid);
+        const target = c.fronts[1 - i] ? unitEl(c.fronts[1 - i]!.iid) : barEl(1 - i);
+        targets[i] = target;
         const fr = from?.getBoundingClientRect();
         const tr = target?.getBoundingClientRect();
         if (from && fr && tr) hitAt = Math.max(hitAt, lunge(from, tr, fr, Math.round(60 + 40 * power)));
       });
       const t = setTimeout(() => {
-        c.cards.forEach((card, i) => {
-          if (!card) return;
-          const fx = resolveFx(card, app.cardFx);
-          const target = cardEl(slots[1 - i]);
+        c.fronts.forEach((f, i) => {
+          if (!f) return;
+          const fx = resolveFx(f.card, app.cardFx);
+          const target = targets[i];
           const p = mid(target);
           if (p) {
-            burst(fx.effect, p.x, p.y, ELEMENT_COLOR[card.element], power);
-            if (c.cards[1 - i]) floatText(p.x, p.y - 20, `-${card.attack}`, 'dmg');
+            burst(fx.effect, p.x, p.y, ELEMENT_COLOR[f.card.element], power);
+            if (c.fronts[1 - i]) floatText(p.x, p.y - 20, `-${f.card.attack}`, 'dmg');
           }
           shake(target, power);
           sfx(fx.sound);
         });
-        if (c.cards[0] && c.cards[1] && c.left.some((l) => l <= 0)) setTimeout(() => sfx('death'), 220);
+        if (c.fronts.some((f) => f && f.after <= 0)) setTimeout(() => sfx('death'), 220);
       }, hitAt);
       return () => clearTimeout(t);
-    } else if (anim.phase === 'hit' && c.winner !== null) {
-      // 살아남은 카드가 진 사람의 생명력을 때림
-      const slot = c.winner === 0 ? mySlot : foeSlot;
-      const bar = c.winner === 0 ? foeBar.current : myBar.current;
-      const from = cardEl(slot);
-      const fr = from?.getBoundingClientRect();
-      const br = bar?.getBoundingClientRect();
-      const hitAt = from && fr && br ? lunge(from, br, fr, Math.round(70 + 50 * power)) : 0;
-      const t = setTimeout(() => {
+    } else if (anim.phase === 'hit') {
+      // 생명력 피해(관통 또는 빈 필드)
+      c.lifeLost.forEach((l, i) => {
+        if (!l) return;
+        const bar = barEl(i);
         const p = mid(bar);
         if (p) {
           burst('impact', p.x, p.y, '#ff6a5a', power * 1.2);
-          floatText(p.x, p.y, `-${c.damage}`, 'big');
+          floatText(p.x, p.y, `-${l}`, 'big');
         }
         shake(bar, power * 1.4);
-        sfx('hurt');
-      }, hitAt);
-      return () => clearTimeout(t);
+      });
+      sfx('hurt');
     }
   }, [anim?.phase]);
 
@@ -205,18 +227,28 @@ export function DuelPage() {
     );
   }
 
-  // 연출 중이면 이전 상태를 보여 주다가 단계에 맞춰 결과를 드러냅니다
-  const view = anim ? anim.prev : game;
   const shown = anim ? anim.next : game;
-  const lifeFrom = anim && anim.phase !== 'hit' && anim.phase !== 'done' ? anim.prev : shown;
-  const [me, foe] = shown.players;
-  const last = shown.history[0];
-  const names: [string, string] = [me.name, foe.name];
+  const view = anim ? anim.prev : game;
+  const struck = !anim || anim.phase === 'clash' || anim.phase === 'hit';
+  const lifeShown = anim && anim.phase !== 'hit' ? anim.prev : shown;
+  const c = anim ? anim.next.history[0] : undefined;
+  const names: [string, string] = [shown.players[0].name, shown.players[1].name];
   const over = !anim && game.winner !== null;
   const busy = !!anim;
-  const hand = anim ? view.players[0].hand.filter((h) => h.iid !== anim.mine) : me.hand;
-  const handOwner = anim ? view.players[0] : me;
-  const struck = !anim || anim.phase === 'clash' || anim.phase === 'hit' || anim.phase === 'done';
+  const me = view.players[0];
+  const hand = anim ? me.hand.filter((h) => h.iid !== anim.mine) : me.hand;
+  const res = resultText(anim ? (struck ? c : undefined) : game.history[0]);
+
+  /** 화면에 그릴 필드 줄: 연출 중이면 이번에 낸 카드까지, 맞붙은 뒤엔 깎인 체력 */
+  const lineOf = (side: 0 | 1): { u: DuelUnit; dead: boolean; hidden: boolean; flip: boolean }[] => {
+    if (!anim) return game.players[side].line.map((u) => ({ u, dead: false, hidden: false, flip: false }));
+    return stagedLine(anim, side).map((u, i) => {
+      const f = i === 0 ? c!.fronts[side] : null;
+      const hp = struck && f ? f.after : u.hp;
+      const newFoe = side === 1 && u.iid === c!.playedIid[1];
+      return { u: { ...u, hp }, dead: struck && !!f && f.after <= 0, hidden: newFoe && anim.phase === 'launch', flip: newFoe && anim.phase === 'reveal' };
+    });
+  };
 
   const submit = (mine: string | null) => {
     if (over || busy) return;
@@ -225,24 +257,14 @@ export function DuelPage() {
     setPick(null);
     if (!settings.effects) {
       setGame(next);
-      if (settings.sound) playSound(next.history[0].winner === 1 ? 'hurt' : 'play', settings.volume);
+      if (settings.sound) playSound(next.history[0].lifeLost[0] ? 'hurt' : 'play', settings.volume);
       return;
     }
     const from = mine ? document.querySelector(`[data-iid="${CSS.escape(mine)}"]`)?.getBoundingClientRect() ?? null : null;
     setAnim({ prev: game, next, phase: 'launch', mine, from });
   };
 
-  const lastText = !last
-    ? ''
-    : !struck
-      ? '…'
-      : last.winner === 0
-        ? `이겼어요! AI -${last.damage}`
-        : last.winner === 1
-          ? `졌어요… 나 -${last.damage}`
-          : !last.cards[0] && !last.cards[1]
-            ? '둘 다 힘을 모았어요'
-            : '무승부';
+  const full = !lineOpen(view, me);
 
   return (
     <div className="page duel">
@@ -251,40 +273,34 @@ export function DuelPage() {
         <button onClick={() => { setAnim(null); setGame(null); setPick(null); }}>그만하기</button>
       </div>
 
-      <div ref={foeBar}>
-        <Bar name={foe.name} life={lifeFrom.players[1].life} max={R.life} power={(anim ? view : shown).players[1].power} hand={(anim ? view : shown).players[1].hand.length} deck={(anim ? view : shown).players[1].deck.length} />
+      <div data-bar="1">
+        <Bar name={names[1]} life={lifeShown.players[1].life} max={R.life} power={view.players[1].power} hand={view.players[1].hand.length} deck={view.players[1].deck.length} />
       </div>
 
-      <div className="duel-arena" key={anim ? `a${anim.prev.round}` : `s${shown.round}`}>
-        {last && (anim || game.history.length) ? (
-          <>
-            <Played who="AI" card={last.cards[1]} left={last.left[1]} struck={struck} hidden={anim?.phase === 'launch'} flip={anim?.phase === 'reveal'} slotRef={foeSlot} drop={anim?.phase === 'launch'} />
-            <div className={`duel-result ${struck && last.winner === 0 ? 'win' : struck && last.winner === 1 ? 'lose' : ''} ${anim ? 'pop' : ''}`} key={lastText}>{lastText}</div>
-            <Played who="나" card={last.cards[0]} left={last.left[0]} struck={struck} slotRef={mySlot} />
-          </>
-        ) : (
-          <p className="muted">손패에서 캐릭터 한 장을 골라 내거나, 빈손으로 힘을 모으세요. AI도 동시에 몰래 골라요.</p>
-        )}
+      <div className="duel-field" key={anim ? `a${anim.prev.round}` : `s${game.round}`}>
+        <Line who="AI" side="foe" units={lineOf(1)} />
+        <div className={`duel-result ${res.cls} ${anim && struck ? 'pop' : ''}`} key={res.text}>{res.text || (game.history.length || anim ? '…' : '손패에서 캐릭터를 내거나, 빈손으로 힘을 모으세요.')}</div>
+        <Line who="나" side="mine" units={lineOf(0)} />
       </div>
 
       {over ? (
         <div className="box center">
           <h2>{game.winner === 'draw' ? '무승부' : game.winner === 0 ? '승리!' : '패배'}</h2>
-          <p className="small">나 {me.life} · AI {foe.life}</p>
+          <p className="small">나 {game.players[0].life} · AI {game.players[1].life}</p>
           <button className="primary" onClick={start}>다시 하기</button>{' '}
           <button onClick={() => setGame(null)}>덱 바꾸기</button>
         </div>
       ) : (
         <div className="row center">
           <button className="primary" disabled={!pick || busy} onClick={() => pick && submit(pick)}>
-            {busy ? '대결 중…' : pick ? '이 카드로 대결!' : '낼 카드를 고르세요'}
+            {busy ? '대결 중…' : pick ? '이 카드 내기!' : full ? '줄이 꽉 찼어요' : '낼 카드를 고르세요'}
           </button>
-          <button disabled={busy} onClick={() => submit(null)}>빈손으로 힘 모으기</button>
+          <button disabled={busy} onClick={() => submit(null)}>{full ? '그대로 싸우기' : '빈손으로 힘 모으기'}</button>
         </div>
       )}
 
-      <div ref={myBar}>
-        <Bar name={me.name} life={lifeFrom.players[0].life} max={R.life} power={handOwner.power} hand={handOwner.hand.length} deck={handOwner.deck.length} />
+      <div data-bar="0">
+        <Bar name={names[0]} life={lifeShown.players[0].life} max={R.life} power={me.power} hand={me.hand.length} deck={me.deck.length} />
       </div>
       <div className="duel-hand">
         {hand.map((h) => (
@@ -293,9 +309,9 @@ export function DuelPage() {
               card={h.card}
               size="sm"
               selected={pick === h.iid}
-              dim={!canAfford(handOwner, h.card)}
-              glow={!over && !busy && canAfford(handOwner, h.card)}
-              onClick={over || busy || !canAfford(handOwner, h.card) ? undefined : () => setPick(pick === h.iid ? null : h.iid)}
+              dim={!canPlay(view, me, h.card)}
+              glow={!over && !busy && canPlay(view, me, h.card)}
+              onClick={over || busy || !canPlay(view, me, h.card) ? undefined : () => setPick(pick === h.iid ? null : h.iid)}
             />
           </div>
         ))}
@@ -304,35 +320,35 @@ export function DuelPage() {
       {game.history.length > 0 && (
         <details className="duel-log">
           <summary>지난 턴 기록 ({game.history.length})</summary>
-          <ul>{game.history.map((c) => <li key={c.round}>{clashLine(c, names)}</li>)}</ul>
+          <ul>{game.history.map((h) => <li key={h.round}>{clashLine(h, names)}</li>)}</ul>
         </details>
       )}
     </div>
   );
 }
 
-function Played({ who, card, left, struck, hidden, flip, drop, slotRef }: { who: string; card: Card | null; left: number; struck: boolean; hidden?: boolean; flip?: boolean; drop?: boolean; slotRef?: RefObject<HTMLDivElement | null> }) {
-  if (!card)
-    return (
-      <div className="duel-slot" ref={slotRef}>
-        <div className={`duel-empty ${drop ? 'duel-drop' : ''}`}>✋<br />빈손</div>
-        <small>{who} · 힘 모음</small>
-      </div>
-    );
-  if (hidden)
-    return (
-      <div className="duel-slot" ref={slotRef}>
-        <div className="duel-cardback duel-drop">?</div>
-        <small>{who} · …</small>
-      </div>
-    );
-  const dead = struck && left <= 0;
+/** 한쪽 필드 줄: 맨 앞 카드는 크게, 기다리는 카드는 작게 뒤에 */
+function Line({ who, side, units }: { who: string; side: 'foe' | 'mine'; units: { u: DuelUnit; dead: boolean; hidden: boolean; flip: boolean }[] }) {
   return (
-    <div className="duel-slot" ref={slotRef}>
-      <div className={`${flip ? 'reveal' : ''} ${dead ? 'duel-dead' : ''}`}>
-        <CardView card={card} health={struck ? Math.max(0, left) : card.health} maxHealth={card.health} />
-      </div>
-      <small>{who} · {!struck ? '…' : dead ? '쓰러짐' : '버팀'}</small>
+    <div className={`duel-line ${side}`}>
+      {units.length === 0 && (
+        <div className="duel-slot">
+          <div className="duel-empty">✋<br />빈 필드</div>
+          <small>{who} · 비었음</small>
+        </div>
+      )}
+      {units.map(({ u, dead, hidden, flip }, i) => (
+        <div key={u.iid} className={`duel-slot ${i === 0 ? 'front' : 'wait'}`} data-unit={u.iid}>
+          {hidden ? (
+            <div className={`duel-cardback duel-drop ${i ? 'sm' : ''}`}>?</div>
+          ) : (
+            <div className={`${flip ? 'reveal' : ''} ${dead ? 'duel-dead' : ''}`}>
+              <CardView card={u.card} size={i === 0 ? 'md' : 'sm'} health={Math.max(0, u.hp)} maxHealth={u.card.health} />
+            </div>
+          )}
+          <small>{i === 0 ? `${who} · ${dead ? '쓰러짐' : '맨 앞'}` : `대기 ${i}`}</small>
+        </div>
+      ))}
     </div>
   );
 }

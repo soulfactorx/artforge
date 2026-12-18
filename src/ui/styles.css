@@ -970,3 +970,14 @@ body.targeting .leader.highlight { outline: 4px solid #ffd54a; outline-offset: 2
 @keyframes duel-draw { from { transform: translateY(40px) scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (max-width: 480px) { .duel-cardback { width: 110px; height: 165px; } }
 @media (prefers-reduced-motion: reduce) { .duel-drop, .duel-dead, .duel-drawn, .duel-result.pop { animation: none; } }
+/* 한 장 대결: 필드 줄(맨 앞 카드 + 대기) */
+.duel-field { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 6px 0; }
+.duel-line { display: flex; align-items: flex-end; justify-content: center; gap: 8px; min-height: 120px; }
+.duel-line .duel-slot.wait { opacity: 0.85; }
+.duel-field > .duel-result { max-width: none; min-height: 1.4em; }
+.duel-cardback.sm { width: 96px; height: 144px; font-size: 1.6em; }
+@media (max-width: 480px) {
+  .duel-line { gap: 5px; }
+  .duel-line .card-md { width: 110px; height: 165px; font-size: 9px; }
+  .duel-cardback.sm { width: 78px; height: 117px; }
+}
