@@ -26,10 +26,14 @@ interface Props {
   badge?: ReactNode;
   /** 떠오르는 숫자 등 연출 */
   overlay?: ReactNode;
+  /** 오른쪽 위 작은 표시(예상치 등) */
+  corner?: ReactNode;
+  /** 예상 HP(체력 막대에 줄어들 부분을 표시) */
+  ghostHp?: number;
   className?: string;
 }
 
-export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, onClick, badge, overlay, className }: Props) {
+export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, onClick, badge, overlay, corner, ghostHp, className }: Props) {
   const el = ELEMENT_INFO[hero.element];
   const role = ROLE_INFO[hero.role];
   const sk = SKILLS[hero.skill];
@@ -53,6 +57,7 @@ export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, o
         {unit && unit.guardStreak > 0 && <span className="chip st" title="지침: 다음 막기는 절반만">💤</span>}
       </div>
       {badge && <div className="hero-badge">{badge}</div>}
+      {corner && <div className="hero-corner">{corner}</div>}
       <div className="hero-bottom">
         <div className="hero-name">{hero.name}</div>
         {size !== 'sm' && (
@@ -70,7 +75,8 @@ export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, o
         </div>
         {unit && (
           <div className="hpbar">
-            <i style={{ width: `${Math.max(0, (100 * hp) / max)}%` }} />
+            <i style={{ width: `${Math.max(0, (100 * (ghostHp ?? hp)) / max)}%` }} />
+            {ghostHp !== undefined && ghostHp < hp && <i className="ghost" style={{ width: `${(100 * (hp - Math.max(0, ghostHp))) / max}%` }} />}
           </div>
         )}
       </div>
