@@ -332,3 +332,7 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .team-switch { display: flex; gap: 6px; align-items: center; flex: 1; min-width: 0; }
 .team-switch select { flex: 1; min-width: 0; font-weight: 700; padding: 5px 8px; }
 .hero-skill-text { font-size: 0.6em; line-height: 1.25; color: #e8e0c8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 1px; }
+.hero-trait-text { font-size: 0.6em; line-height: 1.25; color: #b9e3ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shape-box { margin: 6px 0; }
+.shape-box .shape { margin: 3px 0; }
+.shape-gain { line-height: 1.35; }

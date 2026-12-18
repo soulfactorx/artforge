@@ -93,7 +93,7 @@ export function evaluate(state: BattleState, side: Side): number {
     let v = sd.momentum * 1.3;
     for (const u of [...sd.stage, sd.bench]) {
       if (!alive(u)) continue;
-      v += 12 + u.hp + powOf(u) * 1.5 + (u.charged ? 2.5 : 0) - (u.bound ? 3 : 0);
+      v += 12 + u.hp + powOf(u) * 1.5 + (u.charged ? 2.5 : 0) + (u.shield ?? 0) * 0.6 - (u.bound ? 3 : 0);
     }
     return v - sd.ko * 6;
   };

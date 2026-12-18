@@ -14,6 +14,8 @@ export type SkillId =
   | 'smite' | 'revive' | 'bind' | 'steal';
 
 /** 캐릭터 그림: 샘플은 이모지 + 배경색, 내 사진은 JPEG 데이터 URL */
+import type { Trait } from './traits';
+
 export type HeroArt = { kind: 'emoji'; emoji: string; bg: string } | { kind: 'image'; url: string };
 
 /** 스탯 포인트 배분(합계 = BUDGET). 사진이 정하는 건 이 모양뿐입니다 */
@@ -41,4 +43,6 @@ export interface Hero {
   /** 카드가 만들어진 근거(공식 설명) */
   notes?: string[];
   createdAt?: number;
+  /** 고유 특성(조건 + 효과). 가격만큼 스탯 포인트가 줄어요 */
+  trait?: Trait;
 }

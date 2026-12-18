@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState } from 'react';
-import { BUDGET, ELEMENT_INFO, ROLE_INFO } from '../game/hero';
+import { BASE, BUDGET, ELEMENT_INFO, POW_COST, ROLE_INFO } from '../game/hero';
 import { SKILLS } from '../game/skills';
+import { traitText } from '../game/traits';
 import type { Hero } from '../game/types';
 import { HeroCard } from './HeroCard';
 
@@ -11,13 +12,24 @@ export function StatShape({ hero }: { hero: Hero }) {
     { k: '힘', v: hero.alloc.pow, c: 'pow' },
     { k: '속도', v: hero.alloc.spd, c: 'spd' },
   ];
+  const a = hero.alloc;
+  const total = a.hp + a.pow + a.spd;
+  const gains = [a.hp && `체력 ${a.hp}점 → HP +${a.hp * 2}`, a.pow && `힘 ${a.pow}점 → POW +${a.pow / POW_COST}`, a.spd && `속도 ${a.spd}점 → SPD +${a.spd}, HP +${a.spd}`].filter(Boolean);
   return (
-    <div className="shape" title={`포인트 ${BUDGET} 배분`}>
-      {parts.map((p) => (
-        <i key={p.k} className={p.c} style={{ flex: p.v || 0.0001 }}>
-          {p.v ? `${p.k} ${p.v}` : ''}
-        </i>
-      ))}
+    <div className="shape-box">
+      <div className="muted small">
+        포인트 배분 {total}점{hero.trait ? ` (+ 특성 ${hero.trait.cost}점 = ${BUDGET}점)` : ''}
+      </div>
+      <div className="shape" title={`기본 HP ${BASE.hp} · POW ${BASE.pow} · SPD ${BASE.spd}에 더해요`}>
+        {parts.map((p) => (
+          <i key={p.k} className={p.c} style={{ flex: p.v || 0.0001 }}>
+            {p.v ? (p.v <= 1 ? `${p.v}` : `${p.k} ${p.v}점`) : ''}
+          </i>
+        ))}
+      </div>
+      <div className="muted small shape-gain">
+        기본 HP {BASE.hp} · POW {BASE.pow} · SPD {BASE.spd}에 {gains.join(' · ')}
+      </div>
     </div>
   );
 }
@@ -60,6 +72,12 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
               <span className="muted">교대 등장기: {role.entry}</span>
             </p>
             <p>
+              {hero.trait && (
+                <>
+                  ✧ <b>고유 특성</b>: {traitText(hero.trait)} <span className="muted small">(스탯 {hero.trait.cost}포인트)</span>
+                  <br />
+                </>
+              )}
               ★ 필살기 {sk.icon} <b>{sk.name}</b> (기세 {sk.cost}): {sk.text}
               <br />
               <span className="muted small">대전에서 이 캐릭터를 누르면 명령 버튼 넷째 칸에 나와요. 기세가 모자라면 흐리게 보여요.</span>

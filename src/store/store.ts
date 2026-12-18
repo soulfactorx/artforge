@@ -113,6 +113,11 @@ export async function loadAll() {
   let migrated = 0;
   if (idb) {
     heroes = ((await get('heroes', idb)) as Hero[] | undefined) ?? [];
+    // v0.34: 특성이 없던 캐릭터에 특성을 붙이고 새 예산에 맞춰 스탯을 다시 나눔
+    if (heroes.some((h) => !h.trait)) {
+      heroes = heroes.map((h) => (h.trait ? h : makeHero({ ...h, trait: undefined })));
+      await set('heroes', heroes, idb);
+    }
     if (!(await get('heroes.migrated', idb))) {
       const old = ((await get('cards', idb)) as OldCard[] | undefined) ?? [];
       const moved = migrateOldCards(old).filter((m) => !heroes.some((h) => h.id === m.id));

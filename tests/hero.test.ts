@@ -19,7 +19,7 @@ describe('같은 예산 규칙', () => {
   });
   it('샘플 캐릭터는 모두 유효하고 필살기 12종을 두 번씩 쓴다', () => {
     expect(SAMPLE_HEROES).toHaveLength(24);
-    for (const h of SAMPLE_HEROES) expect(validAlloc(h.alloc)).toBe(true);
+    for (const h of SAMPLE_HEROES) expect(validAlloc(h.alloc, BUDGET - (h.trait?.cost ?? 0))).toBe(true);
     for (const id of SKILL_IDS) expect(SAMPLE_HEROES.filter((h) => h.skill === id)).toHaveLength(2);
   });
   it('샘플 캐릭터 스탯 표', () => {
