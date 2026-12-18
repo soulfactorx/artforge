@@ -22,6 +22,8 @@ export interface AppState {
   /** 대전에 쓰는 팀의 6명(캐릭터 id). teams에서 계산 */
   team: string[];
   aiLevel: AiLevel;
+  /** 상대 팀: 'random' 또는 AI가 쓸 내 팀 id */
+  foeTeamId: string;
   models: VisionModelConfig[];
   activeModelId: string | null;
   /** 예전 버전 사진 카드에서 옮겨 온 수(한 번만 알림) */
@@ -38,12 +40,13 @@ const TEAM_KEY = 'artforge.team.v2';
 const TEAMS_KEY = 'artforge.teams.v1';
 const ACTIVE_TEAM_KEY = 'artforge.activeTeam.v1';
 const LEVEL_KEY = 'artforge.aiLevel.v2';
+const FOE_KEY = 'artforge.foeTeam.v1';
 const MODELS_KEY = 'artforge.models.v1';
 const ACTIVE_KEY = 'artforge.activeModel.v1';
 const DEFAULT_TEAM = ['s_ember-fox', 's_nurse', 's_diver', 's_sprout', 's_cat', 's_sunflower'];
 
 const firstTeam = (members: string[]): Team => ({ id: 't1', name: '팀 1', members });
-let state: AppState = { loaded: false, heroes: [], teams: [firstTeam(DEFAULT_TEAM)], activeTeamId: 't1', team: DEFAULT_TEAM, aiLevel: 'normal', models: [], activeModelId: null, migrated: 0 };
+let state: AppState = { loaded: false, heroes: [], teams: [firstTeam(DEFAULT_TEAM)], activeTeamId: 't1', team: DEFAULT_TEAM, aiLevel: 'normal', foeTeamId: 'random', models: [], activeModelId: null, migrated: 0 };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -145,6 +148,7 @@ export async function loadAll() {
     activeTeamId,
     team: teams.find((t) => t.id === activeTeamId)!.members,
     aiLevel: readJson<AiLevel>(LEVEL_KEY, 'normal'),
+    foeTeamId: localStorage.getItem(FOE_KEY) ?? 'random',
     models: readJson<VisionModelConfig[]>(MODELS_KEY, []),
     activeModelId: localStorage.getItem(ACTIVE_KEY),
     migrated,
@@ -159,6 +163,7 @@ function update(patch: Partial<AppState>) {
   if (patch.teams) localStorage.setItem(TEAMS_KEY, JSON.stringify(state.teams));
   if (patch.activeTeamId) localStorage.setItem(ACTIVE_TEAM_KEY, state.activeTeamId);
   if (patch.heroes && idb) void set('heroes', state.heroes, idb);
+  if (patch.foeTeamId) localStorage.setItem(FOE_KEY, state.foeTeamId);
   if (patch.aiLevel) localStorage.setItem(LEVEL_KEY, JSON.stringify(state.aiLevel));
   if (patch.models) localStorage.setItem(MODELS_KEY, JSON.stringify(state.models));
   if ('activeModelId' in patch) {
@@ -228,6 +233,9 @@ export const actions = {
   },
   setActiveTeam(id: string) {
     if (state.teams.some((t) => t.id === id)) update({ activeTeamId: id });
+  },
+  setFoeTeam(foeTeamId: string) {
+    update({ foeTeamId });
   },
   setAiLevel(aiLevel: AiLevel) {
     update({ aiLevel });

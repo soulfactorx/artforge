@@ -63,6 +63,17 @@ export function TeamsView({ onClose, onPlay }: { onClose: () => void; onPlay?: (
                 </button>
                 {!active && <button onClick={() => actions.setActiveTeam(t.id)}>⭐ 대전 팀으로</button>}
                 {active && onPlay && members.length === 6 && <button onClick={onPlay}>⚔ 대전하기</button>}
+                {!active && onPlay && members.length === 6 && (
+                  <button
+                    title="내 대전 팀으로 이 팀을 쓰는 AI와 겨뤄요"
+                    onClick={() => {
+                      actions.setFoeTeam(t.id);
+                      onPlay();
+                    }}
+                  >
+                    🤖 이 팀과 대전
+                  </button>
+                )}
                 <button onClick={() => create(actions.copyTeam(t.id))}>복사</button>
                 {app.teams.length > 1 && (
                   <button
