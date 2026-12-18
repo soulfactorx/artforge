@@ -93,7 +93,7 @@ export function makeHero(h: HeroInput): Hero {
 export const ROLE_INFO: Record<Role, { icon: string; name: string; passive: string; entry: string }> = {
   striker: { icon: '⚔️', name: '돌격', passive: '집중 중인 적을 공격하면 피해 +2', entry: '교대로 들어오며 맞은편 적에게 2 피해' },
   guardian: { icon: '🛡️', name: '수호', passive: '막기에 성공하면 반격 피해가 1이 아니라 POW', entry: '교대로 들어오며 이웃 아군 하나를 이번 라운드 막아 줌' },
-  tactician: { icon: '🧭', name: '책략', passive: '집중할 때 기세 +2 (보통 +1)', entry: '교대로 들어오며 기세 +2' },
+  tactician: { icon: '🧭', name: '책략', passive: '집중할 때 기세 +3 (보통 +2)', entry: '교대로 들어오며 기세 +2' },
 };
 
 export const ELEMENT_INFO: Record<Element, { icon: string; name: string; color: string }> = {

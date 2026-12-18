@@ -1,32 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { actions, allHeroes, useApp } from '../store/store';
 import { HeroCard } from './HeroCard';
 import { HeroDetail } from './HeroDetail';
+import { HeroFilter, useHeroQuery } from './HeroFilter';
 
 export function HeroesPage({ onForge }: { onForge: () => void }) {
   const app = useApp();
-  const [filter, setFilter] = useState<'all' | 'photo' | 'sample'>('all');
   const [open, setOpen] = useState<string | null>(null);
-  const list = allHeroes(app).filter((h) => filter === 'all' || h.source === filter);
-  const hero = open ? allHeroes(app).find((h) => h.id === open) : null;
+  const all = useMemo(() => allHeroes(app), [app]);
+  const { query, setQuery, filtered: list } = useHeroQuery(all);
+  const hero = open ? all.find((h) => h.id === open) : null;
   const mine = app.heroes.length;
   return (
     <div className="page">
       <div className="row between">
-        <h2>캐릭터 {list.length}</h2>
+        <h2>캐릭터 {all.length}</h2>
         <button className="primary" onClick={onForge}>
           📷 사진으로 만들기
         </button>
       </div>
-      <div className="tabs small">
-        {(['all', 'photo', 'sample'] as const).map((f) => (
-          <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>
-            {f === 'all' ? '전체' : f === 'photo' ? `내 캐릭터 ${mine}` : '샘플 24'}
-          </button>
-        ))}
-      </div>
-      {filter === 'photo' && mine === 0 && <p className="muted">아직 내 캐릭터가 없어요. 사진을 올리면 캐릭터가 돼요.</p>}
+      <HeroFilter query={query} onChange={setQuery} count={list.length} total={all.length} mine={mine} />
+      {query.source === 'photo' && mine === 0 && <p className="muted">아직 내 캐릭터가 없어요. 사진을 올리면 캐릭터가 돼요.</p>}
+      {list.length === 0 && !(query.source === 'photo' && mine === 0) && <p className="muted">조건에 맞는 캐릭터가 없어요.</p>}
       <div className="grid six">
         {list.map((h) => (
           <HeroCard key={h.id} hero={h} size="md" onClick={() => setOpen(h.id)} badge={app.team.includes(h.id) ? <span className="order">팀</span> : null} />

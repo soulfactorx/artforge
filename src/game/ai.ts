@@ -13,7 +13,7 @@ export const AI_LEVELS: Record<AiLevel, { name: string; candidates: number; pred
   hard: { name: '어려움', candidates: 36, predictions: 12, text: '내 습관을 읽고 깊게 따져 봐요' },
 };
 
-const KIND_BASE: Record<OrderKind, number> = { attack: 0.45, guard: 0.22, focus: 0.2, skill: 0.35, swap: 0.06, rest: 1 };
+export const KIND_BASE: Record<OrderKind, number> = { attack: 0.45, guard: 0.22, focus: 0.2, skill: 0.35, swap: 0.06, rest: 1 };
 
 /** 한 칸의 명령 하나를 가중치에 따라 고릅니다 */
 function pickOrder(state: BattleState, side: Side, slot: number, rng: Rng, kindW: Record<OrderKind, number>, smart: boolean): Order {
@@ -93,17 +93,17 @@ export function evaluate(state: BattleState, side: Side): number {
     let v = sd.momentum * 1.3;
     for (const u of [...sd.stage, sd.bench]) {
       if (!alive(u)) continue;
-      v += 12 + u.hp + powOf(u) * 1.5 + (u.charged ? 1.5 : 0) - (u.bound ? 3 : 0);
+      v += 12 + u.hp + powOf(u) * 1.5 + (u.charged ? 2.5 : 0) - (u.bound ? 3 : 0);
     }
     return v - sd.ko * 6;
   };
   return score(state.sides[side]) - score(state.sides[other(side)]);
 }
 
-export function chooseOrders(state: BattleState, side: Side, level: AiLevel, seed: number): Orders {
+export function chooseOrders(state: BattleState, side: Side, level: AiLevel, seed: number, kindW: Record<OrderKind, number> = KIND_BASE): Orders {
   const rng = new Rng(seed >>> 0);
   const cfg = AI_LEVELS[level];
-  if (cfg.predictions === 0) return randomOrders(state, side, rng);
+  if (cfg.predictions === 0) return randomOrders(state, side, rng, kindW);
   const foeSide = other(side);
   const foeW = habitWeights(state.sides[foeSide]);
   const predictions: Orders[] = [];
@@ -112,7 +112,7 @@ export function chooseOrders(state: BattleState, side: Side, level: AiLevel, see
   let bestScore = -Infinity;
   const seen = new Set<string>();
   for (let i = 0; i < cfg.candidates; i++) {
-    const mine = randomOrders(state, side, rng);
+    const mine = randomOrders(state, side, rng, kindW);
     const key = JSON.stringify(mine);
     if (seen.has(key) || validateOrders(state, side, mine)) continue;
     seen.add(key);

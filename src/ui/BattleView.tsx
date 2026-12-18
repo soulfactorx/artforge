@@ -285,7 +285,7 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
       const t = me.stage[selOrder.target];
       return `🛡 ${t?.hero.name}의 첫 피해 ${sel.guardStreak > 0 ? '절반' : '0'}, 공격자에게 반격 -${sel.hero.role === 'guardian' ? sel.hero.pow + (sel.awakened ? 1 : 0) : 1}`;
     }
-    if (selOrder.kind === 'focus') return `✦ 기세 +${sel.hero.role === 'tactician' ? 2 : 1}, 다음 라운드 공격 +2. 이번엔 받는 피해 +1${threat.get(sel.uid) ? ` (최대 위협 ${threat.get(sel.uid)! + 1})` : ''}`;
+    if (selOrder.kind === 'focus') return `✦ 기세 +${RULES.focusMomentum + (sel.hero.role === 'tactician' ? 1 : 0)}, 다음 공격 +${RULES.focusCharge}(공격할 때까지 유지)${threat.get(sel.uid) ? `. 돌격에게 맞으면 +2 더 아파요` : ''}`;
     if (selOrder.kind === 'swap' && me.bench) return `↔ ${me.bench.hero.name} 등장: ${ROLE_INFO[me.bench.hero.role].entry}`;
     return '';
   })();
@@ -420,7 +420,7 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
               {h.tags.length > 0 && <span className="muted"> · 인연: {h.tags.join(', ')}</span>}
             </p>
             <p className="small muted">
-              {[u.charged && '✦ 집중: 이번 공격 +2', u.awakened && '🔆 각성', u.bound && '⛓ 속박: 이번 라운드 행동 불가', u.guardStreak > 0 && '💤 지침: 다음 막기는 절반'].filter(Boolean).join(' · ')}
+              {[u.charged && `✦ 집중: 다음 공격 +${RULES.focusCharge}`, u.awakened && '🔆 각성', u.bound && '⛓ 속박: 이번 라운드 행동 불가', u.guardStreak > 0 && '💤 지침: 다음 막기는 절반'].filter(Boolean).join(' · ')}
             </p>
           </div>
         </div>
@@ -523,7 +523,7 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
               <div className="cmds">
                 <button className={mode.kind === 'target' && mode.order === 'attack' ? 'on' : selOrder?.kind === 'attack' ? 'set' : ''} disabled={!can('attack')} onClick={() => pick('attack')}>
                   ⚔<span>공격</span>
-                  <small>{sel.hero.pow + (sel.awakened ? 1 : 0) + (sel.charged ? 2 : 0)}</small>
+                  <small>{sel.hero.pow + (sel.awakened ? 1 : 0) + (sel.charged ? RULES.focusCharge : 0)}</small>
                 </button>
                 <button className={mode.kind === 'target' && mode.order === 'guard' ? 'on' : selOrder?.kind === 'guard' ? 'set' : ''} disabled={!can('guard')} onClick={() => pick('guard')}>
                   🛡<span>막기</span>
@@ -630,7 +630,7 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
           <ul className="hintlist">
             <li>⚔ <b>공격</b>: 적 하나에게 POW만큼 피해. 상대가 막으면 0이 되고 반격을 받아요.</li>
             <li>🛡 <b>막기</b>: 자신이나 이웃 아군이 받는 첫 공격을 0으로, 공격자에게 반격 1(수호는 POW). 두 라운드 연속이면 절반만.</li>
-            <li>✦ <b>집중</b>: 기세 +1(책략 +2), 다음 라운드 공격 +2. 이번 라운드 받는 피해 +1, 돌격에게는 +3.</li>
+            <li>✦ <b>집중</b>: 기세 +{RULES.focusMomentum}(책략 +{RULES.focusMomentum + 1}), 다음 공격 +{RULES.focusCharge}. 힘은 공격할 때까지 남아요. 집중하는 라운드에 돌격에게 맞으면 +2 더 아파요.</li>
             <li>★ <b>필살기</b>: 기세를 써서 고유 기술. 각성하면 비용 -1.</li>
             <li>↔ <b>교대</b>: 대기석과 바꾸고, 들어오는 캐릭터가 등장기를 써요. 대기석에서는 라운드마다 HP +{RULES.benchHeal}.</li>
           </ul>
