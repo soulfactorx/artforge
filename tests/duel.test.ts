@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SQUAD_CHAR_DECKS } from '../src/data/squadSamples';
-import { createDuel, fight, DUEL_RULES, duelAiPick, playRound, validateDuelDeck, type DuelState } from '../src/engine/duel';
+import { createDuel, elementMult, fight, resolveFronts, skillOf, speedOf, DUEL_RULES, duelAiPick, playRound, validateDuelDeck, type DuelState, type DuelUnit } from '../src/engine/duel';
 import type { Card } from '../src/engine/types';
 
 const A = SQUAD_CHAR_DECKS[0].cards;
@@ -28,12 +28,53 @@ describe('한 장 대결(실험)', () => {
     expect(s.players[0].line.map((u) => u.hp)).toEqual([7]); // 2 맞음, 남음
     expect(s.players[1].line.map((u) => u.hp)).toEqual([8]);
     s = playRound(s, [s.players[0].hand[0].iid, null]);
-    expect(s.players[0].line.map((u) => u.hp)).toEqual([5, 9]); // 앞 카드는 계속 싸우고 새 카드는 뒤에서 대기
-    expect(s.players[1].line.map((u) => u.hp)).toEqual([7]);
-    for (let i = 0; i < 3; i++) s = playRound(s, [null, null]);
+    expect(s.players[0].line.length).toBe(2); // 새 카드는 뒤에서 대기
+    expect(s.players[0].line[0].hp).toBeLessThan(9); // 앞 카드는 다친 채로 계속 싸움
+    expect(s.players[0].line[1].hp).toBe(9);
+    for (let i = 0; i < 12 && s.players[0].line.length === 2; i++) s = playRound(s, [null, null]);
     expect(s.players[0].line.length).toBe(1); // 앞 카드가 쓰러지고 뒤 카드가 앞으로
-    expect(s.players[0].line[0].hp).toBe(9);
     expect(s.players[0].discard.length).toBe(1);
+  });
+
+  it('속성 상성: 화염>숲>해류>화염, 광휘↔그림자', () => {
+    expect(elementMult('fire', 'forest')).toBe(1.5);
+    expect(elementMult('forest', 'fire')).toBe(0.75);
+    expect(elementMult('water', 'fire')).toBe(1.5);
+    expect(elementMult('light', 'shadow')).toBe(1.5);
+    expect(elementMult('shadow', 'light')).toBe(1.5);
+    expect(elementMult('steel', 'fire')).toBe(1);
+    const u = (element: Card['element'], a: number, h: number) => ({ card: { ...mk(a, h), element, keywords: [], effects: [] }, hp: h });
+    expect(fight(u('fire', 2, 5), u('forest', 2, 5)).after).toEqual([3, 2]); // 2×1.5=3, 2×0.75=1.5→2
+  });
+
+  it('속도: 빠른 쪽이 먼저 때리고 쓰러뜨리면 반격 없음', () => {
+    const fast = { ...mk(2, 2), element: 'steel' as const, keywords: [], effects: [] }; // 속도 4
+    const slow = { ...mk(4, 2), element: 'steel' as const, keywords: [], effects: [] }; // 속도 3
+    expect(speedOf(fast)).toBeGreaterThan(speedOf(slow));
+    expect(fight({ card: fast, hp: 2 }, { card: slow, hp: 2 }).after).toEqual([2, 0]);
+    expect(fight({ card: slow, hp: 2 }, { card: slow, hp: 2 }).after).toEqual([-2, -2]); // 같으면 동시에
+  });
+
+  it('스킬은 두 번 싸울 때마다 발동한다', () => {
+    const base = { ...mk(1, 9), element: 'neutral' as const, keywords: [], effects: [] };
+    expect(skillOf(base)).toBe('smash');
+    const a: DuelUnit = { iid: 'a', card: base, hp: 9 };
+    const b: DuelUnit = { iid: 'b', card: { ...base, element: 'steel' as const }, hp: 9 };
+    expect(skillOf(b.card)).toBe('shield');
+    resolveFronts([a, b]);
+    expect([a.hp, b.hp]).toEqual([8, 8]);
+    const r = resolveFronts([a, b]); // 두 번째: a 강타(2), b 보호막
+    expect(r.events.filter((e) => e.kind === 'attack' && e.skill).length).toBe(2);
+    expect(b.hp).toBe(6);
+    expect(b.shield).toBe(true);
+    const r3 = resolveFronts([a, b]); // b의 보호막이 a의 공격을 막음
+    expect(r3.events.some((e) => e.kind === 'attack' && e.blocked)).toBe(true);
+    expect(b.hp).toBe(6);
+    const p: DuelUnit = { iid: 'p', card: { ...base, element: 'shadow' as const }, hp: 9 };
+    const q: DuelUnit = { iid: 'q', card: base, hp: 9 };
+    resolveFronts([p, q]);
+    resolveFronts([p, q]); // 독
+    expect(q.poison).toBe(1); // 바로 한 번 깎이고 1턴 남음
   });
 
   it('줄이 꽉 차면 더 낼 수 없다', () => {

@@ -3,7 +3,7 @@
 // 낸 카드는 쓰러질 때까지 필드 줄에 남고, 맨 앞 카드끼리 싸웁니다.
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useBack } from './back';
-import { canPlay, clashLine, createDuel, isCharacter, DUEL_RULES, duelAiPick, lineOpen, playRound, validateDuelDeck, type DuelClash, type DuelState, type DuelUnit } from '../engine/duel';
+import { canPlay, clashLine, createDuel, isCharacter, DUEL_RULES, duelAiPick, lineOpen, playRound, SKILL_CHARGE, SKILL_INFO, skillOf, speedOf, validateDuelDeck, type DuelClash, type DuelEvent, type DuelSkill, type DuelState, type DuelUnit } from '../engine/duel';
 import type { Card } from '../engine/types';
 import { SQUAD_CHAR_DECKS } from '../data/squadSamples';
 import { useApp } from '../store/store';
@@ -40,13 +40,37 @@ const RULE_LINES = [
   `⚡ 힘: 처음에 ${R.startPower}, 매 턴 ${R.powerPerTurn}씩 쌓여요(최대 ${R.maxPower}). 안 쓴 힘은 다음 턴으로 넘어가요.`,
   '매 턴 두 사람이 손패에서 캐릭터 한 장씩 몰래 골라 동시에 공개해요. 카드를 내려면 코스트만큼 힘을 써요. 빈손으로 힘을 모아도 돼요.',
   `낸 카드는 체력이 0이 될 때까지 필드에 남아요. 새로 낸 카드는 내 필드 줄 맨 뒤에 서서 기다려요(줄에는 ${R.lineSize}장까지).`,
-  '매 턴 양쪽 맨 앞 카드끼리 서로 공격력만큼 체력을 깎아요. 다친 체력은 회복되지 않아요.',
+  '매 턴 양쪽 맨 앞 카드끼리 서로 공격력만큼 체력을 깎아요. 다친 체력은 그대로 남아요.',
+  '🏃 속도: 빠른 쪽이 먼저 때리고, 그 공격으로 쓰러뜨리면 반격을 받지 않아요. 같으면 동시에 때려요. 약한 카드일수록 빨라요.',
+  '속성 상성: 화염 → 숲 → 해류 → 화염, 광휘 ↔ 그림자. 유리하면 피해 1.5배, 불리하면 0.75배예요. 강철·무색은 상성이 없어요.',
+  `스킬: 카드마다 하나씩, 맨 앞에서 ${SKILL_CHARGE}번 싸울 때마다 저절로 발동해요. ${(Object.keys(SKILL_INFO) as DuelSkill[]).map((k) => `${SKILL_INFO[k].icon}${SKILL_INFO[k].name}(${SKILL_INFO[k].text})`).join(', ')}.`,
   '맨 앞 카드가 쓰러지면 다음 턴에 뒤에서 기다리던 카드가 앞으로 나와요.',
   '상대를 쓰러뜨리고 남은 피해는 상대 생명력으로 넘어가요(관통). 상대 필드가 비어 있으면 내 맨 앞 카드가 상대 생명력을 그대로 때려요.',
   '카드를 낸 사람만 한 장 뽑아요.',
   `상대 생명력을 0으로 만들면 승리. 둘 다 카드가 다 떨어지거나 ${R.maxRounds}턴이 지나면 생명력이 많은 쪽이 이겨요.`,
-  '지금은 코스트·공격력·체력만 써요. 키워드·효과·속성은 아직 아무 일도 하지 않아요.',
+  '카드에 적힌 원래 키워드·효과 문구는 아직 그대로 쓰지 않고, 스킬과 속도를 정하는 데만 써요.',
 ];
+
+const STEP_MS = 620;
+
+/** 맞붙는 일을 화면 걸음으로 묶음: 동시 공격은 한 걸음, 독은 마지막 한 걸음 */
+function clashSteps(c: DuelClash): DuelEvent[][] {
+  const acts = c.events.filter((e) => e.kind !== 'poison');
+  const poison = c.events.filter((e) => e.kind === 'poison');
+  const steps: DuelEvent[][] = c.first === null && acts.length ? [acts] : acts.map((e) => [e]);
+  if (poison.length) steps.push(poison);
+  return steps;
+}
+
+/** 카드 위에 붙는 작은 표시: 속도·스킬(게이지)·상태 */
+function unitBadges(u: { card: Card; charge?: number; poison?: number; stunned?: boolean; shield?: boolean }, onField: boolean): string[] {
+  const sk = SKILL_INFO[skillOf(u.card)];
+  const b = [`🏃${speedOf(u.card)}`, onField ? `${sk.icon}${'●'.repeat(u.charge ?? 0)}${'○'.repeat(SKILL_CHARGE - (u.charge ?? 0))}` : sk.icon];
+  if (u.shield) b.push('🛡️');
+  if (u.poison) b.push(`☠️${u.poison}`);
+  if (u.stunned) b.push('💫');
+  return b;
+}
 
 /** 연출 중 필드 줄: 이전 줄 + 이번에 낸 카드(맨 뒤) */
 function stagedLine(a: Anim, side: 0 | 1): DuelUnit[] {
@@ -102,7 +126,7 @@ export function DuelPage() {
     if (!anim) return;
     const c = anim.next.history[0];
     const anyFront = !!(c.fronts[0] || c.fronts[1]);
-    const dur = { launch: 520, reveal: 560, clash: anyFront ? 760 : 0, hit: 700, done: 0 }[anim.phase];
+    const dur = { launch: 520, reveal: 560, clash: anyFront ? clashSteps(c).length * STEP_MS + 250 : 0, hit: 700, done: 0 }[anim.phase];
     const nextPhase: Record<Phase, Phase | null> = { launch: 'reveal', reveal: 'clash', clash: c.lifeLost.some((l) => l > 0) ? 'hit' : 'done', hit: 'done', done: null };
     if (anim.phase === 'done') {
       const prevIds = new Set(anim.prev.players[0].hand.map((h) => h.iid));
@@ -154,34 +178,62 @@ export function DuelPage() {
         sfx('summon');
       }
     } else if (anim.phase === 'clash') {
-      // 맨 앞 카드가 상대 맨 앞(없으면 상대 생명력 바)으로 돌진
-      let hitAt = 0;
-      const targets: (Element | null)[] = [null, null];
-      c.fronts.forEach((f, i) => {
-        if (!f) return;
-        const from = unitEl(f.iid);
-        const target = c.fronts[1 - i] ? unitEl(c.fronts[1 - i]!.iid) : barEl(1 - i);
-        targets[i] = target;
-        const fr = from?.getBoundingClientRect();
-        const tr = target?.getBoundingClientRect();
-        if (from && fr && tr) hitAt = Math.max(hitAt, lunge(from, tr, fr, Math.round(60 + 40 * power)));
+      // 속도 순서대로 한 걸음씩: 돌진 → 스킬·속성 → 피해 숫자. 속도가 같으면 동시에
+      const steps = clashSteps(c);
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const sideOfIid = (iid: string) => (c.fronts[0]?.iid === iid ? 0 : 1);
+      steps.forEach((step, k) => {
+        timers.push(
+          setTimeout(() => {
+            let hitAt = 0;
+            const hits: (() => void)[] = [];
+            for (const e of step) {
+              if (e.kind === 'stunned') {
+                const p = mid(unitEl(c.fronts[e.side]?.iid));
+                if (p) floatText(p.x, p.y, '💫 기절', 'heal');
+                continue;
+              }
+              if (e.kind === 'poison') {
+                const u = unitEl(c.fronts[e.side]?.iid);
+                const p = mid(u);
+                if (p) {
+                  burst('shadow', p.x, p.y, '#9b59ff', power * 0.7);
+                  floatText(p.x, p.y, `☠️ -${e.damage}`, 'dmg');
+                }
+                shake(u, power * 0.6);
+                continue;
+              }
+              const f = c.fronts[e.from]!;
+              const from = unitEl(f.iid);
+              const target = e.target ? unitEl(e.target) : barEl(e.from === 0 ? 1 : 0);
+              const fr = from?.getBoundingClientRect();
+              const tr = target?.getBoundingClientRect();
+              if (e.skill) {
+                const p = mid(from);
+                if (p) floatText(p.x, p.y - 30, `${SKILL_INFO[e.skill].icon} ${SKILL_INFO[e.skill].name}!`, 'big');
+                if (e.skill === 'heal' && p) burst('heal', p.x, p.y, '#6dff9a', power);
+                if (e.skill === 'shield' && p) burst('light', p.x, p.y, '#9ad8ff', power);
+              }
+              if (from && fr && tr) hitAt = Math.max(hitAt, lunge(from, tr, fr, Math.round(60 + 40 * power)));
+              hits.push(() => {
+                const fx = resolveFx(f.card, app.cardFx);
+                const p = mid(target);
+                if (p) {
+                  burst(e.skill === 'smash' ? 'impact' : fx.effect, p.x, p.y, ELEMENT_COLOR[f.card.element], power * (e.skill === 'smash' ? 1.5 : 1));
+                  const tag = e.mult > 1 ? ' 유리!' : e.mult < 1 ? ' 불리' : '';
+                  if (e.blocked) floatText(p.x, p.y - 20, '🛡️ 막음', 'heal');
+                  else if (e.target) floatText(p.x, p.y - 20, `-${e.damage}${tag}`, e.mult > 1 ? 'big' : 'dmg');
+                }
+                shake(target, power);
+                sfx(fx.sound);
+                if (e.target && !e.blocked && (c.fronts[sideOfIid(e.target)]?.after ?? 1) <= 0) setTimeout(() => sfx('death'), 200);
+              });
+            }
+            timers.push(setTimeout(() => hits.forEach((h) => h()), hitAt));
+          }, k * STEP_MS),
+        );
       });
-      const t = setTimeout(() => {
-        c.fronts.forEach((f, i) => {
-          if (!f) return;
-          const fx = resolveFx(f.card, app.cardFx);
-          const target = targets[i];
-          const p = mid(target);
-          if (p) {
-            burst(fx.effect, p.x, p.y, ELEMENT_COLOR[f.card.element], power);
-            if (c.fronts[1 - i]) floatText(p.x, p.y - 20, `-${f.card.attack}`, 'dmg');
-          }
-          shake(target, power);
-          sfx(fx.sound);
-        });
-        if (c.fronts.some((f) => f && f.after <= 0)) setTimeout(() => sfx('death'), 220);
-      }, hitAt);
-      return () => clearTimeout(t);
+      return () => timers.forEach(clearTimeout);
     } else if (anim.phase === 'hit') {
       // 생명력 피해(관통 또는 빈 필드)
       c.lifeLost.forEach((l, i) => {
@@ -245,6 +297,11 @@ export function DuelPage() {
     return stagedLine(anim, side).map((u, i) => {
       const f = i === 0 ? c!.fronts[side] : null;
       const hp = struck && f ? f.after : u.hp;
+      // 맞붙은 뒤엔 상태(게이지·독·기절·보호막)도 다음 상태로
+      if (struck && f) {
+        const nu = anim.next.players[side].line.find((x) => x.iid === u.iid);
+        Object.assign(u, { charge: nu?.charge ?? 0, poison: nu?.poison, stunned: nu?.stunned, shield: nu?.shield });
+      }
       const newFoe = side === 1 && u.iid === c!.playedIid[1];
       return { u: { ...u, hp }, dead: struck && !!f && f.after <= 0, hidden: newFoe && anim.phase === 'launch', flip: newFoe && anim.phase === 'reveal' };
     });
@@ -309,6 +366,7 @@ export function DuelPage() {
               card={h.card}
               size="sm"
               selected={pick === h.iid}
+              badges={unitBadges(h, false)}
               dim={!canPlay(view, me, h.card)}
               glow={!over && !busy && canPlay(view, me, h.card)}
               onClick={over || busy || !canPlay(view, me, h.card) ? undefined : () => setPick(pick === h.iid ? null : h.iid)}
@@ -343,7 +401,7 @@ function Line({ who, side, units }: { who: string; side: 'foe' | 'mine'; units: 
             <div className={`duel-cardback duel-drop ${i ? 'sm' : ''}`}>?</div>
           ) : (
             <div className={`${flip ? 'reveal' : ''} ${dead ? 'duel-dead' : ''}`}>
-              <CardView card={u.card} size={i === 0 ? 'md' : 'sm'} health={Math.max(0, u.hp)} maxHealth={u.card.health} />
+              <CardView card={u.card} size={i === 0 ? 'md' : 'sm'} health={Math.max(0, u.hp)} maxHealth={u.card.health} badges={unitBadges(u, true)} />
             </div>
           )}
           <small>{i === 0 ? `${who} · ${dead ? '쓰러짐' : '맨 앞'}` : `대기 ${i}`}</small>
