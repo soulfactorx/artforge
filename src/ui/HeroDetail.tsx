@@ -46,9 +46,11 @@ interface Props {
   onSave?: (hero: Hero) => void;
   /** AI로 다시 해석(비전 모델이 있을 때) */
   onReinterpret?: () => Promise<void>;
+  /** AI 해석 지우기(공식 결과로 되돌리기) */
+  onRemoveAi?: () => Promise<void>;
 }
 
-export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRename, onDelete, onSave, onReinterpret }: Props) {
+export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRename, onDelete, onSave, onReinterpret, onRemoveAi }: Props) {
   const [name, setName] = useState(hero.name);
   const [editing, setEditing] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
@@ -64,12 +66,12 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
         }}
       />
     );
-  const runAi = async () => {
-    if (!onReinterpret) return;
+  const runAi = async (fn = onReinterpret) => {
+    if (!fn) return;
     setAiBusy(true);
     setAiError('');
     try {
-      await onReinterpret();
+      await fn();
     } catch (e) {
       setAiError((e as Error).message);
     } finally {
@@ -129,15 +131,20 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
             </ul>
           </details>
         )}
-        {aiError && <p className="small danger-text">AI 해석 실패: {aiError}</p>}
+        {aiError && <p className="small danger-text">실패: {aiError}</p>}
         <div className="row">
           <button className="primary" disabled={!inTeam && teamFull} onClick={onToggleTeam}>
             {inTeam ? '팀에서 빼기' : teamFull ? '팀이 가득 찼어요' : '팀에 넣기'}
           </button>
           {onSave && <button onClick={() => setEditing(true)}>✏️ 변경</button>}
           {onReinterpret && (
-            <button disabled={aiBusy} onClick={() => void runAi()}>
-              {aiBusy ? 'AI 해석 중…' : '🤖 AI로 재해석'}
+            <button disabled={aiBusy} onClick={() => void runAi(onReinterpret)}>
+              {aiBusy ? 'AI 처리 중…' : '🤖 AI로 재해석'}
+            </button>
+          )}
+          {onRemoveAi && hero.aiModel && (
+            <button disabled={aiBusy} onClick={() => confirm('AI 해석을 지우고 공식으로 만든 모습으로 되돌릴까요?') && void runAi(onRemoveAi)}>
+              📐 AI 해석 지우기
             </button>
           )}
           {onDelete && (

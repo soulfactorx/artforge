@@ -71,6 +71,7 @@ export interface HeroInput {
   /** 고유 특성. 없으면(undefined) id로 정하고, null이면 특성 없음 */
   trait?: Trait | null;
   aiModel?: string;
+  preAi?: Hero['preAi'];
 }
 
 export function makeHero(h: HeroInput): Hero {
@@ -95,6 +96,7 @@ export function makeHero(h: HeroInput): Hero {
     createdAt: h.createdAt,
     ...(trait ? { trait } : {}),
     ...(h.aiModel ? { aiModel: h.aiModel } : {}),
+    ...(h.aiModel && h.preAi ? { preAi: h.preAi } : {}),
   };
 }
 

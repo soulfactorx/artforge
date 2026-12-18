@@ -8,6 +8,7 @@ import type { Hero } from '../game/types';
 import { actions, useApp } from '../store/store';
 import { analyzeWithVision } from '../vision/providers';
 import { AiBatchPanel, useAiBatch } from './AiBatch';
+import { removeAi } from '../forge/reinterpret';
 import { HeroCard } from './HeroCard';
 import { StatShape } from './HeroDetail';
 
@@ -241,6 +242,11 @@ export function ForgePage({ onDone }: { onDone: () => void }) {
                 {model && (
                   <button disabled={d.status === 'ai'} onClick={() => void runAi(d)}>
                     {d.status === 'ai' ? 'AI 해석 중…' : d.aiUsed ? 'AI로 다시 해석' : '🤖 AI로 해석'}
+                  </button>
+                )}
+                {d.aiUsed && (
+                  <button disabled={d.status === 'ai'} onClick={() => void removeAi(d.hero).then((h) => patch(d.key, { hero: h, aiUsed: false }))}>
+                    📐 AI 지우기
                   </button>
                 )}
                 <button onClick={() => setDrafts((ds) => ds.filter((x) => x.key !== d.key))}>빼기</button>

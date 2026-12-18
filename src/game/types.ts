@@ -47,4 +47,6 @@ export interface Hero {
   trait?: Trait;
   /** AI(비전 모델)로 해석했으면 그 모델 이름 */
   aiModel?: string;
+  /** AI 해석 전 공식 결과(그림 빼고). 'AI 해석 지우기'로 되돌릴 때 씀 */
+  preAi?: Omit<Hero, 'art' | 'preAi'>;
 }
