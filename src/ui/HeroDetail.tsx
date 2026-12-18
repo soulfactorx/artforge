@@ -49,7 +49,9 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
             )}
             <p className="muted">{hero.flavor}</p>
             <p>
-              ❤ HP {hero.hp} · ⚔ POW {hero.pow} · 💨 SPD {hero.spd}
+              ❤ 체력 {hero.hp} · ⚔ 힘 {hero.pow} · 💨 속도 {hero.spd}
+              <br />
+              <span className="muted small">체력은 0이 되면 쓰러져요. 힘은 공격 피해량, 속도는 행동 순서(높을수록 먼저)예요.</span>
             </p>
             <StatShape hero={hero} />
             <p>
@@ -58,7 +60,9 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
               <span className="muted">교대 등장기: {role.entry}</span>
             </p>
             <p>
-              {sk.icon} <b>{sk.name}</b> (기세 {sk.cost}): {sk.text}
+              ★ 필살기 {sk.icon} <b>{sk.name}</b> (기세 {sk.cost}): {sk.text}
+              <br />
+              <span className="muted small">대전에서 이 캐릭터를 누르면 명령 버튼 넷째 칸에 나와요. 기세가 모자라면 흐리게 보여요.</span>
             </p>
             <p>
               {ELEMENT_INFO[hero.element].icon} {ELEMENT_INFO[hero.element].name}

@@ -540,7 +540,7 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
                 >
                   {sk?.icon}
                   <span>{sk?.name}</span>
-                  <small>기세{skillCost(sel)}</small>
+                  <small>{me.momentum - spend + (selOrder?.kind === 'skill' ? skillCost(sel) : 0) < skillCost(sel) ? `기세 ${Math.max(0, me.momentum - spend)}/${skillCost(sel)}` : `기세${skillCost(sel)}`}</small>
                 </button>
                 <button className={selOrder?.kind === 'swap' ? 'set' : ''} disabled={!can('swap')} onClick={() => pick('swap')}>
                   ↔<span>교대</span>
