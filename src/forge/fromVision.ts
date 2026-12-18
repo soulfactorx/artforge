@@ -6,6 +6,13 @@ import type { Hero } from '../game/types';
 import type { VisionResult } from '../vision/schema';
 import { weightsOf } from './fromPhoto';
 
+/** 되돌리기용 보관본: 그림(용량 큼)과 중첩 보관본은 빼요 */
+export function stripForBackup(h: Hero): Omit<Hero, 'art' | 'preAi'> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { art, preAi, ...rest } = h;
+  return rest;
+}
+
 export function heroFromVision(base: Hero, f: PixelFeatures, hash: string, v: VisionResult, modelLabel: string): Hero {
   const fw = weightsOf(f, hash);
   const ft = fw.hp + fw.pow + fw.spd;
@@ -26,6 +33,7 @@ export function heroFromVision(base: Hero, f: PixelFeatures, hash: string, v: Vi
     tags,
     flavor: v.flavor || base.flavor,
     aiModel: modelLabel,
+    preAi: base.aiModel ? base.preAi : stripForBackup(base),
     notes: [
       `${modelLabel}이(가) 본 것: ${v.subject}`,
       `속성 ${ELEMENT_INFO[v.element].name}, 역할 ${ROLE_INFO[v.role].name}`,

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMemo, useState } from 'react';
-import { reinterpretHero } from '../forge/reinterpret';
+import { reinterpretHero, removeAi } from '../forge/reinterpret';
 import { getState } from '../store/store';
 import { AiBatchPanel, useAiBatch } from './AiBatch';
 import { actions, allHeroes, useApp } from '../store/store';
@@ -17,6 +17,7 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
   const [sel, setSel] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const batch = useAiBatch(2);
+  const [batchTitle, setBatchTitle] = useState('AI 재해석');
   const model = app.models.find((m) => m.id === app.activeModelId) ?? null;
   const all = useMemo(() => allHeroes(app), [app]);
   const { query, setQuery, filtered: list } = useHeroQuery(all);
@@ -52,12 +53,30 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
     if (!confirm(`${model.label}로 ${aiTargets.length}명을 다시 해석할까요? 이름·속성·역할·스탯이 바뀔 수 있어요.`)) return;
     const targets = aiTargets.map((h) => h!);
     stopPicking();
+    setBatchTitle('AI 재해석');
     void batch.start(
       targets.map((h) => ({ id: h.id, name: h.name, thumb: h.art.kind === 'image' ? h.art.url : undefined })),
       async (id, signal) => {
         const h = getState().heroes.find((x) => x.id === id);
         if (!h) throw new Error('캐릭터가 지워졌어요');
         const next = await reinterpretHero(h, model, signal);
+        actions.updateHero(next);
+        return next.name;
+      },
+    );
+  };
+  const aiUsedSel = selHeroes.filter((h) => !!h!.aiModel);
+  const removeAiSelected = () => {
+    if (!aiUsedSel.length || !confirm(`${aiUsedSel.length}명의 AI 해석을 지우고 공식으로 만든 모습으로 되돌릴까요?`)) return;
+    const targets = aiUsedSel.map((h) => h!);
+    stopPicking();
+    setBatchTitle('AI 해석 지우기');
+    void batch.start(
+      targets.map((h) => ({ id: h.id, name: h.name, thumb: h.art.kind === 'image' ? h.art.url : undefined })),
+      async (id) => {
+        const h = getState().heroes.find((x) => x.id === id);
+        if (!h) throw new Error('캐릭터가 지워졌어요');
+        const next = await removeAi(h);
         actions.updateHero(next);
         return next.name;
       },
@@ -106,7 +125,7 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
           );
         })}
       </div>
-      <AiBatchPanel batch={batch} title="AI 재해석" />
+      <AiBatchPanel batch={batch} title={batchTitle} />
       {picking && (
         <div className="row sticky select-bar">
           <b className="sel-count">{sel.length}명</b>
@@ -117,6 +136,11 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
           {model && (
             <button disabled={!aiTargets.length || batch.running} onClick={aiSelected} title="고른 내 캐릭터를 AI로 다시 해석">
               🤖{aiTargets.length ? ` ${aiTargets.length}` : ''}
+            </button>
+          )}
+          {aiUsedSel.length > 0 && (
+            <button disabled={batch.running} onClick={removeAiSelected} title="고른 캐릭터의 AI 해석 지우기">
+              📐 {aiUsedSel.length}
             </button>
           )}
           <button className="danger" disabled={!deletable.length} onClick={removeSelected}>
@@ -133,6 +157,7 @@ export function HeroesPage({ onForge, onPlay }: { onForge: () => void; onPlay?: 
           onToggleTeam={() => actions.setTeam(app.team.includes(hero.id) ? app.team.filter((x) => x !== hero.id) : [...app.team, hero.id])}
           onRename={hero.source === 'photo' ? (name) => actions.updateHero({ ...hero, name }) : undefined}
           onSave={hero.source === 'photo' ? (h) => actions.updateHero(h) : undefined}
+          onRemoveAi={hero.aiModel ? async () => actions.updateHero(await removeAi(hero)) : undefined}
           onReinterpret={model && hero.source === 'photo' && hero.art.kind === 'image' ? async () => actions.updateHero(await reinterpretHero(hero, model)) : undefined}
           onDelete={
             hero.source === 'photo'
