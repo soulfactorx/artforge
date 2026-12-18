@@ -3,7 +3,7 @@
 // 낸 카드는 쓰러질 때까지 필드 줄에 남고, 맨 앞 카드끼리 싸웁니다.
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useBack } from './back';
-import { canPlay, clashLine, createDuel, isCharacter, DUEL_RULES, duelAiPick, lineOpen, playRound, SKILL_CHARGE, SKILL_INFO, skillOf, speedOf, validateDuelDeck, type DuelClash, type DuelEvent, type DuelSkill, type DuelState, type DuelUnit } from '../engine/duel';
+import { canPlay, clashLine, createDuel, duelCost, isCharacter, DUEL_RULES, duelAiPick, lineOpen, playRound, SKILL_CHARGE, SKILL_INFO, skillOf, speedOf, validateDuelDeck, type DuelClash, type DuelEvent, type DuelSkill, type DuelState, type DuelUnit } from '../engine/duel';
 import type { Card } from '../engine/types';
 import { SQUAD_CHAR_DECKS } from '../data/squadSamples';
 import { useApp } from '../store/store';
@@ -39,6 +39,7 @@ const RULE_LINES = [
   `덱은 캐릭터 카드만 써요(최대 ${R.deckSize}장, 다른 종류는 빠져요). 생명력은 서로 ${R.life}, 손패 ${R.hand}장으로 시작해요.`,
   `⚡ 힘: 처음에 ${R.startPower}, 매 턴 ${R.powerPerTurn}씩 쌓여요(최대 ${R.maxPower}). 안 쓴 힘은 다음 턴으로 넘어가요.`,
   '매 턴 두 사람이 손패에서 캐릭터 한 장씩 몰래 골라 동시에 공개해요. 카드를 내려면 코스트만큼 힘을 써요. 빈손으로 힘을 모아도 돼요.',
+  '대결 코스트는 카드의 공격력과 체력만으로 다시 정해요(원래 코스트에는 아직 쓰지 않는 효과값이 들어 있어서). 카드 왼쪽 위 숫자가 대결 코스트예요.',
   `낸 카드는 체력이 0이 될 때까지 필드에 남아요. 새로 낸 카드는 내 필드 줄 맨 뒤에 서서 기다려요(줄에는 ${R.lineSize}장까지).`,
   '매 턴 양쪽 맨 앞 카드끼리 서로 공격력만큼 체력을 깎아요. 다친 체력은 그대로 남아요.',
   '🏃 속도: 빠른 쪽이 먼저 때리고, 그 공격으로 쓰러뜨리면 반격을 받지 않아요. 같으면 동시에 때려요. 약한 카드일수록 빨라요.',
@@ -367,6 +368,7 @@ export function DuelPage() {
               size="sm"
               selected={pick === h.iid}
               badges={unitBadges(h, false)}
+              costLabel={String(duelCost(h.card))}
               dim={!canPlay(view, me, h.card)}
               glow={!over && !busy && canPlay(view, me, h.card)}
               onClick={over || busy || !canPlay(view, me, h.card) ? undefined : () => setPick(pick === h.iid ? null : h.iid)}
@@ -401,7 +403,7 @@ function Line({ who, side, units }: { who: string; side: 'foe' | 'mine'; units: 
             <div className={`duel-cardback duel-drop ${i ? 'sm' : ''}`}>?</div>
           ) : (
             <div className={`${flip ? 'reveal' : ''} ${dead ? 'duel-dead' : ''}`}>
-              <CardView card={u.card} size={i === 0 ? 'md' : 'sm'} health={Math.max(0, u.hp)} maxHealth={u.card.health} badges={unitBadges(u, true)} />
+              <CardView card={u.card} size={i === 0 ? 'md' : 'sm'} health={Math.max(0, u.hp)} maxHealth={u.card.health} badges={unitBadges(u, true)} costLabel={String(duelCost(u.card))} />
             </div>
           )}
           <small>{i === 0 ? `${who} · ${dead ? '쓰러짐' : '맨 앞'}` : `대기 ${i}`}</small>
