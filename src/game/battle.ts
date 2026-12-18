@@ -5,6 +5,7 @@
 // resolveRound는 순수 함수라서 화면, AI 탐색, 시뮬레이션이 모두 같은 코드를 씁니다.
 import { hasAdvantage } from './hero';
 import { Rng } from './rng';
+import type { TraitTrigger } from './traits';
 import { SKILLS } from './skills';
 import type { Hero, Role, SkillId } from './types';
 
@@ -49,6 +50,14 @@ export interface Unit {
   awakened: boolean;
   /** 속박: 이번 라운드 행동 불가 */
   bound: boolean;
+  /** 특성으로 얻은 힘 */
+  bonusPow?: number;
+  /** 특성 보호막: 다음에 받는 피해를 이만큼 줄임 */
+  shield?: number;
+  /** 무대에 처음 선 적이 있는지('처음 무대에 설 때' 특성용) */
+  started?: boolean;
+  /** 지난 정리 단계에 빈자리로 들어와서, 다음 라운드 시작에 '들어올 때' 특성을 씀 */
+  pendingEntry?: boolean;
 }
 
 export interface SideState {
@@ -100,7 +109,8 @@ export type BattleEvent =
   | { t: 'steal'; side: Side; amount: number }
   | { t: 'ko'; side: Side; uid: string }
   | { t: 'enter'; side: Side; slot: number; uid: string }
-  | { t: 'rest'; side: Side; uid: string; amount: number };
+  | { t: 'rest'; side: Side; uid: string; amount: number }
+  | { t: 'trait'; side: Side; uid: string; text: string };
 
 export interface RoundReport {
   round: number;
@@ -150,7 +160,7 @@ export function createBattle(a: TeamSetup, b: TeamSetup, seed = 1): BattleState 
 // ───────── 조회
 
 export const alive = (u: Unit | null | undefined): u is Unit => !!u && u.hp > 0;
-export const powOf = (u: Unit) => u.hero.pow + (u.awakened ? 1 : 0);
+export const powOf = (u: Unit) => u.hero.pow + (u.awakened ? 1 : 0) + (u.bonusPow ?? 0);
 export const skillCost = (u: Unit) => Math.max(1, SKILLS[u.hero.skill].cost - (u.awakened ? 1 : 0));
 
 export function findUnit(s: SideState, uid: string): { unit: Unit; slot: number | 'bench' } | null {
@@ -281,13 +291,96 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
     if (u.hp > 0 && !u.awakened && u.hp * 2 <= u.maxHp) {
       u.awakened = true;
       ev.push({ t: 'awaken', side, uid: u.uid });
+      fire(side, u, 'awaken');
     }
   };
   const hurt = (side: Side, u: Unit, n: number) => {
     if (n <= 0) return;
+    if (u.shield) {
+      const absorbed = Math.min(u.shield, n);
+      u.shield -= absorbed;
+      n -= absorbed;
+      if (n <= 0) return;
+    }
     u.hp = Math.max(0, u.hp - n);
     awakenCheck(side, u);
   };
+
+  /** 고유 특성 발동 */
+  function fire(side: Side, u: Unit, trigger: TraitTrigger) {
+    const t = u.hero.trait;
+    if (!t || t.trigger !== trigger || u.hp <= 0) return;
+    const sd = s.sides[side];
+    const n = t.amount;
+    const say = (text: string) => ev.push({ t: 'trait', side, uid: u.uid, text });
+    switch (t.effect) {
+      case 'momentum':
+        gain(side, n);
+        say(`기세 +${n}`);
+        break;
+      case 'heal': {
+        const amt = Math.min(n, u.maxHp - u.hp);
+        u.hp += amt;
+        say(`HP +${amt}`);
+        break;
+      }
+      case 'mend': {
+        const slot = slotOf(sd, u.uid);
+        for (const i of [slot - 1, slot + 1]) {
+          const a = slot >= 0 ? sd.stage[i] : null;
+          if (!alive(a)) continue;
+          const amt = Math.min(n, a.maxHp - a.hp);
+          a.hp += amt;
+          if (amt) ev.push({ t: 'heal', side, uid: a.uid, amount: amt });
+        }
+        say(`이웃 HP +${n}`);
+        break;
+      }
+      case 'jab': {
+        const foeSide = other(side);
+        const foe = s.sides[foeSide];
+        const slot = Math.max(0, slotOf(sd, u.uid));
+        const ti = alive(foe.stage[slot]) ? slot : nearestAlive(foe, slot);
+        if (ti < 0) break;
+        const target = foe.stage[ti]!;
+        say(`${n} 피해`);
+        hurt(foeSide, target, n);
+        ev.push({ t: 'damage', from: { side, uid: u.uid }, to: { side: foeSide, uid: target.uid }, amount: n, source: '특성' });
+        break;
+      }
+      case 'power': {
+        const before = u.bonusPow ?? 0;
+        u.bonusPow = Math.min(2, before + n);
+        if (u.bonusPow > before) say(`힘 +${u.bonusPow - before}`);
+        break;
+      }
+      case 'shield':
+        u.shield = (u.shield ?? 0) + n;
+        say(`보호막 ${n}`);
+        break;
+      case 'charge':
+        u.charged = true;
+        say('다음 공격 +3');
+        break;
+    }
+  }
+
+  // 0) 라운드 시작: 처음 선 캐릭터, 지난 라운드에 빈자리로 들어온 캐릭터, 클라이맥스
+  for (const side of [0, 1] as Side[]) {
+    const sd = s.sides[side];
+    for (const u of sd.stage) {
+      if (!alive(u)) continue;
+      if (!u.started) {
+        u.started = true;
+        fire(side, u, 'start');
+      }
+      if (u.pendingEntry) {
+        u.pendingEntry = false;
+        fire(side, u, 'entry');
+      }
+    }
+    if (s.round === RULES.climaxRound) for (const u of [...sd.stage, sd.bench]) if (alive(u)) fire(side, u, 'climax');
+  }
 
   // 1) 교대와 등장기
   for (const a of acts) {
@@ -301,6 +394,11 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
     sd.bench = out;
     ev.push({ t: 'swap', side: a.side, slot, out: out.uid, in: inn.uid });
     ev.push({ t: 'entry', side: a.side, slot, uid: inn.uid, role: inn.hero.role });
+    if (!inn.started) {
+      inn.started = true;
+      fire(a.side, inn, 'start');
+    }
+    fire(a.side, inn, 'entry');
     if (inn.hero.role === 'striker') {
       const foe = s.sides[other(a.side)];
       const ti = alive(foe.stage[slot]) ? slot : nearestAlive(foe, slot);
@@ -347,6 +445,7 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
       f.focusing.add(u.uid);
       gain(a.side, n);
       ev.push({ t: 'focus', side: a.side, uid: u.uid, gain: n });
+      fire(a.side, u, 'focus');
     } else if (o.kind === 'skill' && SKILLS[u.hero.skill].timing === 'instant') {
       const id = u.hero.skill;
       if (id === 'taunt') f.taunt[a.side] = u.uid;
@@ -448,10 +547,18 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
       blocked = p.half ? 'half' : 'full';
       dmg = p.half ? Math.floor(dmg / 2) : 0;
     }
+    const wasAlive = target.hp > 0;
     hurt(foeSide, target, dmg);
     ev.push({ t: 'hit', from, to, amount: dmg, blocked, tags });
-    if (dmg > 0) f.hits.set(target.uid, [...prior, actor.uid]);
+    if (dmg > 0) {
+      f.hits.set(target.uid, [...prior, actor.uid]);
+      fire(side, actor, 'hit');
+      fire(foeSide, target, 'hurt');
+      if (wasAlive && target.hp <= 0) fire(side, actor, 'kill');
+    }
     if (blocked && p) {
+      const g0 = findUnit(s.sides[foeSide], p.guarder)?.unit;
+      if (g0) fire(foeSide, g0, 'guarded');
       const g = findUnit(s.sides[foeSide], p.guarder)?.unit;
       if (alive(g) && actor.hp > 0) {
         const c = g.hero.role === 'guardian' ? powOf(g) : 1;
@@ -552,6 +659,7 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
         sd.stage[i] = null;
         sd.ko++;
         gain(side, RULES.koMomentum);
+        for (const a of [...sd.stage, sd.bench]) if (alive(a)) fire(side, a, 'allyDown');
       }
     });
     if (sd.bench && sd.bench.hp <= 0) {
@@ -566,6 +674,7 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
         sd.stage[i] = sd.bench;
         sd.bench = null;
         ev.push({ t: 'enter', side, slot: i, uid: sd.stage[i]!.uid });
+        sd.stage[i]!.pendingEntry = true;
       }
     }
     if (alive(sd.bench) && sd.bench.hp < sd.bench.maxHp) {

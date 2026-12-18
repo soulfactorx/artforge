@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { createBattle, legalOrders, resolveRound, validateOrders, type BattleState, type Orders } from '../src/game/battle';
 import { makeHero } from '../src/game/hero';
 import type { Hero, Role, SkillId } from '../src/game/types';
+import { allowedEffects, options, TRIGGERS, traitFromSeed, type Trait, type TraitTrigger } from '../src/game/traits';
+import { BUDGET } from '../src/game/hero';
 
-const h = (id: string, o: { role?: Role; hp?: number; pow?: number; spd?: number; skill?: SkillId; tags?: string[] } = {}): Hero => ({
-  ...makeHero({ id, name: id, art: { kind: 'emoji', emoji: '🙂', bg: '#000' }, role: o.role ?? 'striker', element: 'neutral', skill: o.skill ?? 'smite', tags: o.tags }),
+const h = (id: string, o: { role?: Role; hp?: number; pow?: number; spd?: number; skill?: SkillId; tags?: string[]; trait?: Trait } = {}): Hero => ({
+  ...makeHero({ id, name: id, art: { kind: 'emoji', emoji: '🙂', bg: '#000' }, role: o.role ?? 'striker', element: 'neutral', skill: o.skill ?? 'smite', tags: o.tags, trait: o.trait ?? null }),
   hp: o.hp ?? 20,
   pow: o.pow ?? 3,
   spd: o.spd ?? 2,
@@ -138,5 +140,40 @@ describe('예상치와 힌트', () => {
   it('힌트가 나온다', () => {
     const s = createBattle({ name: 'A', heroes: team('a') }, { name: 'B', heroes: team('b') }, 3);
     expect(battleHints(s, 0).length).toBeGreaterThan(0);
+  });
+});
+
+describe('고유 특성', () => {
+  const T = (trigger: Trait['trigger'], effect: Trait['effect'], amount: number): Trait => ({ trigger, effect, amount, cost: 1 });
+  it('모든 조건·효과 조합에 0~2포인트 선택지가 있다', () => {
+    for (const t of Object.keys(TRIGGERS) as TraitTrigger[])
+      for (const e of allowedEffects(t)) {
+        const o = options(t, e);
+        expect(o.length, `${t}/${e}`).toBeGreaterThan(0);
+        for (const x of o) expect(x.cost).toBeGreaterThanOrEqual(0), expect(x.cost).toBeLessThanOrEqual(2);
+      }
+  });
+  it('특성 가격만큼 스탯 포인트가 줄어든다', () => {
+    const hero = makeHero({ id: 'x', name: 'x', art: { kind: 'emoji', emoji: '🙂', bg: '#000' }, role: 'striker', element: 'fire', skill: 'smite' });
+    const t = hero.trait!;
+    expect(hero.alloc.hp + hero.alloc.pow + hero.alloc.spd).toBe(BUDGET - t.cost);
+    expect(traitFromSeed('x')).toEqual(t);
+  });
+  it('처음 무대에 설 때 기세', () => {
+    const s = resolveRound(start(team('a', [{ trait: T('start', 'momentum', 2) }])), all({ kind: 'guard', target: 1 }), all(F)).state;
+    expect(s.sides[0].momentum).toBe(2);
+  });
+  it('공격으로 피해를 주면 회복, 맞으면 보호막', () => {
+    let s = start(team('a', [{ trait: T('hit', 'heal', 2), hp: 20 }]), team('b', [{ trait: T('start', 'shield', 2) }]));
+    s.sides[0].stage[0]!.hp = 10;
+    s = resolveRound(s, [{ kind: 'attack', target: 0 }, F, F], all(F)).state;
+    // 보호막 2가 피해 3+2(돌격, 상대 집중) 중 2를 막음
+    expect(hpOf(s, 1, 0)).toBe(20 - 3);
+    expect(hpOf(s, 0, 0)).toBe(12);
+  });
+  it('적을 쓰러뜨리면 이번 대전 동안 힘 +1', () => {
+    let s = start(team('a', [{ trait: T('kill', 'power', 1), spd: 5 }]), team('b', [{ hp: 2 }]));
+    s = resolveRound(s, [{ kind: 'attack', target: 0 }, F, F], all(F)).state;
+    expect(s.sides[0].stage[0]!.bonusPow).toBe(1);
   });
 });

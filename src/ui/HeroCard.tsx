@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Unit } from '../game/battle';
 import { ELEMENT_INFO, ROLE_INFO } from '../game/hero';
 import { SKILLS } from '../game/skills';
+import { traitIcon, traitShort, traitText } from '../game/traits';
 import type { Hero } from '../game/types';
 
 export function HeroArtView({ hero }: { hero: Hero }) {
@@ -53,6 +54,11 @@ export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, o
         <span className="chip" title={el.name}>
           {el.icon}
         </span>
+        {hero.trait && (
+          <span className="chip" title={`특성: ${traitText(hero.trait)}`}>
+            {traitIcon(hero.trait)}
+          </span>
+        )}
         {unit?.charged && <span className="chip st" title="집중: 다음 공격 +3">✦</span>}
         {unit?.awakened && <span className="chip st" title="각성: POW +1, 필살기 -1">🔆</span>}
         {unit?.bound && <span className="chip st" title="속박: 이번 라운드 행동 불가">⛓️</span>}
@@ -68,6 +74,7 @@ export function HeroCard({ hero, unit, size = 'md', selected, dim, targetable, o
           </div>
         )}
         {skillText && <div className="hero-skill-text">{sk.text}</div>}
+        {skillText && hero.trait && <div className="hero-trait-text">✧ {traitShort(hero.trait)}</div>}
         <div className="hero-stats">
           <span className="pow" title="힘">⚔{pow}</span>
           <span className="spd" title="속도">💨{hero.spd}</span>

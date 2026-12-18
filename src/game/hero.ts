@@ -2,6 +2,7 @@
 // 같은 예산 규칙: 모든 캐릭터는 HP 10, POW 2, SPD 1에서 시작해 9포인트를 나눠 받습니다.
 // HP +2 = 1포인트, SPD +1 = 1포인트(덤으로 HP +1), POW +1 = 2포인트.
 // 사진은 포인트를 어디에 쓸지(모양)만 정하고, 총합(강함)은 정하지 않습니다.
+import { traitFromSeed, type Trait } from './traits';
 import type { Alloc, Element, Hero, HeroArt, Role, SkillId } from './types';
 
 export const BUDGET = 9;
@@ -16,21 +17,21 @@ export function statsOf(a: Alloc): { hp: number; pow: number; spd: number } {
 }
 
 /** 배분이 규칙에 맞는지 */
-export function validAlloc(a: Alloc): boolean {
+export function validAlloc(a: Alloc, budget = BUDGET): boolean {
   const ints = [a.hp, a.pow, a.spd].every((x) => Number.isInteger(x) && x >= 0);
-  return ints && a.hp + a.pow + a.spd === BUDGET && a.pow % POW_COST === 0 && a.pow / POW_COST <= MAX_POW - BASE.pow && a.spd <= MAX_SPD - BASE.spd;
+  return ints && a.hp + a.pow + a.spd === budget && a.pow % POW_COST === 0 && a.pow / POW_COST <= MAX_POW - BASE.pow && a.spd <= MAX_SPD - BASE.spd;
 }
 
 /**
  * 가중치(체력·힘·속도 성향, 0 이상) → 9포인트 배분. 결정론적.
  * 매번 '목표 비율보다 가장 덜 받은' 스탯에 포인트를 줍니다. POW는 2포인트씩.
  */
-export function allocate(weights: { hp: number; pow: number; spd: number }): Alloc {
+export function allocate(weights: { hp: number; pow: number; spd: number }, budget = BUDGET): Alloc {
   const w = { hp: Math.max(0.01, weights.hp), pow: Math.max(0.01, weights.pow), spd: Math.max(0.01, weights.spd) };
   const sum = w.hp + w.pow + w.spd;
-  const target = { hp: (w.hp / sum) * BUDGET, pow: (w.pow / sum) * BUDGET, spd: (w.spd / sum) * BUDGET };
+  const target = { hp: (w.hp / sum) * budget, pow: (w.pow / sum) * budget, spd: (w.spd / sum) * budget };
   const a: Alloc = { hp: 0, pow: 0, spd: 0 };
-  let left = BUDGET;
+  let left = budget;
   while (left > 0) {
     const options: (keyof Alloc)[] = ['hp'];
     if (left >= POW_COST && a.pow / POW_COST < MAX_POW - BASE.pow) options.push('pow');
@@ -67,10 +68,16 @@ export interface HeroInput {
   source?: Hero['source'];
   notes?: string[];
   createdAt?: number;
+  /** 고유 특성. 없으면(undefined) id로 정하고, null이면 특성 없음 */
+  trait?: Trait | null;
 }
 
 export function makeHero(h: HeroInput): Hero {
-  const alloc = h.alloc && validAlloc(h.alloc) ? h.alloc : allocate(h.weights ?? { hp: 1, pow: 1, spd: 1 });
+  const trait = h.trait === null ? undefined : (h.trait ?? traitFromSeed(h.id));
+  const budget = BUDGET - (trait?.cost ?? 0);
+  // 예전 배분(특성 없던 9포인트)이 오면 그 모양을 가중치로 삼아 새 예산에 맞춤
+  const old = h.alloc;
+  const alloc = old && validAlloc(old, budget) ? old : allocate(h.weights ?? (old ? { hp: old.hp, pow: old.pow, spd: old.spd } : { hp: 1, pow: 1, spd: 1 }), budget);
   return {
     id: h.id,
     name: h.name,
@@ -85,6 +92,7 @@ export function makeHero(h: HeroInput): Hero {
     source: h.source ?? 'sample',
     notes: h.notes,
     createdAt: h.createdAt,
+    ...(trait ? { trait } : {}),
   };
 }
 

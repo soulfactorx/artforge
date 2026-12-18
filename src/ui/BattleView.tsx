@@ -2,11 +2,12 @@
 // 대전 화면: 스크롤 없이 한 화면. 명령 고르기 → 동시 공개 → 해결 연출. 자세한 정보는 팝업으로 띄웁니다.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AI_LEVELS, chooseOrders, type AiLevel } from '../game/ai';
-import { alive, legalOrders, resolveRound, RULES, skillCost, validateOrders, type BattleEvent, type BattleState, type Order, type Orders, type RoundReport, type Side, type Unit } from '../game/battle';
+import { alive, legalOrders, powOf, resolveRound, RULES, skillCost, validateOrders, type BattleEvent, type BattleState, type Order, type Orders, type RoundReport, type Side, type Unit } from '../game/battle';
 import { ELEMENT_INFO, ROLE_INFO } from '../game/hero';
 import { battleHints } from '../game/hints';
 import { previewRound, previewStrike, threatMap, type StrikePreview } from '../game/predict';
 import { SKILLS } from '../game/skills';
+import { traitText } from '../game/traits';
 import { HeroCard } from './HeroCard';
 import { StatShape } from './HeroDetail';
 
@@ -64,6 +65,8 @@ export function describeEvent(e: BattleEvent, name: (uid: string) => string, sid
       return `${name(e.uid)} ${SLOT_NAME[e.slot]} 무대로`;
     case 'rest':
       return `${name(e.uid)} 대기석에서 HP +${e.amount}`;
+    case 'trait':
+      return `${name(e.uid)}의 특성: ${e.text}`;
   }
 }
 
@@ -304,6 +307,7 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
     if ((event.t === 'counter' || event.t === 'damage') && event.to.uid === uid) return <span className="float dmg">-{event.amount}</span>;
     if ((event.t === 'heal' || event.t === 'rest') && event.uid === uid) return <span className="float heal">+{event.amount}</span>;
     if (event.t === 'awaken' && event.uid === uid) return <span className="float awake">각성!</span>;
+    if (event.t === 'trait' && event.uid === uid) return <span className="float awake">✧ {event.text}</span>;
     if (event.t === 'ko' && event.uid === uid) return <span className="float ko">쓰러짐</span>;
     return null;
   };
@@ -404,7 +408,7 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
               {h.name} <span className="muted small">{side === 0 ? '내 캐릭터' : '상대'}</span>
             </h3>
             <p>
-              ❤ {u.hp}/{u.maxHp} · ⚔ {h.pow + (u.awakened ? 1 : 0)} · 💨 {h.spd}
+              ❤ {u.hp}/{u.maxHp} · ⚔ {powOf(u)} · 💨 {h.spd}{u.shield ? ` · 🛡 보호막 ${u.shield}` : ''}
             </p>
             <StatShape hero={h} />
             <p>
@@ -415,6 +419,11 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
             <p>
               {s.icon} <b>{s.name}</b> (기세 {skillCost(u)}): {s.text}
             </p>
+            {h.trait && (
+              <p>
+                ✧ <b>특성</b>: {traitText(h.trait)}
+              </p>
+            )}
             <p className="small">
               {ELEMENT_INFO[h.element].icon} {ELEMENT_INFO[h.element].name}
               {h.tags.length > 0 && <span className="muted"> · 인연: {h.tags.join(', ')}</span>}

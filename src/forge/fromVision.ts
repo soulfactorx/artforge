@@ -29,7 +29,7 @@ export function heroFromVision(base: Hero, f: PixelFeatures, hash: string, v: Vi
       `${modelLabel}이(가) 본 것: ${v.subject}`,
       `속성 ${ELEMENT_INFO[v.element].name}, 역할 ${ROLE_INFO[v.role].name}`,
       `스탯 성향(모델 60% + 사진 공식 40%): 체력 ${Math.round(w.hp * 100)}% · 힘 ${Math.round(w.pow * 100)}% · 속도 ${Math.round(w.spd * 100)}%`,
-      ...(base.notes ?? []).filter((n) => n.startsWith('필살기')),
+      ...(base.notes ?? []).filter((n) => n.startsWith('필살기') || n.startsWith('특성')),
       ...(v.private_only ? ['다른 사람 얼굴이나 로고가 보여서 개인용으로만 쓰는 게 좋아요'] : []),
     ],
   });
