@@ -111,3 +111,23 @@ describe('3인 지휘전 규칙', () => {
     expect(s.winner).not.toBeNull();
   });
 });
+
+import { previewStrike, threatMap } from '../src/game/predict';
+import { battleHints } from '../src/game/hints';
+describe('예상치와 힌트', () => {
+  it('공격 예상: 평소 피해와 막혔을 때 피해·반격', () => {
+    const s = createBattle({ name: 'A', heroes: team('a') }, { name: 'B', heroes: team('b') }, 3);
+    const p = previewStrike(s, 0, 0, { kind: 'attack', target: 1 })!;
+    expect(p.damage).toBe(3);
+    expect(p.guarded).toEqual({ damage: 0, counter: 1 });
+    expect(p.kills).toBe(false);
+  });
+  it('위협: 상대 셋이 한 캐릭터를 노릴 때 최대 피해(연계 포함)', () => {
+    const s = createBattle({ name: 'A', heroes: team('a') }, { name: 'B', heroes: team('b') }, 3);
+    expect(threatMap(s, 0).get(s.sides[0].stage[0]!.uid)).toBe(3 + 4 + 4);
+  });
+  it('힌트가 나온다', () => {
+    const s = createBattle({ name: 'A', heroes: team('a') }, { name: 'B', heroes: team('b') }, 3);
+    expect(battleHints(s, 0).length).toBeGreaterThan(0);
+  });
+});

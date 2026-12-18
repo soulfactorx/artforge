@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// 대전 화면: 명령 고르기 → 동시 공개 → 해결 연출
-import { useEffect, useMemo, useRef, useState } from 'react';
+// 대전 화면: 스크롤 없이 한 화면. 명령 고르기 → 동시 공개 → 해결 연출. 자세한 정보는 팝업으로 띄웁니다.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AI_LEVELS, chooseOrders, type AiLevel } from '../game/ai';
-import { alive, legalOrders, RULES, skillCost, validateOrders, type BattleEvent, type BattleState, type Order, type Orders, type RoundReport, type Side, type Unit } from '../game/battle';
-import { ROLE_INFO } from '../game/hero';
+import { alive, legalOrders, resolveRound, RULES, skillCost, validateOrders, type BattleEvent, type BattleState, type Order, type Orders, type RoundReport, type Side, type Unit } from '../game/battle';
+import { ELEMENT_INFO, ROLE_INFO } from '../game/hero';
+import { battleHints } from '../game/hints';
+import { previewRound, previewStrike, threatMap, type StrikePreview } from '../game/predict';
 import { SKILLS } from '../game/skills';
 import { HeroCard } from './HeroCard';
-import { resolveRound } from '../game/battle';
+import { StatShape } from './HeroDetail';
 
 const SLOT_NAME = ['왼쪽', '가운데', '오른쪽'];
 const STEP_MS = 650;
+const HINT_KEY = 'artforge.hints.v1';
+const TUTORIAL_KEY = 'artforge.tutorial.v1';
 
 type Mode = { kind: 'idle' } | { kind: 'target'; order: 'attack' | 'guard' | 'skill'; slot: number };
+type Popup = null | { kind: 'menu' } | { kind: 'log' } | { kind: 'hints' } | { kind: 'unit'; uid: string } | { kind: 'tutorial' } | { kind: 'help' };
 
 function allUnits(s: BattleState): Map<string, { unit: Unit; side: Side }> {
   const m = new Map<string, { unit: Unit; side: Side }>();
@@ -32,11 +37,11 @@ export function describeEvent(e: BattleEvent, name: (uid: string) => string, sid
     case 'focus':
       return `${name(e.uid)} 집중 · 기세 +${e.gain}`;
     case 'skill':
-      return `${name(e.uid)}의 필살기 ${SKILLS[e.skill].icon} ${SKILLS[e.skill].name}${e.target ? ` → ${name(e.target)}` : ''}`;
+      return `${name(e.uid)}의 ${SKILLS[e.skill].icon} ${SKILLS[e.skill].name}${e.target ? ` → ${name(e.target)}` : ''}`;
     case 'hit':
-      if (e.reflected) return `${name(e.from.uid)}의 공격을 ${name(e.to.uid)}이(가) 반사! ${name(e.from.uid)} -${e.amount}`;
+      if (e.reflected) return `${name(e.to.uid)}이(가) 반사! ${name(e.from.uid)} -${e.amount}`;
       if (e.blocked === 'full') return `${name(e.from.uid)} → ${name(e.to.uid)} 막힘!`;
-      return `${name(e.from.uid)} → ${name(e.to.uid)} -${e.amount}${e.blocked === 'half' ? ' (절반 막힘)' : ''}${e.tags.length ? ` [${e.tags.join(', ')}]` : ''}`;
+      return `${name(e.from.uid)} → ${name(e.to.uid)} -${e.amount}${e.blocked === 'half' ? ' (절반 막힘)' : ''}`;
     case 'counter':
       return `${name(e.from.uid)}의 반격 → ${name(e.to.uid)} -${e.amount}`;
     case 'damage':
@@ -44,36 +49,36 @@ export function describeEvent(e: BattleEvent, name: (uid: string) => string, sid
     case 'heal':
       return `${name(e.uid)} HP +${e.amount}`;
     case 'awaken':
-      return `${name(e.uid)} 각성! POW +1, 필살기 비용 -1`;
+      return `${name(e.uid)} 각성! POW +1, 필살기 -1`;
     case 'idle':
       return `${name(e.uid)} ${e.reason === 'bound' ? '속박되어 행동 불가' : e.reason === 'ko' ? '쓰러져 행동 못 함' : '무대를 떠나 행동 못 함'}`;
     case 'push':
-      return `${name(e.out)}이(가) 밀려나고 ${name(e.in)}이(가) 들어옴`;
+      return `${name(e.out)} 밀려나고 ${name(e.in)} 들어옴`;
     case 'revive':
-      return `${name(e.uid)} 재기! 대기석으로 돌아옴`;
+      return `${name(e.uid)} 재기! 대기석으로`;
     case 'steal':
-      return `${sideName(e.side)}이(가) 기세 ${e.amount} 탈취`;
+      return `${sideName(e.side)} 기세 ${e.amount} 탈취`;
     case 'ko':
       return `${name(e.uid)} 쓰러짐`;
     case 'enter':
-      return `${name(e.uid)}이(가) ${SLOT_NAME[e.slot]} 무대로`;
+      return `${name(e.uid)} ${SLOT_NAME[e.slot]} 무대로`;
     case 'rest':
-      return `${name(e.uid)} 대기석에서 휴식 HP +${e.amount}`;
+      return `${name(e.uid)} 대기석에서 HP +${e.amount}`;
   }
 }
 
-function orderLabel(o: Order | null | undefined, unit: Unit | null, foeName: (slot: number) => string, myName: (slot: number) => string, selfSlot: number): string {
+function orderLabel(o: Order | null | undefined, unit: Unit | null, selfSlot: number): string {
   if (!o) return '';
   switch (o.kind) {
     case 'attack':
-      return `⚔ ${foeName(o.target)}`;
+      return `⚔ ${SLOT_NAME[o.target]}`;
     case 'guard':
-      return o.target === selfSlot ? '🛡 자신' : `🛡 ${myName(o.target)}`;
+      return o.target === selfSlot ? '🛡 자신' : `🛡 ${SLOT_NAME[o.target]}`;
     case 'focus':
       return '✦ 집중';
     case 'skill': {
       const sk = unit ? SKILLS[unit.hero.skill] : null;
-      return `${sk?.icon ?? '★'} ${sk?.name ?? ''}${o.target !== undefined ? ` ${sk?.target === 'ally' ? myName(o.target) : foeName(o.target)}` : ''}`;
+      return `${sk?.icon ?? '★'} ${sk?.name ?? ''}`;
     }
     case 'swap':
       return '↔ 교대';
@@ -97,6 +102,28 @@ function hpAfter(report: RoundReport | null, step: number, base: Map<string, { u
   return hp;
 }
 
+function strikeText(p: StrikePreview | null, targetName?: string): string {
+  if (!p) return '';
+  let s = `${targetName ? targetName + ' ' : ''}예상 -${p.damage}`;
+  if (p.kills) s += ' 처치!';
+  if (p.guarded) s += ` · 막히면 -${p.guarded.damage}${p.guarded.counter ? `, 반격 -${p.guarded.counter}` : ''}`;
+  return s;
+}
+
+function Modal({ children, onClose, title }: { children: ReactNode; onClose: () => void; title?: string }) {
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        {title && <h3 className="modal-title">{title}</h3>}
+        {children}
+        <div className="row end">
+          <button onClick={onClose}>닫기</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 interface Props {
   initial: BattleState;
   level: AiLevel;
@@ -109,10 +136,18 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
   const [orders, setOrders] = useState<Orders>([null, null, null]);
   const [selected, setSelected] = useState(0);
   const [mode, setMode] = useState<Mode>({ kind: 'idle' });
-  /** 연출 중인 라운드: 해결 전 상태와 결과 */
   const [play, setPlay] = useState<{ before: BattleState; after: BattleState; report: RoundReport; step: number } | null>(null);
-  const [showLog, setShowLog] = useState(false);
+  const [popup, setPopup] = useState<Popup>(() => (localStorage.getItem(TUTORIAL_KEY) ? null : { kind: 'tutorial' }));
+  const [hintsOn, setHintsOn] = useState(() => localStorage.getItem(HINT_KEY) !== '0');
+  const [hintIdx, setHintIdx] = useState(0);
+  const [hideResult, setHideResult] = useState(false);
   const seed = useRef(Math.floor(Math.random() * 1e9));
+
+  // 대전 중에는 위 메뉴를 숨기고 한 화면으로
+  useEffect(() => {
+    document.body.classList.add('in-battle');
+    return () => document.body.classList.remove('in-battle');
+  }, []);
 
   const me = state.sides[0];
   const foe = state.sides[1];
@@ -122,13 +157,19 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
   const hp = useMemo(() => hpAfter(play?.report ?? null, play?.step ?? 0, beforeUnits), [play, beforeUnits]);
   const name = (uid: string) => units.get(uid)?.unit.hero.name ?? beforeUnits.get(uid)?.unit.hero.name ?? '?';
   const sideName = (s: Side) => state.sides[s].name;
+  const commanding = !play && state.winner === null;
 
-  // 첫 번째로 명령이 비어 있는 칸을 선택
+  // 예상치
+  const roundPreview = useMemo(() => (commanding ? previewRound(state, 0, orders) : null), [commanding, state, orders]);
+  const threat = useMemo(() => (commanding ? threatMap(state, 0) : new Map<string, number>()), [commanding, state]);
+  const hints = useMemo(() => (commanding && hintsOn ? battleHints(state, 0) : []), [commanding, hintsOn, state]);
+  useEffect(() => setHintIdx(0), [state.round]);
+
   useEffect(() => {
-    if (play || state.winner !== null) return;
+    if (!commanding) return;
     const first = me.stage.findIndex((u, i) => alive(u) && !orders[i]);
     if (first >= 0 && (orders[selected] || !alive(me.stage[selected]))) setSelected(first);
-  }, [orders, play, state, me.stage, selected]);
+  }, [orders, commanding, me.stage, selected]);
 
   // 연출 진행
   useEffect(() => {
@@ -168,26 +209,30 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
     setMode({ kind: 'target', order: kind as 'attack' | 'guard' | 'skill', slot });
   };
 
-  const targetable = (side: Side, i: number): boolean => {
-    if (mode.kind !== 'target') return false;
-    const opts = legal(mode.slot).filter((o) => o.kind === mode.order);
+  const targetOrder = (side: Side, i: number): Order | null => {
+    if (mode.kind !== 'target') return null;
     const sk = alive(me.stage[mode.slot]) ? SKILLS[me.stage[mode.slot]!.hero.skill] : null;
     const onFoe = mode.order === 'attack' || (mode.order === 'skill' && sk?.target === 'enemy');
-    if ((side === 1) !== onFoe) return false;
-    return opts.some((o) => (o as { target?: number }).target === i);
+    if ((side === 1) !== onFoe) return null;
+    return legal(mode.slot).find((o) => o.kind === mode.order && (o as { target?: number }).target === i) ?? null;
   };
 
   const tapCard = (side: Side, i: number) => {
-    if (play || state.winner !== null) return;
-    if (mode.kind === 'target' && targetable(side, i)) {
-      const o = legal(mode.slot).find((x) => x.kind === mode.order && (x as { target?: number }).target === i);
-      if (o) setOrder(mode.slot, o);
+    if (!commanding) {
+      const u = shown.sides[side].stage[i];
+      if (u) setPopup({ kind: 'unit', uid: u.uid });
       return;
     }
-    if (side === 0 && alive(me.stage[i])) {
+    const o = targetOrder(side, i);
+    if (o) return setOrder((mode as { slot: number }).slot, o);
+    const u = state.sides[side].stage[i];
+    if (!u) return;
+    if (side === 0 && alive(u) && (i !== selected || mode.kind === 'target')) {
       setSelected(i);
       setMode({ kind: 'idle' });
+      return;
     }
+    setPopup({ kind: 'unit', uid: u.uid });
   };
 
   const confirm = () => {
@@ -195,16 +240,39 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
     const ai = chooseOrders(state, 1, level, seed.current++);
     const { state: after, report } = resolveRound(state, orders, ai);
     setPlay({ before: state, after, report, step: 0 });
-    setShowLog(false);
+    setPopup(null);
   };
-
-  const suggest = () => setOrders(chooseOrders(state, 0, 'normal', seed.current++));
 
   const sel = me.stage[selected];
   const selLegal = alive(sel) ? legal(selected) : [];
   const can = (k: Order['kind']) => selLegal.some((o) => o.kind === k);
   const sk = alive(sel) ? SKILLS[sel.hero.skill] : null;
+  const selOrder = orders[selected];
 
+  // 선택한 캐릭터의 명령 예상 한 줄
+  const selPreview = (() => {
+    if (!commanding || !alive(sel)) return '';
+    if (mode.kind === 'target') {
+      if (mode.order === 'guard') return '지켜 줄 아군(자신 또는 이웃)을 누르세요. 첫 공격을 0으로 만들고 반격해요.';
+      return '대상을 누르세요. 카드 위 숫자가 예상 피해예요.';
+    }
+    if (!selOrder) return `${sel.hero.name}에게 내릴 명령을 고르세요.`;
+    if (selOrder.kind === 'attack' || selOrder.kind === 'skill') {
+      const p = previewStrike(state, 0, selected, selOrder);
+      const tn = p?.targetUid ? name(p.targetUid) : undefined;
+      if (selOrder.kind === 'skill' && (!p || (!p.damage && !p.guarded))) return `${sk?.icon} ${sk?.name}: ${sk?.text}`;
+      return `${selOrder.kind === 'skill' ? `${sk?.icon} ${sk?.name}` : '⚔'} → ${strikeText(p, tn)}`;
+    }
+    if (selOrder.kind === 'guard') {
+      const t = me.stage[selOrder.target];
+      return `🛡 ${t?.hero.name}의 첫 피해 ${sel.guardStreak > 0 ? '절반' : '0'}, 공격자에게 반격 -${sel.hero.role === 'guardian' ? sel.hero.pow + (sel.awakened ? 1 : 0) : 1}`;
+    }
+    if (selOrder.kind === 'focus') return `✦ 기세 +${sel.hero.role === 'tactician' ? 2 : 1}, 다음 라운드 공격 +2. 이번엔 받는 피해 +1${threat.get(sel.uid) ? ` (최대 위협 ${threat.get(sel.uid)! + 1})` : ''}`;
+    if (selOrder.kind === 'swap' && me.bench) return `↔ ${me.bench.hero.name} 등장: ${ROLE_INFO[me.bench.hero.role].entry}`;
+    return '';
+  })();
+
+  // 연출 중인 이벤트
   const event = play && play.step > 0 ? play.report.events[play.step - 1] : null;
   const active = new Set<string>();
   if (event) {
@@ -232,20 +300,41 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
         {sd.stage.map((u, i) => {
           if (!u) return <div key={i} className="slot empty">비었음</div>;
           const vu = viewUnit(u)!;
-          const myOrder = side === 0 ? (revealed ? revealed[0][i] : orders[i]) : revealed ? revealed[1][i] : null;
-          const label = orderLabel(myOrder, u, (s) => SLOT_NAME[s], (s) => SLOT_NAME[s], i);
+          const order = side === 0 ? (revealed ? revealed[0][i] : orders[i]) : revealed ? revealed[1][i] : null;
+          const label = orderLabel(order, u, i);
+          // 예상치 표시
+          let pred: ReactNode = null;
+          let ghost: number | undefined;
+          if (commanding) {
+            const to = targetOrder(side, i);
+            if (to && mode.kind === 'target' && mode.order !== 'guard') {
+              const p = previewStrike(state, 0, mode.slot, to);
+              if (p && (p.damage || p.guarded)) pred = <span className={`pred ${p.kills ? 'kill' : ''}`}>-{p.damage}{p.kills ? ' 처치' : ''}</span>;
+            } else if (side === 1 && roundPreview) {
+              const after = roundPreview.hp.get(u.uid) ?? u.hp;
+              if (after < u.hp) {
+                ghost = after;
+                pred = <span className={`pred ${after <= 0 ? 'kill' : ''}`}>예상 -{u.hp - after}{after <= 0 ? ' 처치' : ''}</span>;
+              }
+            } else if (side === 0 && hintsOn) {
+              const t = threat.get(u.uid) ?? 0;
+              if (t > 0) pred = <span className={`pred threat ${t >= u.hp ? 'kill' : ''}`}>⚠{t}</span>;
+            }
+          }
           return (
             <div key={u.uid} className="slot">
               <HeroCard
                 hero={u.hero}
                 unit={vu}
                 size="md"
-                selected={!play && side === 0 && i === selected && state.winner === null}
-                targetable={targetable(side, i)}
+                selected={commanding && side === 0 && i === selected}
+                targetable={!!targetOrder(side, i)}
                 dim={vu.hp <= 0}
+                ghostHp={ghost}
                 className={active.has(u.uid) ? 'active' : ''}
                 onClick={() => tapCard(side, i)}
-                badge={label ? <span className={`order ${myOrder?.kind}`}>{label}</span> : null}
+                badge={label ? <span className={`order ${order?.kind}`}>{label}</span> : null}
+                corner={pred}
                 overlay={floatFor(u.uid)}
               />
             </div>
@@ -255,35 +344,85 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
     );
   };
 
-  const pips = (n: number, planned = 0) => (
+  const pips = (n: number, planned = 0, after?: number) => (
     <span className="pips" title={`기세 ${n}/${RULES.maxMomentum}`}>
       {Array.from({ length: RULES.maxMomentum }, (_, i) => (
-        <i key={i} className={i < n - planned ? 'on' : i < n ? 'spent' : ''} />
+        <i key={i} className={i < n - planned ? 'on' : i < n ? 'spent' : after !== undefined && i < after ? 'gain' : ''} />
       ))}
     </span>
   );
 
-  const benchView = (side: Side) => {
+  const benchChip = (side: Side) => {
     const b = shown.sides[side].bench;
+    if (!b) return <span className="bench-chip muted">대기석 없음</span>;
+    const vb = viewUnit(b)!;
     return (
-      <div className="bench">
-        <span className="bench-label">대기석</span>
-        {b ? <HeroCard hero={b.hero} unit={viewUnit(b)} size="sm" className={active.has(b.uid) ? 'active' : ''} overlay={floatFor(b.uid)} /> : <span className="muted">없음</span>}
-      </div>
+      <button className={`bench-chip ${active.has(b.uid) ? 'active' : ''}`} onClick={() => setPopup({ kind: 'unit', uid: b.uid })}>
+        {b.hero.art.kind === 'emoji' ? b.hero.art.emoji : <img src={b.hero.art.url} alt="" />} {b.hero.name} <b>❤{vb.hp}</b>
+        {floatFor(b.uid)}
+      </button>
     );
   };
 
   const climax = shown.round >= RULES.climaxRound;
   const over = state.winner !== null && !play;
+  const hint = hints[hintIdx % Math.max(1, hints.length)];
+
+  // 팝업: 캐릭터 정보
+  const unitPopup = (() => {
+    if (popup?.kind !== 'unit') return null;
+    const found = units.get(popup.uid) ?? beforeUnits.get(popup.uid);
+    if (!found) return null;
+    const { unit: u, side } = found;
+    const h = u.hero;
+    const role = ROLE_INFO[h.role];
+    const s = SKILLS[h.skill];
+    return (
+      <Modal onClose={() => setPopup(null)}>
+        <div className="detail-top">
+          <HeroCard hero={h} unit={u} size="lg" />
+          <div className="detail-info">
+            <h3>
+              {h.name} <span className="muted small">{side === 0 ? '내 캐릭터' : '상대'}</span>
+            </h3>
+            <p>
+              ❤ {u.hp}/{u.maxHp} · ⚔ {h.pow + (u.awakened ? 1 : 0)} · 💨 {h.spd}
+            </p>
+            <StatShape hero={h} />
+            <p>
+              {role.icon} <b>{role.name}</b>: {role.passive}
+              <br />
+              <span className="muted">등장기: {role.entry}</span>
+            </p>
+            <p>
+              {s.icon} <b>{s.name}</b> (기세 {skillCost(u)}): {s.text}
+            </p>
+            <p className="small">
+              {ELEMENT_INFO[h.element].icon} {ELEMENT_INFO[h.element].name}
+              {h.tags.length > 0 && <span className="muted"> · 인연: {h.tags.join(', ')}</span>}
+            </p>
+            <p className="small muted">
+              {[u.charged && '✦ 집중: 이번 공격 +2', u.awakened && '🔆 각성', u.bound && '⛓ 속박: 이번 라운드 행동 불가', u.guardStreak > 0 && '💤 지침: 다음 막기는 절반'].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+        </div>
+      </Modal>
+    );
+  })();
 
   return (
     <div className="battle">
       <div className="bar foe">
-        <b>{foe.name}</b> <span className="muted">AI {AI_LEVELS[level].name}</span>
+        <button className="icon" onClick={() => setPopup({ kind: 'menu' })} aria-label="메뉴">
+          ☰
+        </button>
+        <b className="bar-name">{foe.name}</b>
         {pips(shown.sides[1].momentum)}
-        <span className="ko">쓰러뜨림 {shown.sides[0].ko}/{RULES.koToWin}</span>
+        <span className="ko" title="상대가 쓰러뜨린 내 캐릭터">
+          💀{shown.sides[0].ko}/{RULES.koToWin}
+        </span>
+        {benchChip(1)}
       </div>
-      {benchView(1)}
       {renderSide(1)}
       <div className={`midline ${climax ? 'climax' : ''}`}>
         {play ? (
@@ -293,109 +432,212 @@ export function BattleView({ initial, level, onExit, onRematch }: Props) {
         ) : (
           <span>
             라운드 {state.round}/{RULES.maxRounds}
-            {climax ? ' · 🔥 클라이맥스(피해 +1)' : state.round === RULES.climaxRound - 1 ? ' · 다음 라운드부터 클라이맥스' : ''}
+            {climax ? ' · 🔥 클라이맥스 +1' : state.round === RULES.climaxRound - 1 ? ' · 다음부터 클라이맥스' : ''}
           </span>
         )}
       </div>
       {renderSide(0)}
-      {benchView(0)}
       <div className="bar me">
-        <b>{me.name}</b>
-        {pips(shown.sides[0].momentum, play ? 0 : spend)}
-        <span className="ko">쓰러뜨림 {shown.sides[1].ko}/{RULES.koToWin}</span>
+        <b className="bar-name">나</b>
+        {pips(shown.sides[0].momentum, commanding ? spend : 0, commanding && roundPreview ? roundPreview.momentum[0] : undefined)}
+        <span className="ko" title="내가 쓰러뜨린 상대 캐릭터">
+          🏆{shown.sides[1].ko}/{RULES.koToWin}
+        </span>
+        {benchChip(0)}
       </div>
 
-      {over ? (
-        <div className="panel result">
-          <h3>{state.winner === 0 ? '승리했어요!' : state.winner === 1 ? '졌어요' : '무승부'}</h3>
-          <p className="muted">
-            {state.endReason === 'hp' ? `${RULES.maxRounds}라운드가 끝나 남은 HP로 판정했어요.` : `${state.reports.at(-1)?.round}라운드 만에 끝났어요.`}
-          </p>
+      <div className="panel command">
+        {play ? (
+          <>
+            <div className="playlog">
+              {play.report.events.slice(Math.max(0, play.step - 3), play.step).map((e, i) => (
+                <div key={i}>{describeEvent(e, name, sideName)}</div>
+              ))}
+            </div>
+            <div className="row tight">
+              <button onClick={() => setPlay({ ...play, step: play.report.events.length })}>건너뛰기 ⏭</button>
+            </div>
+          </>
+        ) : over ? (
+          <div className="row tight center-row">
+            <button className="primary" onClick={onRematch}>
+              다시 하기
+            </button>
+            <button onClick={onExit}>나가기</button>
+            <button onClick={() => setPopup({ kind: 'log' })}>기록</button>
+          </div>
+        ) : (
+          <>
+            {hintsOn && hint && (
+              <button className="hint-bar" onClick={() => setPopup({ kind: 'hints' })}>
+                <span>
+                  {hint.icon} {hint.text}
+                </span>
+                {hints.length > 1 && (
+                  <span
+                    className="hint-next"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setHintIdx((i) => i + 1);
+                    }}
+                  >
+                    ▶
+                  </span>
+                )}
+              </button>
+            )}
+            <div className="cmd-head">
+              {alive(sel) ? (
+                <>
+                  <b>{sel.hero.name}</b> <span className="muted">({SLOT_NAME[selected]})</span>{' '}
+                  <button className="icon small" onClick={() => setPopup({ kind: 'unit', uid: sel.uid })} aria-label="캐릭터 정보">
+                    ⓘ
+                  </button>
+                </>
+              ) : (
+                <span className="muted">캐릭터를 누르세요</span>
+              )}
+              <button className="icon small" onClick={() => setPopup({ kind: 'help' })} aria-label="명령 설명">
+                ?
+              </button>
+            </div>
+            {alive(sel) && (
+              <div className="cmds">
+                <button className={mode.kind === 'target' && mode.order === 'attack' ? 'on' : selOrder?.kind === 'attack' ? 'set' : ''} disabled={!can('attack')} onClick={() => pick('attack')}>
+                  ⚔<span>공격</span>
+                  <small>{sel.hero.pow + (sel.awakened ? 1 : 0) + (sel.charged ? 2 : 0)}</small>
+                </button>
+                <button className={mode.kind === 'target' && mode.order === 'guard' ? 'on' : selOrder?.kind === 'guard' ? 'set' : ''} disabled={!can('guard')} onClick={() => pick('guard')}>
+                  🛡<span>막기</span>
+                  <small>{sel.guardStreak > 0 ? '절반' : `반격${sel.hero.role === 'guardian' ? sel.hero.pow : 1}`}</small>
+                </button>
+                <button className={selOrder?.kind === 'focus' ? 'set' : ''} disabled={!can('focus')} onClick={() => pick('focus')}>
+                  ✦<span>집중</span>
+                  <small>기세+{sel.hero.role === 'tactician' ? 2 : 1}</small>
+                </button>
+                <button
+                  className={mode.kind === 'target' && mode.order === 'skill' ? 'on' : selOrder?.kind === 'skill' ? 'set' : ''}
+                  disabled={!can('skill') || spend + (selOrder?.kind === 'skill' ? 0 : skillCost(sel)) > me.momentum}
+                  onClick={() => pick('skill')}
+                >
+                  {sk?.icon}
+                  <span>{sk?.name}</span>
+                  <small>기세{skillCost(sel)}</small>
+                </button>
+                <button className={selOrder?.kind === 'swap' ? 'set' : ''} disabled={!can('swap')} onClick={() => pick('swap')}>
+                  ↔<span>교대</span>
+                  <small>{me.bench ? ROLE_INFO[me.bench.hero.role].name : '없음'}</small>
+                </button>
+              </div>
+            )}
+            {sel?.bound && <p className="preview">⛓ 속박되어 이번 라운드는 쉬어요.</p>}
+            <p className="preview">{selPreview}</p>
+            <div className="row tight">
+              <button className="primary grow" disabled={!!error} onClick={confirm} title={error ?? ''}>
+                {error && orders.some((o, i) => !o && alive(me.stage[i])) ? `명령 ${orders.filter((o, i) => o && alive(me.stage[i])).length}/${me.stage.filter(alive).length}` : '명령 공개!'}
+              </button>
+              <button onClick={() => setOrders(chooseOrders(state, 0, 'normal', seed.current++))} title="보통 AI가 추천하는 명령으로 채워요">
+                추천
+              </button>
+              <button onClick={() => setOrders([null, null, null])}>초기화</button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {over && !hideResult && !popup && (
+        <Modal onClose={() => setHideResult(true)} title={state.winner === 0 ? '🎉 승리했어요!' : state.winner === 1 ? '졌어요' : '무승부'}>
+          <p className="muted">{state.endReason === 'hp' ? '남은 HP 합으로 판정했어요.' : `${state.reports.at(-1)?.round}라운드 만에 끝났어요.`}</p>
           <div className="row">
             <button className="primary" onClick={onRematch}>
               다시 하기
             </button>
             <button onClick={onExit}>나가기</button>
           </div>
-        </div>
-      ) : play ? (
-        <div className="panel">
-          <button onClick={() => setPlay({ ...play, step: play.report.events.length })}>건너뛰기 ⏭</button>
-        </div>
-      ) : (
-        <div className="panel command">
-          {alive(sel) && (
-            <>
-              <div className="cmd-head">
-                <b>{sel.hero.name}</b>에게 명령 <span className="muted">({SLOT_NAME[selected]})</span>
-                {mode.kind === 'target' && <span className="hint"> · {mode.order === 'guard' ? '지켜 줄 아군' : sk?.target === 'ally' && mode.order === 'skill' ? '대상 아군' : '대상 적'}을 누르세요</span>}
-              </div>
-              <div className="cmds">
-                <button className={mode.kind === 'target' && mode.order === 'attack' ? 'on' : ''} disabled={!can('attack')} onClick={() => pick('attack')}>
-                  ⚔ 공격
-                  <small>POW {sel.hero.pow + (sel.awakened ? 1 : 0)}{sel.charged ? '+2' : ''}</small>
-                </button>
-                <button className={mode.kind === 'target' && mode.order === 'guard' ? 'on' : ''} disabled={!can('guard')} onClick={() => pick('guard')}>
-                  🛡 막기
-                  <small>{sel.guardStreak > 0 ? '지쳐서 절반' : sel.hero.role === 'guardian' ? `반격 ${sel.hero.pow}` : '반격 1'}</small>
-                </button>
-                <button disabled={!can('focus')} onClick={() => pick('focus')}>
-                  ✦ 집중
-                  <small>기세 +{sel.hero.role === 'tactician' ? 2 : 1}</small>
-                </button>
-                <button className={mode.kind === 'target' && mode.order === 'skill' ? 'on' : ''} disabled={!can('skill') || spend + (orders[selected]?.kind === 'skill' ? 0 : skillCost(sel)) > me.momentum} onClick={() => pick('skill')} title={sk?.text}>
-                  {sk?.icon} {sk?.name}
-                  <small>기세 {skillCost(sel)}</small>
-                </button>
-                <button disabled={!can('swap')} onClick={() => pick('swap')}>
-                  ↔ 교대
-                  <small>{me.bench ? ROLE_INFO[me.bench.hero.role].name + ' 등장기' : '대기석 없음'}</small>
-                </button>
-                {sel.bound && (
-                  <button onClick={() => pick('rest')}>
-                    ⛓ 쉼<small>속박됨</small>
-                  </button>
-                )}
-              </div>
-              <p className="skill-text muted">
-                {sk?.icon} {sk?.name}: {sk?.text}
-              </p>
-            </>
-          )}
-          <div className="row">
-            <button className="primary" disabled={!!error} onClick={confirm}>
-              명령 공개!
-            </button>
-            <button onClick={suggest} title="보통 AI가 추천하는 명령으로 채워요">
-              추천
-            </button>
-            <button onClick={() => setOrders([null, null, null])}>초기화</button>
-          </div>
-          {error && <p className="muted small">{error}</p>}
-        </div>
+        </Modal>
       )}
 
-      {state.reports.length > 0 && (
-        <details className="log" open={showLog} onToggle={(e) => setShowLog((e.target as HTMLDetailsElement).open)}>
-          <summary>지난 라운드 기록</summary>
-          {[...state.reports].reverse().slice(0, 3).map((r) => (
-            <div key={r.round}>
+      {unitPopup}
+      {popup?.kind === 'menu' && (
+        <Modal onClose={() => setPopup(null)} title="메뉴">
+          <div className="menu-list">
+            <button onClick={() => setPopup({ kind: 'log' })}>📜 지난 라운드 기록</button>
+            <button onClick={() => setPopup({ kind: 'help' })}>❓ 명령과 보너스 설명</button>
+            <button onClick={() => setPopup({ kind: 'tutorial' })}>🎓 처음 하는 분을 위한 안내</button>
+            <button
+              onClick={() => {
+                const v = !hintsOn;
+                setHintsOn(v);
+                localStorage.setItem(HINT_KEY, v ? '1' : '0');
+              }}
+            >
+              💡 힌트·위협 표시 {hintsOn ? '끄기' : '켜기'}
+            </button>
+            <p className="muted small">상대: {foe.name} · AI {AI_LEVELS[level].name}</p>
+            <button className="danger" onClick={onExit}>
+              그만하기
+            </button>
+          </div>
+        </Modal>
+      )}
+      {popup?.kind === 'log' && (
+        <Modal onClose={() => setPopup(null)} title="지난 라운드 기록">
+          {state.reports.length === 0 && <p className="muted">아직 기록이 없어요.</p>}
+          {[...state.reports].reverse().map((r) => (
+            <div key={r.round} className="small">
               <b>라운드 {r.round}</b>
-              <ul>
+              <ul className="loglist">
                 {r.events.map((e, i) => (
                   <li key={i}>{describeEvent(e, name, sideName)}</li>
                 ))}
               </ul>
             </div>
           ))}
-        </details>
+        </Modal>
       )}
-      {!over && (
-        <div className="row end">
-          <button className="ghost" onClick={onExit}>
-            그만하기
-          </button>
-        </div>
+      {popup?.kind === 'hints' && (
+        <Modal onClose={() => setPopup(null)} title="지금 알아 두면 좋은 것">
+          <ul className="hintlist">
+            {hints.map((h, i) => (
+              <li key={i}>
+                {h.icon} {h.text}
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">상대 카드 위 "예상 -n"은 상대가 아무것도 안 한다고 가정한 내 명령의 결과, 내 카드 위 ⚠n은 상대 전원이 그 캐릭터를 노릴 때 받을 수 있는 최대 피해예요. 실제로는 상대 명령에 따라 달라져요.</p>
+        </Modal>
+      )}
+      {popup?.kind === 'help' && (
+        <Modal onClose={() => setPopup(null)} title="명령 설명">
+          <ul className="hintlist">
+            <li>⚔ <b>공격</b>: 적 하나에게 POW만큼 피해. 상대가 막으면 0이 되고 반격을 받아요.</li>
+            <li>🛡 <b>막기</b>: 자신이나 이웃 아군이 받는 첫 공격을 0으로, 공격자에게 반격 1(수호는 POW). 두 라운드 연속이면 절반만.</li>
+            <li>✦ <b>집중</b>: 기세 +1(책략 +2), 다음 라운드 공격 +2. 이번 라운드 받는 피해 +1, 돌격에게는 +3.</li>
+            <li>★ <b>필살기</b>: 기세를 써서 고유 기술. 각성하면 비용 -1.</li>
+            <li>↔ <b>교대</b>: 대기석과 바꾸고, 들어오는 캐릭터가 등장기를 써요. 대기석에서는 라운드마다 HP +{RULES.benchHeal}.</li>
+          </ul>
+          <p className="small">
+            <b>순서</b>: 교대 → 막기·집중 → 공격(SPD 높은 순, 같으면 동시). <b>보너스</b>: 상성 +1, 같은 적 두 번째 공격 +1(연계), 태그가 같은 이웃이면 +2(인연), {RULES.climaxRound}라운드부터 +1.
+          </p>
+        </Modal>
+      )}
+      {popup?.kind === 'tutorial' && (
+        <Modal
+          onClose={() => {
+            localStorage.setItem(TUTORIAL_KEY, '1');
+            setPopup(null);
+          }}
+          title="🎓 3인 지휘전 시작하기"
+        >
+          <ol className="hintlist">
+            <li>아래쪽이 내 캐릭터예요. 캐릭터를 누르고 명령 버튼을 고르세요. 공격과 막기는 대상 카드를 한 번 더 눌러요.</li>
+            <li>세 명 모두 명령을 정하면 <b>명령 공개!</b>를 눌러요. 상대도 동시에 공개해요.</li>
+            <li>상대 카드 위 <b>예상 -n</b>은 내 명령의 예상 피해, 내 카드 위 <b>⚠n</b>은 이번 라운드 받을 수 있는 최대 피해예요.</li>
+            <li>상대가 집중(✦)했으면 세게 들어와요. 막을지, 먼저 쓰러뜨릴지 읽어 보세요.</li>
+            <li>상대 3명을 먼저 쓰러뜨리면 이겨요. 막히면 <b>추천</b> 버튼을 눌러 보세요.</li>
+          </ol>
+          <p className="muted small">카드를 누르면 자세한 정보, ☰ 메뉴에서 기록과 설명을 볼 수 있어요.</p>
+        </Modal>
       )}
     </div>
   );
