@@ -253,3 +253,24 @@ button.icon.small { padding: 0 7px; font-size: 0.85em; color: var(--muted); }
 .fit-row .hero .hero-name { font-size: 0.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fit-row .hero .art.emoji span { margin-top: -20%; font-size: clamp(18px, 4vh, 30px); }
 .fit-screen .row.tight { margin: 0; }
+.fit-grid.nine { grid-template-rows: repeat(3, minmax(0, 1fr)); }
+.fit-grid.nine .hero .hero-skill { display: none; }
+.fit-grid .slot.empty { height: 100%; aspect-ratio: auto; }
+.fit-row .slot.empty { height: 100%; aspect-ratio: auto; border-radius: 8px; font-size: 0.75em; }
+.fit-head { margin: 0; flex-wrap: nowrap; }
+.fit-head .tabs { margin: 0; }
+.fit-slots { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.fit-slot { display: flex; flex-direction: column; gap: 2px; height: clamp(80px, 14vh, 120px); }
+.fit-slot .hero, .fit-slot .slot.empty { flex: 1; min-height: 0; aspect-ratio: auto; border-radius: 8px; }
+.fit-slot .hero .hero-top, .fit-slot .hero .hero-stats { display: none; }
+.fit-slot .hero .hero-name { font-size: 0.62em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fit-slot .hero .art.emoji span { margin-top: -20%; font-size: clamp(18px, 4vh, 32px); }
+.pager { gap: 14px; align-items: center; }
+.fit-level { margin: 0; }
+.fit-screen > button.big { flex: 0 0 auto; }
+/* 머리글이 있는 탭(대전 첫 화면)을 스크롤 없이 */
+body.on-play.fit-tab { overflow: hidden; }
+body.on-play.fit-tab .app { height: 100dvh; display: flex; flex-direction: column; padding-bottom: 0; }
+body.on-play.fit-tab main { flex: 1 1 0; min-height: 0; }
+body.on-play.fit-tab main > div:first-child { height: 100%; }
+.fit-screen.in-tab { height: 100%; }

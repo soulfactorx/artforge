@@ -30,6 +30,9 @@ export function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+  useEffect(() => {
+    document.body.classList.toggle('on-play', page === 'play');
+  }, [page]);
   const go = (p: Page) => {
     setPage(p);
     history.replaceState(null, '', `#${p}`);
