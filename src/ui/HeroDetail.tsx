@@ -48,9 +48,11 @@ interface Props {
   onReinterpret?: () => Promise<void>;
   /** AI 해석 지우기(공식 결과로 되돌리기) */
   onRemoveAi?: () => Promise<void>;
+  /** 게임 화면에서 볼 때: AI 해석 표시를 숨겨요 */
+  inGame?: boolean;
 }
 
-export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRename, onDelete, onSave, onReinterpret, onRemoveAi }: Props) {
+export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRename, onDelete, onSave, onReinterpret, onRemoveAi, inGame }: Props) {
   const [name, setName] = useState(hero.name);
   const [editing, setEditing] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
@@ -84,7 +86,7 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
     <div className="modal-bg" onClick={onClose}>
       <div className="modal detail" onClick={(e) => e.stopPropagation()}>
         <div className="detail-top">
-          <HeroCard hero={hero} size="lg" showAi />
+          <HeroCard hero={hero} size="lg" showAi={!inGame} />
           <div className="detail-info">
             {onRename && !onSave ? (
               <input value={name} maxLength={14} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== hero.name && onRename(name.trim())} />
@@ -92,7 +94,7 @@ export function HeroDetail({ hero, inTeam, teamFull, onClose, onToggleTeam, onRe
               <h3>{hero.name}</h3>
             )}
             <p className="muted">{hero.flavor}</p>
-            {hero.source === 'photo' && <p className={`made-by ${hero.aiModel ? 'ai' : ''}`}>{hero.aiModel ? `🤖 AI 해석 (${hero.aiModel})` : '📐 공식으로 만듦 (AI 안 씀)'}</p>}
+            {hero.source === 'photo' && !inGame && <p className={`made-by ${hero.aiModel ? 'ai' : ''}`}>{hero.aiModel ? `🤖 AI 해석 (${hero.aiModel})` : '📐 공식으로 만듦 (AI 안 씀)'}</p>}
             <p>
               ❤ 체력 {hero.hp} · ⚔ 힘 {hero.pow} · 💨 속도 {hero.spd}
               <br />
