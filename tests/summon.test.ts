@@ -105,6 +105,19 @@ describe('소환 대전 규칙', () => {
     expect(ts).not.toContainEqual({ kind: 'unit', side: foe, slot: 2 });
   });
 
+  it('엄호: 수호끼리는 서로 지켜 주지 않아 네 칸이 다 차도 공격이 막히지 않는다', () => {
+    const s = start();
+    const me = s.active;
+    const foe = (1 - me) as Side;
+    put(s, me, 0, card('m'));
+    put(s, foe, 0, card('t', { role: 'tactician' as Role }));
+    put(s, foe, 1, card('g1', { role: 'guardian' as Role }));
+    put(s, foe, 2, card('g2', { role: 'guardian' as Role }));
+    put(s, foe, 3, card('g3', { role: 'guardian' as Role }));
+    const ts = attackTargets(s, me, 0);
+    expect(ts).toEqual([1, 2, 3].map((slot) => ({ kind: 'unit', side: foe, slot })));
+  });
+
   it('공격은 서로 힘만큼 주고받고, 상성 +1', () => {
     const s = start();
     const me = s.active;

@@ -12,7 +12,7 @@ import { newDeckId, type SavedDeck } from './decks';
 
 export const SUMMON_ROLE_TEXT: Record<string, string> = {
   striker: '돌파: 맞은편 적을 쓰러뜨리면 남은 피해가 상대 소환사에게',
-  guardian: '엄호: 이웃 칸 아군을 공격하려면 이 캐릭터부터 쓰러뜨려야 함',
+  guardian: '엄호: 이웃 칸 아군(수호 제외)을 공격하려면 이 캐릭터부터 쓰러뜨려야 함',
   tactician: '지략: 소환할 때 기세 +1, 필살기 기세 -1',
 };
 
