@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 소환 대전 카드 한 장(손패·덱·무대 공용)
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ELEMENT_INFO, ROLE_INFO } from '../../game/hero';
 import { SKILLS } from '../../game/skills';
 import { traitIcon } from '../../game/traits';
@@ -22,16 +22,17 @@ interface Props {
   onClick?: () => void;
   overlay?: ReactNode;
   className?: string;
+  style?: CSSProperties;
 }
 
-export function SummonCardView({ card, hero, unit, power, selected, targetable, ready, dim, onClick, overlay, className }: Props) {
+export function SummonCardView({ card, hero, unit, power, selected, targetable, ready, dim, onClick, overlay, className, style }: Props) {
   const el = ELEMENT_INFO[card.element];
   const role = ROLE_INFO[card.role];
   const atk = power ?? card.atk;
   const hp = unit ? unit.hp : card.hp;
   const cls = ['scard', selected && 'selected', targetable && 'targetable', ready && 'ready', dim && 'dim', unit?.awakened && 'awakened', onClick && 'clickable', className].filter(Boolean).join(' ');
   return (
-    <div className={cls} style={{ ['--el' as string]: el.color }} onClick={onClick} role={onClick ? 'button' : undefined}>
+    <div className={cls} style={{ ['--el' as string]: el.color, ...style }} onClick={onClick} role={onClick ? 'button' : undefined}>
       {hero ? <HeroArtView hero={hero} /> : <div className="art emoji" style={{ background: '#333' }} />}
       {!unit && <span className="scost">⚡{card.cost}</span>}
       <div className="stop">

@@ -25,6 +25,54 @@ interface Props {
   onRematch: () => void;
 }
 
+interface Float {
+  text: string;
+  cls: 'dmg' | 'heal' | 'info';
+}
+interface Anim {
+  d: SummonState;
+  key: number;
+  actor?: { side: Side; slot: number; dx: number; dy: number; kind: 'attack' | 'skill' };
+  floats: Map<string, Float[]>;
+  faceFloats: [Float[], Float[]];
+  ghosts: { side: Side; slot: number; unit: Unit }[];
+  summoned: Set<string>;
+  banner?: string;
+  drawn?: number;
+}
+
+/** 행동 결과(이벤트)를 화면 연출로: 떠오르는 숫자, 쓰러지는 캐릭터, 새로 소환된 캐릭터, 턴 알림 */
+function impactOf(ev: SummonEvent[], before: SummonState, after: SummonState, key: number): Omit<Anim, 'd' | 'key' | 'actor'> {
+  const floats = new Map<string, Float[]>();
+  const add = (uid: string, f: Float) => floats.set(uid, [...(floats.get(uid) ?? []), f]);
+  const faceFloats: [Float[], Float[]] = [[], []];
+  const ghosts: Anim['ghosts'] = [];
+  const summoned = new Set<string>();
+  let banner: string | undefined;
+  let drawn: number | undefined;
+  for (const e of ev) {
+    if (e.t === 'damage') add(e.uid, { text: `-${e.amount}`, cls: 'dmg' });
+    else if (e.t === 'heal') add(e.uid, { text: `+${e.amount}`, cls: 'heal' });
+    else if (e.t === 'awaken') add(e.uid, { text: '각성!', cls: 'info' });
+    else if (e.t === 'trait') add(e.uid, { text: '✧특성', cls: 'info' });
+    else if (e.t === 'reflect') add(e.uid, { text: '🪞반사', cls: 'info' });
+    else if (e.t === 'face' || e.t === 'fatigue') faceFloats[e.side].push({ text: `-${e.amount}`, cls: 'dmg' });
+    else if (e.t === 'summon') summoned.add(e.uid);
+    else if (e.t === 'turn') banner = e.side === ME ? '내 턴' : '상대 턴';
+    else if (e.t === 'climax') banner = '🔥 클라이맥스!';
+    else if (e.t === 'draw' && e.side === ME && e.card) drawn = after.players[ME].hand.length - 1;
+    else if (e.t === 'ko') {
+      for (const side of [0, 1] as Side[]) {
+        const slot = before.players[side].board.findIndex((u) => u?.uid === e.uid);
+        if (slot >= 0 && !after.players[side].board[slot]) ghosts.push({ side, slot, unit: before.players[side].board[slot]! });
+        // 같은 행동 안에서 소환되자마자 쓰러진 경우는 연출 생략
+      }
+    }
+  }
+  void key;
+  return { floats, faceFloats, ghosts, summoned, banner, drawn };
+}
+
 function findUnit(s: SummonState, uid: string): Unit | null {
   for (const p of s.players) for (const u of p.board) if (u?.uid === uid) return u;
   return null;
@@ -74,54 +122,84 @@ function eventLine(e: SummonEvent, before: SummonState, after: SummonState): str
 }
 
 export function SummonBattle({ initial, heroes, level, onExit, onRematch }: Props) {
-  const [s, setS] = useState<SummonState>(initial);
+  const [state, setS] = useState<SummonState>(initial);
+  const [anim, setAnim] = useState<Anim | null>(null);
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  /** 화면에 보이는 상태(애니메이션 중에는 행동 전·후 상태를 차례로 보여 줌) */
+  const s = anim ? anim.d : state;
   const [sel, setSel] = useState<Sel>(null);
   const [log, setLog] = useState<string[]>([]);
-  const [hits, setHits] = useState<{ key: number; units: Map<string, number>; face: [number, number] }>({ key: 0, units: new Map(), face: [0, 0] });
   const [replace, setReplace] = useState<number[]>([]);
   const [showLog, setShowLog] = useState(false);
   const [menu, setMenu] = useState(false);
   const rng = useRef(new Rng(initial.rng ^ 0x5eed));
   const me = s.players[ME];
   const foe = s.players[FOE];
-  const myTurn = s.phase === 'play' && s.active === ME;
+  const myTurn = !anim && s.phase === 'play' && s.active === ME;
 
   useEffect(() => {
     document.body.classList.add('in-summon');
     return () => document.body.classList.remove('in-summon');
   }, []);
 
+  const later = (ms: number, f: () => void) => timers.current.push(window.setTimeout(f, ms));
   const run = (a: Action) => {
+    const before = state;
+    let r: ReturnType<typeof apply>;
     try {
-      const r = apply(s, a);
-      const lines = r.events.map((e) => eventLine(e, s, r.state)).filter((x): x is string => !!x);
-      setLog((l) => [...l, ...lines].slice(-80));
-      const units = new Map<string, number>();
-      const face: [number, number] = [0, 0];
-      for (const e of r.events) {
-        if (e.t === 'damage') units.set(e.uid, (units.get(e.uid) ?? 0) + e.amount);
-        if (e.t === 'face' || e.t === 'fatigue') face[e.side] += e.amount;
-      }
-      if (units.size || face[0] || face[1]) setHits((h) => ({ key: h.key + 1, units, face }));
-      setS(r.state);
-      setSel(null);
+      r = apply(before, a);
     } catch (err) {
       if (!(err instanceof IllegalAction)) throw err;
       setSel(null);
+      return;
+    }
+    const after = r.state;
+    const ev = r.events;
+    const lines = ev.map((e) => eventLine(e, before, after)).filter((x): x is string => !!x);
+    setLog((l) => [...l, ...lines].slice(-80));
+    setSel(null);
+    if (a.t === 'mulligan') {
+      setS(after);
+      return;
+    }
+    const key = Date.now();
+    const impact = impactOf(ev, before, after, key);
+    const finish = () => {
+      setS(after);
+      setAnim(null);
+    };
+    const lead = ev.find((e) => e.t === 'attack' || e.t === 'skill');
+    const hold = 520 + (impact.ghosts.length ? 380 : 0) + (impact.banner ? 450 : 0);
+    if (lead && (lead.t === 'attack' || lead.t === 'skill')) {
+      const actor = { side: lead.side, slot: lead.slot };
+      const tgt = lead.t === 'attack' ? lead.target : lead.target;
+      let dx = 0;
+      let dy = 0;
+      if (lead.t === 'attack' && tgt) {
+        dx = tgt.kind === 'unit' ? (tgt.slot - lead.slot) * 100 : 0;
+        dy = (lead.side === ME ? -1 : 1) * (tgt.kind === 'face' ? 150 : 110);
+      }
+      setAnim({ d: before, key, actor: { ...actor, dx, dy, kind: lead.t }, floats: new Map(), faceFloats: [[], []], ghosts: [], summoned: new Set() });
+      later(lead.t === 'attack' ? 380 : 420, () => setAnim({ d: after, key: key + 1, ...impact }));
+      later((lead.t === 'attack' ? 380 : 420) + hold, finish);
+    } else {
+      setAnim({ d: after, key, ...impact });
+      later(hold, finish);
     }
   };
 
   // 상대(AI) 턴: 한 행동씩 천천히
   useEffect(() => {
-    if (s.phase === 'mulligan' && !s.players[FOE].mulliganDone) {
-      setS(apply(s, { t: 'mulligan', side: FOE, replace: chooseMulligan(s, FOE) }).state);
+    if (state.phase === 'mulligan' && !state.players[FOE].mulliganDone) {
+      setS(apply(state, { t: 'mulligan', side: FOE, replace: chooseMulligan(state, FOE) }).state);
       return;
     }
-    if (s.phase !== 'play' || s.active !== FOE) return;
-    const id = window.setTimeout(() => run(chooseAction(s, level, rng.current)), 650);
+    if (anim || state.phase !== 'play' || state.active !== FOE) return;
+    const id = window.setTimeout(() => run(chooseAction(state, level, rng.current)), 380);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s]);
+  }, [state, anim]);
 
   const targets: Target[] = useMemo(() => {
     if (!myTurn || !sel) return [];
@@ -180,11 +258,29 @@ export function SummonBattle({ initial, heroes, level, onExit, onRematch }: Prop
   const selCard = sel?.k === 'hand' ? me.hand[sel.i] : selUnit?.card;
   const preview = (t: Target) => (sel?.k === 'unit' ? attackDamage(s, ME, sel.slot, t) : null);
 
+  const floatsFor = (uid: string) =>
+    anim?.floats.get(uid)?.map((f, i) => (
+      <span key={anim.key + ':' + i} className={'float ' + f.cls} style={{ animationDelay: `${i * 140}ms`, marginTop: -i * 22 }}>
+        {f.text}
+      </span>
+    ));
+  const unitClass = (side: Side, slot: number, uid: string) => {
+    const c: string[] = [];
+    if (anim?.actor && anim.actor.side === side && anim.actor.slot === slot) c.push(anim.actor.kind === 'attack' ? 'lunge' : 'cast');
+    if (anim?.floats.get(uid)?.some((f) => f.cls === 'dmg')) c.push('hit');
+    if (anim?.summoned.has(uid)) c.push('summoned');
+    return c.join(' ');
+  };
+
   const board = (side: Side) =>
     s.players[side].board.map((u, slot) => {
       const mine = side === ME;
       const tgt = !mine ? isTarget(FOE, slot) : sel?.k === 'skill' && isTarget(ME, slot);
-      const hit = u ? hits.units.get(u.uid) : undefined;
+      const ghost = !u ? anim?.ghosts.find((g) => g.side === side && g.slot === slot) : undefined;
+      if (ghost)
+        return (
+          <SummonCardView key={'g' + ghost.unit.uid} card={ghost.unit.card} hero={hero(ghost.unit.card.heroId)} unit={{ ...ghost.unit, hp: 0 }} className="dying" overlay={floatsFor(ghost.unit.uid)} />
+        );
       if (!u) {
         const lit = mine && (canSummonHere(slot) || canMoveHere(slot));
         return (
@@ -206,14 +302,11 @@ export function SummonBattle({ initial, heroes, level, onExit, onRematch }: Prop
           selected={mine && sel?.k !== 'hand' && sel !== null && 'slot' in sel && sel.slot === slot}
           targetable={tgt}
           onClick={() => (mine ? clickMySlot(slot) : clickFoe(slot))}
-          className={hit ? 'hit' : ''}
+          className={unitClass(side, slot, u.uid)}
+          style={anim?.actor && anim.actor.side === side && anim.actor.slot === slot ? { ['--dx' as string]: `${anim.actor.dx}%`, ['--dy' as string]: `${anim.actor.dy}%` } : undefined}
           overlay={
             <>
-              {hit ? (
-                <span className="float" key={hits.key}>
-                  -{hit}
-                </span>
-              ) : null}
+              {floatsFor(u.uid)}
               {dmg !== null && <span className="dmg-preview">⚔{dmg}{dmg >= u.hp ? ' 💀' : ''}</span>}
             </>
           }
@@ -226,16 +319,16 @@ export function SummonBattle({ initial, heroes, level, onExit, onRematch }: Prop
     const faceT = side === FOE && isTarget(FOE, 'face');
     const faceDmg = faceT ? preview({ kind: 'face', side: FOE }) : null;
     return (
-      <div className={'sbar' + (faceT ? ' targetable' : '') + (s.active === side && s.phase === 'play' ? ' active' : '')} onClick={() => side === FOE && clickFoe('face')}>
+      <div className={'sbar' + (faceT ? ' targetable' : '') + (anim?.faceFloats[side].length ? ' hit' : '') + (s.active === side && s.phase === 'play' ? ' active' : '')} onClick={() => side === FOE && clickFoe('face')}>
         <span className="leader">
           {side === ME ? '🧙 나' : `🧙 ${p.name}`} <b className="lhp">❤{Math.max(0, p.hp)}</b>
           {faceDmg !== null && <span className="dmg-preview inline">⚔{faceDmg}</span>}
         </span>
-        {hits.face[side] > 0 && (
-          <span className="float" key={hits.key}>
-            -{hits.face[side]}
+        {anim?.faceFloats[side].map((f, i) => (
+          <span key={anim.key + ':' + i} className={'float ' + f.cls} style={{ animationDelay: `${i * 120}ms`, marginTop: -i * 18 }}>
+            {f.text}
           </span>
-        )}
+        ))}
         <span className="energy" title="소환력">
           ⚡{p.energy}/{p.maxEnergy}
         </span>
@@ -287,6 +380,11 @@ export function SummonBattle({ initial, heroes, level, onExit, onRematch }: Prop
           기록
         </button>
       </div>
+      <div className="foe-hand" aria-label={`상대 손패 ${foe.hand.length}장`}>
+        {foe.hand.map((_, i) => (
+          <i key={i} className="cardback" style={{ ['--i' as string]: i - (foe.hand.length - 1) / 2 }} />
+        ))}
+      </div>
       {leaderBar(FOE)}
       <div className="sboard foe">{board(FOE)}</div>
       <div className={'smid' + (myTurn ? ' mine' : '')}>{hint}</div>
@@ -331,7 +429,7 @@ export function SummonBattle({ initial, heroes, level, onExit, onRematch }: Prop
           </button>
         </div>
       </div>
-      <div className="shand">
+      <div className="shand" style={{ ['--n' as string]: Math.max(1, me.hand.length) }}>
         {me.hand.map((c, i) => (
           <SummonCardView
             key={c.id + ':' + i}
@@ -340,11 +438,17 @@ export function SummonBattle({ initial, heroes, level, onExit, onRematch }: Prop
             selected={sel?.k === 'hand' && sel.i === i}
             dim={myTurn && sel?.k !== 'engrave' && c.cost > me.energy}
             targetable={sel?.k === 'engrave'}
+            className={anim?.drawn === i ? 'drawn' : ''}
             onClick={() => clickHand(i)}
           />
         ))}
         {!me.hand.length && <span className="muted small">손패가 없어요</span>}
       </div>
+      {anim?.banner && (
+        <div className="turn-banner" key={anim.key}>
+          {anim.banner}
+        </div>
+      )}
       {showLog && (
         <div className="modal-bg" onClick={() => setShowLog(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>

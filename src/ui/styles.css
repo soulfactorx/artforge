@@ -520,7 +520,7 @@ body.on-play.fit-tab .mode-body.scroll > div { height: auto; min-height: 100%; }
 .sstats .pow.up { color: #ffd36b; }
 .sstats .hp { color: var(--hp); }
 .sstats .hp.hurt { color: var(--bad); }
-.float { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); color: #ff6b6b; font-weight: 900; font-size: 1.3em; text-shadow: 0 2px 6px #000; animation: floatUp 0.9s forwards; pointer-events: none; z-index: 4; }
+.float { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); color: #ff6b6b; font-weight: 900; font-size: 1.4em; text-shadow: 0 2px 6px #000; animation: floatUp 1s both; white-space: nowrap; pointer-events: none; z-index: 4; }
 .dmg-preview { position: absolute; left: 50%; top: 36%; transform: translateX(-50%); background: #000c; color: #ffd36b; font-weight: 800; font-size: 0.8em; border-radius: 8px; padding: 1px 6px; z-index: 3; white-space: nowrap; }
 .dmg-preview.inline { position: static; transform: none; margin-left: 6px; }
 @keyframes floatUp { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, -26px); } }
@@ -548,8 +548,29 @@ body.in-summon { overflow: hidden; }
 .sinfo { flex: 1; min-width: 0; line-height: 1.25; max-height: 5em; overflow: hidden; font-size: 0.92em; }
 .sbtns { display: flex; gap: 4px; flex: 0 0 auto; }
 .sbtns button { padding: 7px 9px; white-space: nowrap; font-size: 0.88em; }
-.shand { display: flex; gap: 6px; overflow-x: auto; flex: 0 0 auto; height: clamp(96px, 19vh, 160px); padding: 4px 2px; align-items: stretch; }
-.shand .scard { height: 100%; flex: 0 0 auto; aspect-ratio: 3 / 4; }
+.shand { --h: clamp(96px, 19vh, 160px); --cw: max(60px, min(calc(var(--h) * 0.75), calc((100% - (var(--n) - 1) * 4px) / var(--n)))); display: flex; justify-content: center; align-items: flex-end; flex: 0 0 auto; height: var(--h); padding: 4px 2px; }
+/* 손패가 많으면 카드를 줄이고, 그래도 넘치면 겹쳐서 항상 전부 보이게 */
+.shand .scard { width: var(--cw); height: auto; aspect-ratio: 3 / 4; max-height: 100%; flex: 0 0 auto; box-shadow: -3px 0 8px #0009; }
+.shand .scard + .scard { margin-left: min(4px, calc((100% - var(--n) * var(--cw)) / max(1, var(--n) - 1))); }
+.shand .scard.dim { opacity: 1; filter: brightness(0.5) saturate(0.6); }
+.shand .scard.selected { z-index: 3; transform: translateY(-10px); }
+.shand .scard.drawn { animation: drawIn 0.45s ease-out; }
+.foe-hand { position: relative; height: 30px; flex: 0 0 auto; display: flex; justify-content: center; }
+.cardback { position: absolute; top: 0; left: 50%; width: 22px; height: 30px; border-radius: 4px; border: 1px solid #8a6bd6; background: repeating-linear-gradient(45deg, #3a2a6a 0 4px, #4b3888 4px 8px); box-shadow: 0 1px 4px #0008; transform: translateX(calc(-50% + var(--i) * 16px)) rotate(calc(var(--i) * 3deg)); transition: transform 0.3s; }
+.scard.lunge { z-index: 6; animation: lunge 0.38s ease-in-out; }
+.scard.cast { z-index: 6; animation: cast 0.42s ease-in-out; }
+.scard.summoned { animation: summonIn 0.45s ease-out; }
+.scard.dying { animation: dying 0.85s ease-in forwards; pointer-events: none; }
+.sbar.hit { animation: shake 0.35s; }
+.float.heal { color: #5ee08a; }
+.float.info { color: #ffd36b; font-size: 0.95em; }
+.turn-banner { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); z-index: 18; background: #000d; border: 2px solid var(--accent); color: var(--accent); font-weight: 900; font-size: 1.5em; padding: 10px 28px; border-radius: 14px; animation: banner 0.95s ease-out forwards; pointer-events: none; white-space: nowrap; }
+@keyframes lunge { 0% { transform: translate(0, 0); } 55% { transform: translate(var(--dx, 0), var(--dy, 0)) scale(1.06); } 100% { transform: translate(0, 0); } }
+@keyframes cast { 0%, 100% { transform: scale(1); filter: none; } 50% { transform: scale(1.1); filter: brightness(1.6) drop-shadow(0 0 12px #ffd36b); } }
+@keyframes summonIn { 0% { transform: scale(0.3) translateY(40%); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes dying { 0% { transform: scale(1); filter: none; opacity: 1; } 30% { transform: scale(1.05) rotate(-3deg); filter: brightness(2); } 100% { transform: scale(0.6) rotate(8deg) translateY(20%); filter: grayscale(1); opacity: 0; } }
+@keyframes drawIn { from { transform: translateY(60%) scale(0.8); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes banner { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7); } 20% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
 .slog { max-height: 60vh; overflow: auto; font-size: 0.85em; line-height: 1.5; margin-bottom: 10px; }
 .mull { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
 .mull-x { position: absolute; inset: 40% 0 auto; text-align: center; background: #000c; color: var(--bad); font-weight: 800; }
