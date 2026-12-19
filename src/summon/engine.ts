@@ -217,8 +217,12 @@ export function skillCost(u: Unit): number {
   return Math.max(1, base - (u.card.role === 'tactician' ? 1 : 0) - (u.awakened ? 1 : 0));
 }
 
-/** 수호(엄호)가 이웃을 지키는지: 대상 칸 옆에 다른 수호 캐릭터가 있으면 대상으로 고를 수 없음 */
-function covered(s: SummonState, side: Side, slot: number): boolean {
+/**
+ * 수호(엄호)가 이웃을 지키는지: 대상 칸 옆에 수호 캐릭터가 있으면 대상으로 고를 수 없음.
+ * 수호 자신은 다른 수호에게 엄호받지 않아요(수호끼리 붙어 있어도 언제나 칠 수 있어서 공격이 막히지 않음).
+ */
+export function covered(s: SummonState, side: Side, slot: number): boolean {
+  if (unitAt(s, side, slot)?.card.role === 'guardian') return false;
   return neighbors(slot).some((n) => unitAt(s, side, n)?.card.role === 'guardian');
 }
 

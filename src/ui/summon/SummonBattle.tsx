@@ -213,7 +213,13 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
 
   useEffect(() => {
     document.body.classList.add('in-summon');
-    return () => document.body.classList.remove('in-summon');
+    // 길게 누를 때 글자 선택이 시작되지 않게
+    const block = (e: Event) => e.preventDefault();
+    document.addEventListener('selectstart', block);
+    return () => {
+      document.body.classList.remove('in-summon');
+      document.removeEventListener('selectstart', block);
+    };
   }, []);
 
   // 행동이 끝날 때마다 저장(앱을 닫아도 이어하기)
@@ -338,8 +344,9 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
       const st = { x: e.clientX, y: e.clientY, timer: 0, long: false, drag: false, hand };
       st.timer = window.setTimeout(() => {
         st.long = true;
+        window.getSelection()?.removeAllRanges();
         open();
-      }, 480);
+      }, 450);
       pressRef.current = st;
     },
     onPointerMove: (e: RPointerEvent<HTMLDivElement>) => {
@@ -380,6 +387,7 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
     },
     onContextMenu: (e) => {
       e.preventDefault();
+      window.getSelection()?.removeAllRanges();
       const st = pressRef.current;
       if (st?.long) return;
       if (st) {
