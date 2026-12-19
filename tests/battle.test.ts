@@ -176,4 +176,24 @@ describe('고유 특성', () => {
     s = resolveRound(s, [{ kind: 'attack', target: 0 }, F, F], all(F)).state;
     expect(s.sides[0].stage[0]!.bonusPow).toBe(1);
   });
+
+  it('배수진: 한 명만 더 쓰러지면 지는 편의 공격 +2', () => {
+    const s0 = start();
+    s0.sides[0].ko = 2;
+    const { state, report } = resolveRound(s0, [{ kind: 'attack', target: 1 }, F, F], all(F));
+    const hit = report.events.find((e) => e.t === 'hit');
+    expect(hit && hit.t === 'hit' && hit.tags.includes('배수진 +2')).toBe(true);
+    expect(hpOf(state, 1, 1)).toBe(20 - 3 - 2 - 2); // POW 3 + 돌격 2 + 배수진 2
+  });
+
+  it('연타 두 번째 타격에는 집중 보너스가 다시 붙지 않는다', () => {
+    let s = start(team('a', [{ skill: 'double', pow: 4 }]));
+    s = resolveRound(s, all(F), all(F)).state; // 집중 → 충전, 기세 6
+    const { report } = resolveRound(s, [{ kind: 'skill', target: 0 }, F, F], all(F));
+    const hits = report.events.filter((e) => e.t === 'hit') as Extract<(typeof report.events)[number], { t: 'hit' }>[];
+    expect(hits.length).toBe(2);
+    expect(hits[0].tags.some((t) => t.startsWith('집중'))).toBe(true);
+    expect(hits[1].tags.some((t) => t.startsWith('집중'))).toBe(false);
+    expect(hits[1].tags.includes('연계 +1')).toBe(false);
+  });
 });

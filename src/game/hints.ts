@@ -59,6 +59,8 @@ export function battleHints(state: BattleState, side: Side = 0): Hint[] {
     if (u.hp / u.maxHp < 0.35 && alive(me.bench) && me.bench.hp / me.bench.maxHp > 0.6) add(65, '↔', `${u.hero.name}의 HP가 적어요. 교대하면 ${me.bench.hero.name}이(가) 들어오며 등장기를 쓰고, ${u.hero.name}은(는) 대기석에서 라운드마다 HP +${RULES.benchHeal} 회복해요.`);
   });
 
+  if (RULES.lastStand && me.ko >= RULES.koToWin - 1) add(55, '🔥', `한 명만 더 쓰러지면 져요. 대신 배수진으로 모든 공격이 +${RULES.lastStand} 세졌어요.`);
+  if (RULES.lastStand && foe.ko >= RULES.koToWin - 1) add(52, '⚠', `상대가 배수진이라 상대 공격이 +${RULES.lastStand} 세졌어요. 막기를 생각해 보세요.`);
   if (state.round === RULES.climaxRound - 1) add(50, '🔥', `다음 라운드부터 클라이맥스라 모든 공격이 +1 세져요.`);
   if (state.round >= RULES.maxRounds - 2) add(50, '⏱', `${RULES.maxRounds}라운드가 끝나면 남은 HP 합으로 승부가 나요.`);
   if (me.momentum === 0 && state.round > 1) add(20, '💡', '기세가 없어요. 집중하면 기세 +2(책략은 +3)를 얻어요.');
