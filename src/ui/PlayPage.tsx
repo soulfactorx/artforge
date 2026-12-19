@@ -10,6 +10,7 @@ import { actions, allHeroes, heroById, matchSave, useApp } from '../store/store'
 import { BattleView } from './BattleView';
 import { HeroCard } from './HeroCard';
 import { TeamPicker } from './TeamPicker';
+import { HeroDetail } from './HeroDetail';
 
 type Step = 'team' | 'ban' | 'lineup' | 'battle';
 interface SavedMatch {
@@ -30,6 +31,7 @@ export function PlayPage() {
   const app = useApp();
   const [step, setStep] = useState<Step>('team');
   const [editing, setEditing] = useState(false);
+  const [info, setInfo] = useState<string | null>(null);
   const [freshTeam, setFreshTeam] = useState<{ id: string; prev: string } | null>(null);
   const [foeTeam, setFoeTeam] = useState<Hero[]>([]);
   const [foeName, setFoeName] = useState('');
@@ -272,7 +274,7 @@ export function PlayPage() {
   return (
     <FitTab>
       <p className="muted fit-sub">
-        내 팀 6명으로 AI와 겨뤄요. 상대로 내가 만든 다른 팀을 고르면 AI가 그 팀을 써요. 서로 1명씩 밴하고 4명이 출전, 상대 3명을 먼저 쓰러뜨리면 승리!
+        내 팀 6명으로 AI와 겨뤄요. 카드를 누르면 자세히 볼 수 있어요. 상대로 내가 만든 다른 팀을 고르면 AI가 그 팀을 써요. 서로 1명씩 밴하고 4명이 출전, 상대 3명을 먼저 쓰러뜨리면 승리!
       </p>
       <div className="row between fit-head">
         <div className="team-switch">
@@ -301,7 +303,7 @@ export function PlayPage() {
       </div>
       <div className="fit-grid">
         {myTeam.map((h) => (
-          <HeroCard key={h.id} hero={h} size="md" />
+          <HeroCard key={h.id} hero={h} size="md" onClick={() => setInfo(h.id)} />
         ))}
         {Array.from({ length: Math.max(0, 6 - myTeam.length) }, (_, i) => (
           <button key={`e${i}`} className="slot empty" onClick={() => setEditing(true)}>
@@ -332,6 +334,19 @@ export function PlayPage() {
         ))}
       </div>
       <p className="muted small fit-sub">{AI_LEVELS[app.aiLevel].text}</p>
+      {info && heroById(info, app) && (
+        <HeroDetail
+          hero={heroById(info, app)!}
+          inGame
+          inTeam={app.team.includes(info)}
+          teamFull={app.team.length >= 6}
+          onClose={() => setInfo(null)}
+          onToggleTeam={() => {
+            actions.setTeam(app.team.includes(info) ? app.team.filter((x) => x !== info) : [...app.team, info]);
+            setInfo(null);
+          }}
+        />
+      )}
       <button className="primary big" disabled={!teamOk} onClick={startBan}>
         {teamOk ? '상대 찾기' : '팀에 캐릭터 6명이 필요해요'}
       </button>
