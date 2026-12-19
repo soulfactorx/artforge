@@ -46,13 +46,14 @@ export function RulesPage() {
         <li><b>연계</b>: 같은 라운드에 같은 적을 두 번째로 때리는 공격부터 +1</li>
         <li><b>인연</b>: 태그가 같은 이웃 아군이 같은 적을 이어서 때리면 +2(연계 대신)</li>
         <li><b>각성</b>: HP가 처음 절반 이하가 되면 POW +1, 필살기 비용 -1</li>
+        <li><b>배수진</b>: 한 명만 더 쓰러지면 지는 편은 모든 공격 +{RULES.lastStand}. 몰린 쪽이 뒤집을 기회예요</li>
         <li><b>클라이맥스</b>: {RULES.climaxRound}라운드부터 모든 공격 +1. {RULES.maxRounds}라운드가 끝나면 남은 HP 합으로 판정</li>
       </ul>
       <h3>기세와 필살기</h3>
       <p>기세는 팀 공용이고 0에서 시작해 최대 {RULES.maxMomentum}까지 쌓여요.</p>
       <table>
         <tbody>
-          {SKILL_IDS.map((id) => (
+          {[...SKILL_IDS].sort((a, b) => SKILLS[a].cost - SKILLS[b].cost).map((id) => (
             <tr key={id}>
               <td>{SKILLS[id].cost}</td>
               <td>

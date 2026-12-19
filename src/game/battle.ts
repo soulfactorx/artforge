@@ -21,7 +21,7 @@ export const RULES = {
   /** 대기석에서 쉬면 라운드마다 회복 */
   benchHeal: 2,
   /** 재기로 돌아올 때 HP */
-  reviveHp: 6,
+  reviveHp: 3,
   /** 내 캐릭터가 쓰러지면 얻는 기세(역전 장치) */
   koMomentum: 2,
   /** 집중으로 얻는 기세(전략가는 +1 더) */
@@ -32,6 +32,34 @@ export const RULES = {
   focusVulnerable: 0,
   /** 집중한 힘이 공격할 때까지 남는지(아니면 다음 라운드에만 유효) */
   chargeKeeps: true,
+  /** 배수진: 한 명만 더 쓰러지면 지는 편의 공격 피해 + */
+  lastStand: 2,
+};
+
+/** 필살기 수치(밸런스 조정용) */
+export const SKILL_NUM = {
+  /** 연타: 한 번에 POW - doublePenalty */
+  doublePenalty: 2,
+  /** 연타 두 번째 타격엔 집중·자기 연계 보너스 없음(1이면 켬) */
+  doubleOneCharge: 1,
+  /** 도발: 받는 피해 감소 */
+  tauntReduce: 2,
+  /** 응급처치 회복량 */
+  firstaidHeal: 6,
+  /** 관통: POW + */
+  pierceBonus: 2,
+  /** 휩쓸기 피해 */
+  sweepDamage: 2,
+  /** 밀쳐내기: 밀어낼 때도 주는 피해 */
+  pushHit: 2,
+  /** 밀쳐내기: 대기석이 비었을 때 피해 */
+  pushDamage: 5,
+  /** 일격: POW × 2 + */
+  smiteBonus: 0,
+  /** 기세 탈취 양 */
+  stealAmount: 4,
+  /** 속박: 추가 피해 */
+  bindBonus: 1,
 };
 
 export type Side = 0 | 1;
@@ -457,7 +485,7 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
       if (id === 'firstaid') {
         const t = sd.stage[o.target ?? -1];
         if (alive(t)) {
-          const amt = Math.min(5, t.maxHp - t.hp);
+          const amt = Math.min(SKILL_NUM.firstaidHeal, t.maxHp - t.hp);
           t.hp += amt;
           target = t.uid;
           ev.push({ t: 'skill', side: a.side, uid: u.uid, skill: id, target });
@@ -486,12 +514,13 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
   };
 
   /** 한 번의 공격. bonusPow: POW 대신 쓸 값 */
-  const strike = (side: Side, actor: Unit, target: Unit, opts: { pow?: number; ignoreGuard?: boolean; label?: string } = {}) => {
+  const strike = (side: Side, actor: Unit, target: Unit, opts: { pow?: number; ignoreGuard?: boolean; label?: string; followUp?: boolean } = {}) => {
     const foeSide = other(side);
     const tags: string[] = [];
     if (opts.label) tags.push(opts.label);
     let dmg = opts.pow ?? powOf(actor);
-    if (actor.charged) {
+    // 연타의 두 번째 타격에는 집중 보너스가 다시 붙지 않아요
+    if (actor.charged && !(opts.followUp && SKILL_NUM.doubleOneCharge)) {
       f.usedCharge.add(actor.uid);
       dmg += RULES.focusCharge;
       tags.push(`집중 +${RULES.focusCharge}`);
@@ -515,11 +544,16 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
         tags.push('돌격 +2');
       }
     }
+    if (RULES.lastStand && s.sides[side].ko >= RULES.koToWin - 1) {
+      dmg += RULES.lastStand;
+      tags.push(`배수진 +${RULES.lastStand}`);
+    }
     if (climax) {
       dmg += 1;
       tags.push('클라이맥스 +1');
     }
-    const prior = f.hits.get(target.uid) ?? [];
+    // 연계는 다른 캐릭터가 먼저 때렸을 때만(연타 두 번째 타격은 자기 연계 없음)
+    const prior = (f.hits.get(target.uid) ?? []).filter((p) => !(opts.followUp && SKILL_NUM.doubleOneCharge && p === actor.uid));
     if (prior.length) {
       const mySlot = slotOf(s.sides[side], actor.uid);
       const bond = prior.some((p) => {
@@ -531,8 +565,8 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
       tags.push(bond ? '인연 +2' : '연계 +1');
     }
     if (f.taunt[foeSide] === target.uid) {
-      dmg -= 1;
-      tags.push('도발 -1');
+      dmg -= SKILL_NUM.tauntReduce;
+      tags.push(`도발 -${SKILL_NUM.tauntReduce}`);
     }
     dmg = Math.max(0, dmg);
     const from: Ref = { side, uid: actor.uid };
@@ -597,8 +631,8 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
         ev.push({ t: 'skill', side: a.side, uid: u.uid, skill: id });
         for (const t of foe.stage) {
           if (!alive(t)) continue;
-          hurt(foeSide, t, 2);
-          ev.push({ t: 'damage', from: { side: a.side, uid: u.uid }, to: { side: foeSide, uid: t.uid }, amount: 2, source: '휩쓸기' });
+          hurt(foeSide, t, SKILL_NUM.sweepDamage);
+          ev.push({ t: 'damage', from: { side: a.side, uid: u.uid }, to: { side: foeSide, uid: t.uid }, amount: SKILL_NUM.sweepDamage, source: '휩쓸기' });
         }
         continue;
       }
@@ -620,19 +654,19 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
       ev.push({ t: 'skill', side: a.side, uid: u.uid, skill: id, target: t?.uid });
       if (!t) continue;
       if (id === 'double') {
-        const p = Math.max(1, powOf(u) - 1);
+        const p = Math.max(1, powOf(u) - SKILL_NUM.doublePenalty);
         strike(a.side, u, t, { pow: p, label: '연타' });
-        if (alive(t) && u.hp > 0) strike(a.side, u, t, { pow: p, label: '연타' });
+        if (alive(t) && u.hp > 0) strike(a.side, u, t, { pow: p, label: '연타', followUp: true });
       } else if (id === 'pierce') {
-        strike(a.side, u, t, { pow: powOf(u) + 1, ignoreGuard: true, label: '관통' });
+        strike(a.side, u, t, { pow: powOf(u) + SKILL_NUM.pierceBonus, ignoreGuard: true, label: '관통' });
       } else if (id === 'smite') {
-        strike(a.side, u, t, { pow: powOf(u) * 2, label: '일격' });
+        strike(a.side, u, t, { pow: powOf(u) * 2 + SKILL_NUM.smiteBonus, label: '일격' });
       } else if (id === 'bind') {
-        strike(a.side, u, t, { label: '속박' });
+        strike(a.side, u, t, SKILL_NUM.bindBonus ? { pow: powOf(u) + SKILL_NUM.bindBonus, label: '속박' } : { label: '속박' });
         if (alive(t)) f.boundNext.add(t.uid);
       } else if (id === 'steal') {
         strike(a.side, u, t, { label: '기세 탈취' });
-        const n = Math.min(3, foe.momentum);
+        const n = Math.min(SKILL_NUM.stealAmount, foe.momentum);
         foe.momentum -= n;
         gain(a.side, n);
         ev.push({ t: 'steal', side: a.side, amount: n });
@@ -640,12 +674,16 @@ export function resolveRound(state: BattleState, orders0: Orders, orders1: Order
         const slot = slotOf(foe, t.uid);
         if (alive(foe.bench) && slot >= 0) {
           const inn = foe.bench;
+          if (SKILL_NUM.pushHit) {
+            hurt(foeSide, t, SKILL_NUM.pushHit);
+            ev.push({ t: 'damage', from: { side: a.side, uid: u.uid }, to: { side: foeSide, uid: t.uid }, amount: SKILL_NUM.pushHit, source: '밀쳐내기' });
+          }
           foe.stage[slot] = inn;
           foe.bench = t;
           ev.push({ t: 'push', side: foeSide, slot, out: t.uid, in: inn.uid });
         } else {
-          hurt(foeSide, t, 4);
-          ev.push({ t: 'damage', from: { side: a.side, uid: u.uid }, to: { side: foeSide, uid: t.uid }, amount: 4, source: '밀쳐내기' });
+          hurt(foeSide, t, SKILL_NUM.pushDamage);
+          ev.push({ t: 'damage', from: { side: a.side, uid: u.uid }, to: { side: foeSide, uid: t.uid }, amount: SKILL_NUM.pushDamage, source: '밀쳐내기' });
         }
       }
     }
