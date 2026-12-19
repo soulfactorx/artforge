@@ -3,7 +3,7 @@ import { makeHero } from '../src/game/hero';
 import { SAMPLE_HEROES } from '../src/game/samples';
 import type { Role } from '../src/game/types';
 import { autoDeck, budgetOf, buildDeck, DECK_SIZE, heroToCard, SWIFT_PRICE, validateDeck, type SummonCard } from '../src/summon/card';
-import { apply, attackTargets, createGame, IllegalAction, legalActions, powerOf, type Side, type SummonState, type Unit } from '../src/summon/engine';
+import { apply, attackTargets, createGame, IllegalAction, legalActions, powerOf, SUMMON_RULES, type Side, type SummonState, type Unit } from '../src/summon/engine';
 import { playSummonGame } from '../src/summon/sim';
 
 const card = (id: string, o: Partial<SummonCard> = {}): SummonCard => ({
@@ -124,7 +124,7 @@ describe('소환 대전 규칙', () => {
     put(s, foe, 2, card('f', { atk: 1, hp: 2 }));
     const after = apply(s, { t: 'attack', slot: 2, target: { kind: 'unit', side: foe, slot: 2 } }).state;
     expect(after.players[foe].board[2]).toBeNull();
-    expect(after.players[foe].hp).toBe(20 - 3);
+    expect(after.players[foe].hp).toBe(SUMMON_RULES.leaderHp - 3);
     expect(after.players[foe].momentum).toBe(s.players[foe].momentum + 1); // 쓰러지면 기세 +1
   });
 
@@ -153,7 +153,7 @@ describe('소환 대전 규칙', () => {
     const foe = (1 - me) as Side;
     put(s, me, 0, card('m', { atk: 3, hp: 3, skill: 'smite', role: 'striker' }));
     put(s, foe, 1, card('f', { atk: 1, hp: 9 }));
-    s.players[me].momentum = 4;
+    s.players[me].momentum = 5;
     const after = apply(s, { t: 'skill', slot: 0, target: { kind: 'unit', side: foe, slot: 1 } }).state;
     expect(after.players[foe].board[1]!.hp).toBe(3);
     expect(after.players[me].momentum).toBe(0);
@@ -165,10 +165,10 @@ describe('소환 대전 규칙', () => {
     s.players[1].deck = [];
     const next = s.active === 0 ? 1 : 0;
     s = apply(s, { t: 'end' }).state;
-    expect(s.players[next].hp).toBe(18);
+    expect(s.players[next].hp).toBe(SUMMON_RULES.leaderHp - 2);
     s = apply(s, { t: 'end' }).state;
     s = apply(s, { t: 'end' }).state;
-    expect(s.players[next].hp).toBe(15);
+    expect(s.players[next].hp).toBe(SUMMON_RULES.leaderHp - 5);
   });
 
   it('AI끼리 샘플 덱으로 두면 판이 끝나고 양쪽 다 이길 수 있다', () => {
@@ -184,5 +184,26 @@ describe('소환 대전 규칙', () => {
     expect(wins[1]).toBeGreaterThan(3);
     expect(rounds / 30).toBeGreaterThan(4);
     expect(rounds / 30).toBeLessThan(25);
+  });
+});
+
+describe('소환 대전 v0.45', () => {
+  it('샘플 덱 4개는 모두 규칙에 맞는 24장', async () => {
+    const { SAMPLE_DECKS, sampleDeckEntries } = await import('../src/summon/samples');
+    const { validateDeck } = await import('../src/summon/card');
+    for (const d of SAMPLE_DECKS) expect(validateDeck(sampleDeckEntries(d))).toEqual([]);
+  });
+  it('어려움 AI도 판을 끝까지 둔다', async () => {
+    const d = buildDeck(autoDeck(SAMPLE_HEROES), SAMPLE_HEROES);
+    const r = playSummonGame([d, d], ['hard', 'normal'], 3);
+    expect(r.winner).not.toBeNull();
+  });
+  it('같은 코스트 카드는 힘+체력(+신속 2, 특성 가격) 합이 예산과 같다', async () => {
+    const { budgetOf, heroToCard, SWIFT_PRICE } = await import('../src/summon/card');
+    for (const h of SAMPLE_HEROES)
+      for (let c = 1; c <= 7; c++) {
+        const k = heroToCard(h, c);
+        expect(k.atk + k.hp + (k.swift ? SWIFT_PRICE : 0) + (k.trait?.cost ?? 0)).toBe(budgetOf(c));
+      }
   });
 });

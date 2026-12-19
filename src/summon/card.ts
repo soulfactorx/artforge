@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 소환 대전: 캐릭터 → 카드 변환과 덱 규칙.
-// 같은 코스트 카드는 어떤 사진이든 예산(2 × 코스트 + 1)이 같고, 사진은 예산을 나누는 모양만 정합니다.
-import type { Trait, TraitEffect } from '../game/traits';
+// 같은 코스트 카드는 어떤 사진이든 예산(2 × 코스트 + 2)이 같고, 사진은 예산을 나누는 모양만 정합니다.
+import { EFFECTS, TRIGGERS, type Trait, type TraitEffect } from '../game/traits';
 import type { Element, Hero, Role, SkillId } from '../game/types';
 
 export const DECK_SIZE = 24;
@@ -11,11 +11,11 @@ export const MAX_COST = 7;
 /** 신속(소환한 턴에도 공격)의 가격 */
 export const SWIFT_PRICE = 2;
 /** 힘 몫의 범위: 체력형 → 힘형 */
-export const ATK_SHARE = { min: 0.35, max: 0.6 } as const;
+export const ATK_SHARE = { min: 0.2, max: 0.4 } as const;
 /** SPD 포인트 비율이 이 이상이면 속도형(신속) */
 export const SWIFT_RATIO = 0.34;
 
-export const budgetOf = (cost: number) => 2 * cost + 1;
+export const budgetOf = (cost: number) => 2 * cost + 2;
 
 /** 소환 대전용 특성: 지휘전 특성의 양을 작은 스탯 단위에 맞게 줄인 것 */
 export interface SummonTrait extends Trait {}
@@ -129,4 +129,23 @@ export function autoDeck(heroes: Hero[]): DeckEntry[] {
     out.push({ heroId: pick.id, cost });
   }
   return out;
+}
+
+const SUMMON_TRIGGER_TEXT: Partial<Record<Trait['trigger'], string>> = {
+  start: '소환될 때',
+  entry: '소환되거나 자리를 옮길 때',
+  guarded: '엄호로 공격을 대신 받으면',
+  focus: '내가 각인할 때마다',
+};
+const SUMMON_EFFECT_TEXT: Partial<Record<TraitEffect, (n: number) => string>> = {
+  heal: (n) => `자신 체력 +${n}`,
+  mend: (n) => `이웃 아군 체력 +${n}`,
+  charge: () => '다음 공격 +2',
+};
+
+/** 소환 대전 규칙에 맞춘 특성 설명 */
+export function summonTraitText(t: Trait): string {
+  const trig = SUMMON_TRIGGER_TEXT[t.trigger] ?? TRIGGERS[t.trigger].text;
+  const eff = SUMMON_EFFECT_TEXT[t.effect]?.(t.amount) ?? EFFECTS[t.effect].text(t.amount);
+  return `${trig} ${eff}`;
 }

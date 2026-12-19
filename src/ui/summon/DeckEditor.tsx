@@ -3,9 +3,9 @@
 import { useMemo, useState } from 'react';
 import { ROLE_INFO } from '../../game/hero';
 import { SKILLS } from '../../game/skills';
-import { traitText } from '../../game/traits';
+
 import type { Hero } from '../../game/types';
-import { autoDeck, DECK_SIZE, heroToCard, MAX_COPIES, MAX_COST, MIN_COST, suggestedCost, validateDeck, type DeckEntry } from '../../summon/card';
+import { autoDeck, DECK_SIZE, heroToCard, MAX_COPIES, MAX_COST, MIN_COST, suggestedCost, summonTraitText, validateDeck, type DeckEntry } from '../../summon/card';
 import { SUMMON_SKILLS } from '../../summon/engine';
 import { SummonCardView } from './SummonCardView';
 import { newDeckId, type SavedDeck } from './decks';
@@ -123,7 +123,7 @@ export function DeckEditor({ heroes, deck, onSave, onCancel }: Props) {
               <div className="small">
                 {SKILLS[pick.skill].icon} {SKILLS[pick.skill].name} (기세 {SUMMON_SKILLS[pick.skill].cost}): {SUMMON_SKILLS[pick.skill].text}
               </div>
-              {pick.trait && <div className="small">✧ {traitText(heroToCard(pick, cost).trait!)}</div>}
+              {pick.trait && <div className="small">✧ {summonTraitText(heroToCard(pick, cost).trait!)}</div>}
             </div>
           </div>
           <div className="row end">

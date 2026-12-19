@@ -11,7 +11,7 @@ import type { SummonCard } from './card';
 
 export const SUMMON_RULES = {
   lanes: 4,
-  leaderHp: 20,
+  leaderHp: 30,
   maxEnergy: 7,
   maxMomentum: 6,
   maxHand: 8,
@@ -47,13 +47,13 @@ export const SUMMON_SKILLS: Record<SkillId, SkillDefS> = {
   firstaid: { id: 'firstaid', cost: 2, target: 'ally', text: '아군 하나 체력 +4' },
   taunt: { id: 'taunt', cost: 2, target: 'none', text: '다음 내 턴까지 적은 이 캐릭터부터 공격해야 함, 받는 피해 -1' },
   double: { id: 'double', cost: 3, target: 'none', text: '이번 턴 공격 2번(두 번째는 힘 -1)' },
-  cheer: { id: 'cheer', cost: 3, target: 'none', text: '이번 턴 다른 아군 전원 힘 +1' },
+  cheer: { id: 'cheer', cost: 2, target: 'none', text: '이번 턴 다른 아군 전원 힘 +1' },
   pierce: { id: 'pierce', cost: 3, target: 'enemyOrFace', text: '맞섬·엄호를 무시하고 힘+1 피해, 반격 없음' },
   reflect: { id: 'reflect', cost: 3, target: 'none', text: '다음 내 턴까지 처음 받는 공격 피해를 공격자에게 돌려줌' },
   push: { id: 'push', cost: 3, target: 'enemy', text: '적 하나를 옆 빈칸으로 밀어냄. 빈칸이 없으면 3 피해' },
   steal: { id: 'steal', cost: 3, target: 'none', text: '상대 기세 2를 빼앗음' },
   sweep: { id: 'sweep', cost: 4, target: 'none', text: '적 캐릭터 전원에게 1 피해' },
-  smite: { id: 'smite', cost: 4, target: 'enemy', text: '대상에게 힘×2 피해, 반격 없음' },
+  smite: { id: 'smite', cost: 5, target: 'enemy', text: '대상에게 힘×2 피해, 반격 없음' },
   bind: { id: 'bind', cost: 4, target: 'enemy', text: '대상에게 힘 피해, 대상은 다음 턴 공격·필살기 불가' },
   revive: { id: 'revive', cost: 4, target: 'none', text: '이번 판에 쓰러진 내 캐릭터 하나를 손패로 되돌림' },
 };

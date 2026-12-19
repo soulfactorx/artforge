@@ -13,6 +13,10 @@ interface DeckState {
   decks: SavedDeck[];
   activeId: string | null;
   level: SummonAiLevel;
+  /** 상대 덱: 'random'(샘플 중 무작위), 샘플 덱 id, 'mirror'(내 덱과 같은 덱) */
+  foeDeck: string;
+  /** 첫 대전 안내를 봤는지 */
+  tutorialSeen: boolean;
 }
 const KEY = 'artforge.summonDecks.v1';
 export const MAX_DECKS = 6;
@@ -20,13 +24,20 @@ export const MAX_DECKS = 6;
 function read(): DeckState {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    if (v && Array.isArray(v.decks)) return { decks: v.decks, activeId: v.activeId ?? null, level: v.level === 'easy' ? 'easy' : 'normal' };
+    if (v && Array.isArray(v.decks))
+      return {
+        decks: v.decks, activeId: v.activeId ?? null,
+        level: v.level === 'easy' || v.level === 'hard' ? v.level : 'normal',
+        foeDeck: typeof v.foeDeck === 'string' ? v.foeDeck : 'random',
+        tutorialSeen: !!v.tutorialSeen,
+      };
   } catch {
     /* 무시 */
   }
-  return { decks: [], activeId: null, level: 'normal' };
+  return { ...EMPTY };
 }
-let state: DeckState = typeof localStorage !== 'undefined' ? read() : { decks: [], activeId: null, level: 'normal' };
+const EMPTY: DeckState = { decks: [], activeId: null, level: 'normal', foeDeck: 'random', tutorialSeen: false };
+let state: DeckState = typeof localStorage !== 'undefined' ? read() : { ...EMPTY };
 const listeners = new Set<() => void>();
 function commit(next: DeckState) {
   state = next;
@@ -63,6 +74,12 @@ export const deckActions = {
   },
   setLevel(level: SummonAiLevel) {
     commit({ ...state, level });
+  },
+  setFoeDeck(foeDeck: string) {
+    commit({ ...state, foeDeck });
+  },
+  setTutorialSeen(tutorialSeen: boolean) {
+    commit({ ...state, tutorialSeen });
   },
 };
 

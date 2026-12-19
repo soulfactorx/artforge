@@ -3,6 +3,8 @@ import { BUDGET, ELEMENT_INFO, ROLE_INFO } from '../game/hero';
 import { RULES } from '../game/battle';
 import { SKILL_IDS, SKILLS } from '../game/skills';
 import type { Role } from '../game/types';
+import { DECK_SIZE, MAX_COPIES } from '../summon/card';
+import { SUMMON_RULES, SUMMON_SKILLS } from '../summon/engine';
 
 export function RulesPage() {
   return (
@@ -69,6 +71,45 @@ export function RulesPage() {
         모든 캐릭터는 HP 10, POW 2, SPD 1에서 시작해 {BUDGET}포인트를 나눠 받아요. HP +2는 1포인트, SPD +1은 1포인트(덤으로 HP +1), POW +1은 2포인트예요. 사진은 포인트를 어디에 쓸지만 정해요.
       </p>
       <p className="muted small">속성: {Object.values(ELEMENT_INFO).map((e) => `${e.icon}${e.name}`).join(' · ')}</p>
+
+      <h2 id="summon-rules">✨ 소환 대전 규칙</h2>
+      <p>
+        캐릭터 {DECK_SIZE}장(같은 캐릭터 {MAX_COPIES}장까지)으로 짠 덱으로 1:1로 겨뤄요. 번갈아 턴을 진행하며 4칸 무대에 캐릭터를 소환하고, 상대 소환사의 HP {SUMMON_RULES.leaderHp}을 먼저 0으로 만들면 이겨요.
+      </p>
+      <h3>한 턴</h3>
+      <ul>
+        <li>준비: 소환력(⚡) 최대치 +1(최대 {SUMMON_RULES.maxEnergy})하고 가득 채움, 기세(✦) +{SUMMON_RULES.turnMomentum}, 카드 1장. 후공은 첫 {SUMMON_RULES.secondBonusTurns}턴 동안 소환력 +1</li>
+        <li>소환: 카드의 코스트만큼 소환력을 써서 빈칸에 세워요. 소환한 턴에는 공격할 수 없어요(💨신속은 가능)</li>
+        <li>공격: 캐릭터마다 턴에 1번. 캐릭터끼리 싸우면 서로 힘만큼 피해를 주고받아요</li>
+        <li>필살기: 기세를 써서 캐릭터마다 턴에 1번</li>
+        <li>각인: 손패 1장을 버리고 기세 +{SUMMON_RULES.engraveMomentum}(턴에 1번)</li>
+        <li>자리 옮기기: 소환력 {SUMMON_RULES.moveCost}로 옆 빈칸으로</li>
+      </ul>
+      <h3>칸 규칙</h3>
+      <ul>
+        <li><b>맞섬</b>: 바로 맞은편 칸에 적이 있으면 상대 소환사를 칠 수 없어요</li>
+        <li>⚔️ 돌격 — <b>돌파</b>: 맞은편 적을 쓰러뜨리면 남은 피해가 소환사에게</li>
+        <li>🛡️ 수호 — <b>엄호</b>: 이웃 칸 아군은 대상으로 고를 수 없어요</li>
+        <li>🧭 책략 — <b>지략</b>: 소환할 때 기세 +1, 필살기 기세 -1</li>
+        <li><b>인연</b>: 이웃 칸에 같은 태그 아군이 있으면 힘 +1. <b>상성</b> +1, <b>연계</b>(같은 턴 같은 적 두 번째) +1, <b>각성</b>(체력 절반 이하) 힘 +1</li>
+        <li><b>클라이맥스</b>: {SUMMON_RULES.climaxRound}라운드부터 모든 공격 +1. 덱이 비면 뽑을 때마다 2, 3, 4… 피해</li>
+      </ul>
+      <h3>카드 만들기</h3>
+      <p>같은 코스트 카드는 어떤 사진이든 예산(2 × 코스트 + 2)이 같아요. 힘 1, 체력 1이 각각 1포인트, 신속은 2포인트, 고유 특성은 0~2포인트. 사진은 예산을 힘·체력·신속 중 어디에 쓸지만 정해요.</p>
+      <h3>소환 대전 필살기</h3>
+      <table>
+        <tbody>
+          {[...SKILL_IDS].sort((a, b) => SUMMON_SKILLS[a].cost - SUMMON_SKILLS[b].cost).map((id) => (
+            <tr key={id}>
+              <td>✦{SUMMON_SKILLS[id].cost}</td>
+              <td>
+                {SKILLS[id].icon} {SKILLS[id].name}
+              </td>
+              <td>{SUMMON_SKILLS[id].text}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

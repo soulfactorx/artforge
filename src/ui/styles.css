@@ -510,7 +510,7 @@ body.on-play.fit-tab .mode-body.scroll > div { height: auto; min-height: 100%; }
 .scard.awakened { border-color: #ffd36b; }
 .scard.hit { animation: shake 0.35s; }
 .scost { position: absolute; top: 3px; left: 3px; background: #1b6fd1; color: #fff; font-weight: 800; font-size: 0.72em; border-radius: 8px; padding: 1px 5px; z-index: 2; box-shadow: 0 1px 4px #0008; }
-.stop { position: absolute; top: 3px; right: 3px; display: flex; gap: 1px; flex-wrap: wrap; justify-content: flex-end; max-width: 70%; }
+.stop { position: absolute; top: 3px; right: 3px; display: flex; gap: 1px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 3.2em); }
 .stop .chip { font-size: 0.62em; }
 .sbottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 4px 3px; background: linear-gradient(transparent, #000d 35%); }
 .sname { font-weight: 700; font-size: 0.7em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -599,3 +599,47 @@ body.in-summon { overflow: hidden; }
   .summon-screen { max-width: 640px; }
   .sboard { max-height: 230px; }
 }
+
+/* v0.45 소환 대전: 상세보기, 기록, 끌어서 소환, 대사 */
+.summon-screen .scard { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; }
+.sboard .scost { font-size: 0.62em; padding: 0 4px; top: 2px; left: 2px; }
+.sbar .lock { margin-left: 6px; font-size: 0.8em; color: var(--bad); background: #ef5a5a22; border-radius: 6px; padding: 1px 6px; }
+.smid { cursor: pointer; line-height: 1.3; }
+.slast { font-size: 0.82em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slast.me { color: #8fc3ff; }
+.slast.foe { color: #ff9a9a; }
+.slog .ll { padding: 1px 0; }
+.slog .ll.turn { margin-top: 8px; padding: 3px 8px; border-radius: 6px; background: #ffffff0d; font-weight: 700; color: var(--accent); }
+.slog .ll.act.me { color: #8fc3ff; }
+.slog .ll.act.foe { color: #ff9a9a; }
+.slog .ll.sub { padding-left: 14px; color: var(--muted); font-size: 0.95em; }
+.slog .ll.end { font-weight: 800; color: #ffd36b; text-align: center; }
+.slog-side { display: none; }
+@media (min-width: 1180px) {
+  .slog-side { display: flex; flex-direction: column; position: fixed; top: 12px; bottom: 12px; left: calc(50% - 320px - 280px); width: 260px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; z-index: 16; }
+  .slog-side h4 { margin: 0 0 6px; }
+  .slog-side .slog { flex: 1; max-height: none; margin: 0; }
+  .summon-screen .log-btn { display: none; }
+}
+.shand .scard.dragging { opacity: 0.35; }
+.drag-ghost { position: fixed; z-index: 30; width: 78px; transform: translate(-50%, -60%) rotate(-4deg); pointer-events: none; filter: drop-shadow(0 8px 16px #000a); }
+.drag-ghost .scard { width: 100%; }
+.sbubble { position: absolute; left: 3px; right: 3px; top: 16%; background: #fff; color: #111; font-size: 0.6em; font-weight: 700; line-height: 1.25; border-radius: 8px; padding: 3px 5px; z-index: 5; text-align: center; animation: bubble 1.5s both; pointer-events: none; }
+@keyframes bubble { 0% { opacity: 0; transform: scale(0.6); } 12% { opacity: 1; transform: scale(1.05); } 20% { transform: scale(1); } 85% { opacity: 1; } 100% { opacity: 0; } }
+.card-detail { max-width: 440px; }
+.cd-top { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: start; }
+.cd-card { width: 120px; font-size: 15px; }
+.cd-head { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cd-head .modal-title small { font-weight: 400; font-size: 0.7em; }
+.cd-stats { display: flex; gap: 10px; font-weight: 800; font-size: 1.1em; }
+.cd-stats .energy { color: #6fb2ff; }
+.cd-stats .pow { color: var(--pow); }
+.cd-stats .hp { color: var(--hp); }
+.cd-list { margin: 10px 0 6px; padding-left: 18px; line-height: 1.45; }
+.cd-list li { margin-bottom: 4px; }
+.cd-status { background: #ffffff0d; border-radius: 8px; padding: 6px 10px; line-height: 1.5; }
+.cd-btns { margin-top: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.foe-decks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 6px; }
+.foe-decks .deck-slot small { line-height: 1.3; }
+.resume { display: flex; align-items: center; gap: 8px; border-color: var(--accent); margin-bottom: 8px; }
+.guide p { line-height: 1.55; }
