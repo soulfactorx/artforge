@@ -27,7 +27,7 @@ interface SavedMatch {
 const SLOT_NAMES = ['왼쪽', '가운데', '오른쪽', '대기석'];
 const FOE_NAMES = ['떠돌이 악단', '골목 탐험대', '새벽 원정대', '바닷가 패거리', '숲속 동아리', '밤하늘 클럽'];
 
-export function PlayPage() {
+export function PlayPage({ onInMatch }: { onInMatch?: (on: boolean) => void } = {}) {
   const app = useApp();
   const [step, setStep] = useState<Step>('team');
   const [editing, setEditing] = useState(false);
@@ -80,6 +80,7 @@ export function PlayPage() {
   // 대전 중 뒤로가기: 앱을 닫지 않고 한 단계 뒤로(대전 화면에서는 메뉴 열기)
   const [menuSignal, setMenuSignal] = useState(0);
   const inMatch = step !== 'team' && !editing;
+  useEffect(() => onInMatch?.(inMatch), [inMatch, onInMatch]);
   const pushed = useRef(false);
   const ignorePop = useRef(false);
   const stepRef = useRef(step);
