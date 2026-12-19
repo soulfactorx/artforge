@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // 소환 대전 카드 한 장(손패·덱·무대 공용)
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import { ELEMENT_INFO, ROLE_INFO } from '../../game/hero';
 import { SKILLS } from '../../game/skills';
 import { traitIcon } from '../../game/traits';
@@ -23,18 +23,22 @@ interface Props {
   overlay?: ReactNode;
   className?: string;
   style?: CSSProperties;
+  /** 무대 위에서도 코스트(소환력) 표시 — 기본은 항상 표시 */
+  showCost?: boolean;
+  /** 길게 누르기·끌기 같은 포인터 핸들러 */
+  press?: HTMLAttributes<HTMLDivElement>;
 }
 
-export function SummonCardView({ card, hero, unit, power, selected, targetable, ready, dim, onClick, overlay, className, style }: Props) {
+export function SummonCardView({ card, hero, unit, power, selected, targetable, ready, dim, onClick, overlay, className, style, showCost = true, press }: Props) {
   const el = ELEMENT_INFO[card.element];
   const role = ROLE_INFO[card.role];
   const atk = power ?? card.atk;
   const hp = unit ? unit.hp : card.hp;
-  const cls = ['scard', selected && 'selected', targetable && 'targetable', ready && 'ready', dim && 'dim', unit?.awakened && 'awakened', onClick && 'clickable', className].filter(Boolean).join(' ');
+  const cls = ['scard', selected && 'selected', targetable && 'targetable', ready && 'ready', dim && 'dim', unit?.awakened && 'awakened', (onClick || press) && 'clickable', className].filter(Boolean).join(' ');
   return (
-    <div className={cls} style={{ ['--el' as string]: el.color, ...style }} onClick={onClick} role={onClick ? 'button' : undefined}>
+    <div className={cls} style={{ ['--el' as string]: el.color, ...style }} onClick={onClick} role={onClick || press ? 'button' : undefined} {...press}>
       {hero ? <HeroArtView hero={hero} /> : <div className="art emoji" style={{ background: '#333' }} />}
-      {!unit && <span className="scost">⚡{card.cost}</span>}
+      {showCost && <span className="scost" title="소환력">⚡{card.cost}</span>}
       <div className="stop">
         <span className="chip" title={role.name}>
           {role.icon}
