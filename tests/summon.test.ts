@@ -220,3 +220,21 @@ describe('소환 대전 v0.45', () => {
       }
   });
 });
+
+describe('초보자 힌트', () => {
+  it('내 턴이면 추천 수와 가능한 행동을 주고, 추천 수는 규칙에 맞다', async () => {
+    const { adviseTurn } = await import('../src/summon/advice');
+    const d = buildDeck(autoDeck(SAMPLE_HEROES), SAMPLE_HEROES);
+    let s = createGame({ name: 'A', deck: d }, { name: 'B', isAI: true, deck: d }, 11);
+    s = apply(s, { t: 'mulligan', side: 0, replace: [] }).state;
+    s = apply(s, { t: 'mulligan', side: 1, replace: [] }).state;
+    for (let i = 0; i < 12 && s.winner === null; i++) {
+      const a = adviseTurn(s, s.active)!;
+      expect(a.title.length).toBeGreaterThan(0);
+      expect(a.can.length).toBeGreaterThan(0);
+      expect(() => apply(s, a.action)).not.toThrow();
+      expect(adviseTurn(s, (1 - s.active) as Side)).toBeNull();
+      s = apply(s, a.action).state;
+    }
+  });
+});
