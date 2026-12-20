@@ -11,7 +11,9 @@ import {
   apply, attackDamage, attackTargets, IllegalAction, powerOf, roundOf, skillCost, skillTargets, SUMMON_RULES, SUMMON_SKILLS,
   type Action, type Side, type SummonEvent, type SummonState, type Target, type Unit,
 } from '../../summon/engine';
+import { adviseTurn } from '../../summon/advice';
 import { CardDetail } from './CardDetail';
+import { deckActions, useDecks } from './decks';
 import { SummonCardView } from './SummonCardView';
 import { SUMMON_ROLE_TEXT } from './DeckEditor';
 import { clearSummonSave, writeSummonSave, type LogLine } from './save';
@@ -210,6 +212,21 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
   const me = s.players[ME];
   const foe = s.players[FOE];
   const myTurn = !anim && s.phase === 'play' && s.active === ME;
+  const hintsOn = useDecks().hints;
+  /** 초보자 힌트: 내 턴마다 추천 수와 이유 */
+  const advice = useMemo(() => (hintsOn && !anim && state.phase === 'play' && state.active === ME ? adviseTurn(state, ME) : null), [state, hintsOn, anim]);
+  const adv = advice?.action;
+  const advHand = adv && (adv.t === 'summon' || adv.t === 'engrave') ? adv.hand : -1;
+  const advUnit = adv && (adv.t === 'attack' || adv.t === 'skill' || adv.t === 'move') ? adv.slot : -1;
+  const advSlot = adv?.t === 'summon' ? adv.slot : adv?.t === 'move' ? adv.to : -1;
+  const advTarget = adv && (adv.t === 'attack' || adv.t === 'skill') ? adv.target : undefined;
+  const isAdvTarget = (side: Side, slot: number | 'face') =>
+    !sel && !!advTarget && advTarget.side === side && (slot === 'face' ? advTarget.kind === 'face' : advTarget.kind === 'unit' && advTarget.slot === slot);
+  /** 추천 수를 단계별로 보여 주기: 먼저 카드/캐릭터를 고르게 하고, 그다음 칸/대상 */
+  const followAdvice = () => {
+    if (!adv || !myTurn) return;
+    run(adv);
+  };
 
   useEffect(() => {
     document.body.classList.add('in-summon');
@@ -450,9 +467,10 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
         );
       if (!u) {
         const lit = mine && (canSummonHere(slot) || canMoveHere(slot));
+        const advised = mine && myTurn && slot === advSlot && (!sel || (sel.k === 'hand' && sel.i === advHand) || (sel.k === 'unit' && sel.slot === advUnit));
         return (
-          <div key={slot} data-myslot={mine ? slot : undefined} className={'sslot' + (lit ? ' lit' : '')} onClick={() => (mine ? clickMySlot(slot) : undefined)}>
-            {lit ? (sel?.k === 'unit' ? '여기로 이동 ⚡1' : '여기에 소환') : ''}
+          <div key={slot} data-myslot={mine ? slot : undefined} className={'sslot' + (lit ? ' lit' : '') + (advised ? ' advised' : '')} onClick={() => (mine ? clickMySlot(slot) : undefined)}>
+            {lit ? (sel?.k === 'unit' ? '여기로 이동 ⚡1' : '여기에 소환') : advised ? '💡 추천 칸' : ''}
           </div>
         );
       }
@@ -469,7 +487,7 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
           selected={mine && sel?.k !== 'hand' && sel !== null && 'slot' in sel && sel.slot === slot}
           targetable={tgt}
           press={bind(() => (mine ? clickMySlot(slot) : clickFoe(slot)), () => setDetail({ k: 'unit', side, slot }))}
-          className={unitClass(side, slot, u.uid)}
+          className={unitClass(side, slot, u.uid) + (myTurn && ((mine && slot === advUnit && (!sel || sel.k !== 'hand')) || isAdvTarget(side, slot) || (sel?.k === 'unit' && sel.slot === advUnit && !mine && advTarget?.kind === 'unit' && advTarget.slot === slot)) ? ' advised' : '')}
           style={anim?.actor && anim.actor.side === side && anim.actor.slot === slot ? { ['--dx' as string]: `${anim.actor.dx}%`, ['--dy' as string]: `${anim.actor.dy}%` } : undefined}
           overlay={
             <>
@@ -486,7 +504,7 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
     const faceT = side === FOE && isTarget(FOE, 'face');
     const faceDmg = faceT ? preview({ kind: 'face', side: FOE }) : null;
     return (
-      <div className={'sbar' + (faceT ? ' targetable' : '') + (anim?.faceFloats[side].length ? ' hit' : '') + (s.active === side && s.phase === 'play' ? ' active' : '')} onClick={() => side === FOE && clickFoe('face')}>
+      <div className={'sbar' + (faceT ? ' targetable' : '') + (myTurn && side === FOE && advTarget?.kind === 'face' && (!sel || (sel.k === 'unit' && sel.slot === advUnit)) ? ' advised' : '') + (anim?.faceFloats[side].length ? ' hit' : '') + (s.active === side && s.phase === 'play' ? ' active' : '')} onClick={() => side === FOE && clickFoe('face')}>
         <span className="leader">
           {side === ME ? '🧙 나' : `🧙 ${p.name}`} <b className="lhp">❤{Math.max(0, p.hp)}</b>
           {faceDmg !== null && <span className="dmg-preview inline">⚔{faceDmg}</span>}
@@ -606,9 +624,12 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
         </button>
         <span className="small muted">
           라운드 {roundOf(s)}
-          {roundOf(s) >= SUMMON_RULES.climaxRound ? ' · 🔥클라이맥스' : ` · 🔥${SUMMON_RULES.climaxRound}라운드부터`} · AI {AI_LEVEL_NAME[level]}
+          {roundOf(s) >= SUMMON_RULES.climaxRound ? ' · 🔥클라이맥스' : ''} · {AI_LEVEL_NAME[level]}
         </span>
-        <button className="ghost small log-btn" onClick={() => setShowLog(!showLog)}>
+        <button className={'ghost small hint-btn' + (hintsOn ? ' on' : '')} onClick={() => deckActions.setHints(!hintsOn)} title="초보자 힌트(추천 수) 켜기/끄기">
+          💡 {hintsOn ? '힌트 켬' : '힌트 끔'}
+        </button>
+                <button className="ghost small log-btn" onClick={() => setShowLog(!showLog)}>
           📜 기록
         </button>
       </div>
@@ -625,6 +646,19 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
       </div>
       <div className="sboard me">{board(ME)}</div>
       {leaderBar(ME)}
+      {advice && myTurn && !sel && (
+        <div className="sadvice" onClick={followAdvice} role="button" title="누르면 추천대로 해요">
+          <div>
+            💡 <b>추천: {advice.title}</b>
+          </div>
+          <div className="small muted">{advice.why}</div>
+          {advice.warn.map((w) => (
+            <div key={w} className="small warn">
+              ⚠ {w}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="sactions">
         {selUnit && sel && 'slot' in sel ? (
           <div className="sinfo">
@@ -647,7 +681,13 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
             </div>
           </div>
         ) : (
-          <div className="sinfo small muted">맞은편 칸에 적이 있으면 상대 소환사를 칠 수 없어요(맞섬). 카드를 길게 누르면 상세보기.</div>
+          advice && myTurn ? (
+            <div className="sinfo small can">
+              지금 가능: {advice.can.join(' · ')}
+            </div>
+          ) : (
+            <div className="sinfo small muted">맞은편 칸에 적이 있으면 상대 소환사를 칠 수 없어요(맞섬). 카드를 길게 누르면 상세보기.</div>
+          )
         )}
         <div className="sbtns">
           {selUnit && sel && 'slot' in sel && myTurn && (
@@ -655,10 +695,15 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
               {SKILLS[selUnit.card.skill].icon} 필살기 ✦{skillCost(selUnit)}
             </button>
           )}
+          {advice && myTurn && !sel && adv?.t !== 'end' && (
+            <button className="advise-btn" onClick={followAdvice}>
+              💡 추천대로
+            </button>
+          )}
           <button className={sel?.k === 'engrave' ? 'on' : ''} disabled={!myTurn || me.engraved || !me.hand.length} onClick={() => setSel(sel?.k === 'engrave' ? null : { k: 'engrave' })}>
             각인 ✦+2
           </button>
-          <button className="primary" disabled={!myTurn} onClick={() => run({ t: 'end' })}>
+          <button className={'primary' + (myTurn && adv?.t === 'end' && !sel ? ' advised' : '')} disabled={!myTurn} onClick={() => run({ t: 'end' })}>
             턴 끝
           </button>
         </div>
@@ -672,7 +717,7 @@ export function SummonBattle({ initial, heroes, level, foeLabel, initialLog, tut
             selected={sel?.k === 'hand' && sel.i === i}
             dim={myTurn && sel?.k !== 'engrave' && c.cost > me.energy}
             targetable={sel?.k === 'engrave'}
-            className={(anim?.drawn === i ? 'drawn' : '') + (drag?.i === i ? ' dragging' : '')}
+            className={(anim?.drawn === i ? 'drawn' : '') + (drag?.i === i ? ' dragging' : '') + (myTurn && !sel && i === advHand ? ' advised' : '')}
             press={bind(() => clickHand(i), () => setDetail({ k: 'hand', i }), i)}
           />
         ))}

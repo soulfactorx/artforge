@@ -646,3 +646,19 @@ body.in-summon { overflow: hidden; }
 /* 길게 눌러 상세보기 할 때 글자 선택·복사 메뉴가 뜨지 않게 */
 .summon-screen, .summon-screen *, .summon-screen ~ .modal-bg * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .summon-screen img { -webkit-user-drag: none; pointer-events: none; }
+/* 초보자 힌트(추천 수) */
+.scard.advised { box-shadow: 0 0 0 3px #ffd36b, 0 0 16px #ffd36baa; animation: advise 1.2s ease-in-out infinite; }
+.scard.advised::after { content: '💡'; position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); font-size: 1.3em; filter: drop-shadow(0 2px 4px #000); pointer-events: none; z-index: 4; }
+.scard.targetable.advised { box-shadow: 0 0 0 3px var(--bad), 0 0 0 6px #ffd36b; }
+.sslot.advised { border-color: #ffd36b; color: #ffd36b; background: #ffd36b14; animation: advise 1.2s ease-in-out infinite; }
+.sbar.advised { border-color: #ffd36b; box-shadow: 0 0 12px #ffd36b88; }
+.sbtns .advised { box-shadow: 0 0 0 2px #ffd36b, 0 0 12px #ffd36b; animation: advise 1.2s ease-in-out infinite; }
+.advise-btn { border-color: #ffd36b; color: #ffd36b; }
+.sinfo.advice { max-height: 6.2em; }
+.sinfo .can { color: var(--muted); }
+.sinfo .warn { color: #ff9a9a; }
+.hint-btn { opacity: 0.6; }
+.hint-btn.on { opacity: 1; color: #ffd36b; }
+@keyframes advise { 50% { filter: brightness(1.25); } }
+.sadvice { flex: 0 0 auto; background: #ffd36b14; border: 1px solid #ffd36b55; border-radius: 10px; padding: 5px 10px; line-height: 1.35; font-size: 0.88em; cursor: pointer; }
+.sadvice .warn { color: #ff9a9a; }

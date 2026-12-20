@@ -17,6 +17,8 @@ interface DeckState {
   foeDeck: string;
   /** 첫 대전 안내를 봤는지 */
   tutorialSeen: boolean;
+  /** 초보자 힌트(추천 수) 켜짐 */
+  hints: boolean;
 }
 const KEY = 'artforge.summonDecks.v1';
 export const MAX_DECKS = 6;
@@ -30,13 +32,14 @@ function read(): DeckState {
         level: v.level === 'easy' || v.level === 'hard' ? v.level : 'normal',
         foeDeck: typeof v.foeDeck === 'string' ? v.foeDeck : 'random',
         tutorialSeen: !!v.tutorialSeen,
+        hints: v.hints !== false,
       };
   } catch {
     /* 무시 */
   }
   return { ...EMPTY };
 }
-const EMPTY: DeckState = { decks: [], activeId: null, level: 'normal', foeDeck: 'random', tutorialSeen: false };
+const EMPTY: DeckState = { decks: [], activeId: null, level: 'normal', foeDeck: 'random', tutorialSeen: false, hints: true };
 let state: DeckState = typeof localStorage !== 'undefined' ? read() : { ...EMPTY };
 const listeners = new Set<() => void>();
 function commit(next: DeckState) {
@@ -77,6 +80,9 @@ export const deckActions = {
   },
   setFoeDeck(foeDeck: string) {
     commit({ ...state, foeDeck });
+  },
+  setHints(hints: boolean) {
+    commit({ ...state, hints });
   },
   setTutorialSeen(tutorialSeen: boolean) {
     commit({ ...state, tutorialSeen });
