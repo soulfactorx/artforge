@@ -1,0 +1,169 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/*
+ * 화면 방향별 레이아웃 (v0.46)
+ * - 세로(휴대폰): styles.css 기본 배치 그대로
+ * - 가로(휴대폰): 높이 600px 이하의 가로 화면. 머리글을 한 줄로 줄이고, 판과 조작 영역을 좌우로 나눠요.
+ * - 넓은 화면(PC 웹, 태블릿 가로): 너비 1000px·높이 600px 이상. 내용 폭을 넓히고 같은 좌우 배치를 써요.
+ * 새 화면을 만들 때는 아래 두 미디어 쿼리 묶음에 함께 넣어 주세요.
+ */
+
+/* ───── 공통: 가로 휴대폰 + 넓은 화면 */
+@media (orientation: landscape) and (max-height: 600px), (min-width: 1000px) and (min-height: 601px) {
+  /* 머리글 한 줄: 이름 · 메뉴 · 설치 */
+  header { display: flex; align-items: center; gap: 12px; }
+  header .brand { flex: 0 0 auto; }
+  header nav { flex: 1 1 auto; margin-top: 0; min-width: 0; }
+
+  /* 한 화면 고정 화면(대전 준비·밴·출전 고르기·팀 편집): 왼쪽 카드 판, 오른쪽 설명과 버튼 */
+  .fit-screen:has(> .fit-grid) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    grid-template-rows: repeat(9, auto) minmax(0, 1fr);
+    column-gap: 16px;
+    row-gap: 6px;
+    align-content: stretch;
+  }
+  .fit-screen:has(> .fit-grid) > * { grid-column: 2; min-width: 0; }
+  .fit-screen:has(> .fit-grid) > .fit-grid { grid-column: 1; grid-row: 1 / -1; height: 100%; }
+  /* 마지막 버튼 줄은 오른쪽 아래에 붙여요 */
+  .fit-screen:has(> .fit-grid) > .row.tight:last-child,
+  .fit-screen:has(> .fit-grid) > button.big:last-child { grid-row: -2; align-self: end; }
+  .fit-screen:has(> .fit-grid) .fit-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .fit-screen:has(> .fit-grid) .fit-row { grid-template-columns: repeat(3, 1fr); height: auto; }
+  .fit-screen:has(> .fit-grid) .fit-row .hero, .fit-screen:has(> .fit-grid) .fit-row .slot.empty { aspect-ratio: auto; height: clamp(34px, 12vh, 84px); }
+  .fit-screen:has(> .fit-grid) .fit-slot { height: clamp(58px, 19vh, 120px); }
+  .fit-screen:has(> .fit-grid) .fit-slot > .small { font-size: 0.75em; white-space: nowrap; }
+  .fit-screen .level { flex-wrap: nowrap; white-space: nowrap; }
+  .fit-screen .level button { padding: 6px 10px; flex: 0 1 auto; }
+
+  /* 3인 지휘전 대전: 왼쪽 판, 오른쪽 명령 패널 */
+  .battle {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    column-gap: 10px;
+    row-gap: 4px;
+  }
+  .battle > * { grid-column: 1; }
+  .battle > .panel.command { grid-column: 2; grid-row: 1 / -1; min-height: 0 !important; display: flex; flex-direction: column; overflow-y: auto; }
+  .battle > .fx-layer { grid-column: 1 / -1; grid-row: 1 / -1; }
+  .battle .stage { height: 100%; }
+  .battle .panel.command .cmds { grid-template-columns: repeat(3, 1fr); }
+  .battle .panel.command .hint-bar > span:first-child { -webkit-line-clamp: 3; }
+  .battle .panel.command .playlog { flex: 1 1 auto; }
+}
+
+/* ───── 가로 휴대폰 */
+@media (orientation: landscape) and (max-height: 600px) {
+  .app { max-width: none; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+  header { padding: 4px 0; }
+  header .brand .muted { display: none; }
+  header nav button { padding: 5px 6px; font-size: 0.88em; }
+  .install-btn { padding: 3px 8px; }
+  .mode-tabs { margin: 4px 0 2px; }
+  .mode-tabs button { padding: 4px 8px; }
+  .page { padding-top: 2px; }
+  .grid.six { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+  .hero .art.emoji span { font-size: clamp(30px, 9vh, 56px); }
+  .modal { max-height: calc(100dvh - 16px); }
+  .modal-bg { padding: 8px; }
+  .sticky-top { top: 52px; }
+
+  /* 한 화면 고정 화면: 폭을 넓히고 위아래 여백을 줄여요 */
+  .fit-screen { max-width: none; padding: 4px 0; gap: 4px; }
+  .fit-screen:has(> .fit-grid) { row-gap: 4px; }
+  .fit-screen .fit-title { font-size: 1em; }
+  .fit-screen .level { margin-top: 0; }
+  .fit-grid .hero .art.emoji span { font-size: clamp(24px, 9vh, 48px); }
+  .fit-grid .hero .hero-skill-text, .fit-grid .hero .hero-trait-text { display: none; }
+
+  /* 3인 지휘전 대전 */
+  .battle { max-width: none; height: 100dvh; padding: 4px 0; }
+  body.in-battle .app { padding-left: max(6px, env(safe-area-inset-left)); padding-right: max(6px, env(safe-area-inset-right)); }
+  .battle .bar { min-height: 30px; padding: 2px 6px; }
+  .battle .midline { height: 24px; font-size: 0.8em; }
+  .battle .hero-skill { display: none; }
+  .battle .stage .hero .art.emoji span { font-size: clamp(24px, 10vh, 48px); margin-top: -20%; }
+  .battle .cmds button { padding: 4px 2px; }
+  .battle .cmds button small { display: none; }
+  .battle .preview { min-height: 0; }
+
+  /* 소환 대전: 왼쪽 양쪽 판, 오른쪽 메뉴 줄·설명·손패 */
+  .summon-screen:has(> .sboard) {
+    display: grid;
+    max-width: none;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1fr) auto;
+    column-gap: 10px;
+    row-gap: 5px;
+    padding: 4px max(8px, env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  }
+  .summon-screen:has(> .sboard) > * { grid-column: 2; min-width: 0; }
+  .summon-screen:has(> .sboard) > .sbar,
+  .summon-screen:has(> .sboard) > .sboard,
+  .summon-screen:has(> .sboard) > .smid { grid-column: 1; }
+  .summon-screen:has(> .sboard) > .sbar:has(+ .sboard.foe) { grid-row: 1; }
+  .summon-screen:has(> .sboard) > .sboard.foe { grid-row: 2; }
+  .summon-screen:has(> .sboard) > .smid { grid-row: 3; padding: 3px 6px; }
+  .summon-screen:has(> .sboard) > .sboard.me { grid-row: 4; }
+  .summon-screen:has(> .sboard) > .sboard.me + .sbar { grid-row: 5; }
+  .summon-screen:has(> .sboard) > .stopbar { grid-row: 1; }
+  .summon-screen:has(> .sboard) > .foe-hand { display: none; }
+  .summon-screen:has(> .sboard) > .sadvice { grid-row: 2; align-self: start; max-height: 100%; overflow-y: auto; padding: 4px 8px; }
+  .summon-screen:has(> .sboard) > .sactions { grid-row: 3; align-self: center; }
+  .summon-screen:has(> .sboard) > .shand { grid-row: 4 / 6; align-self: end; }
+  .summon-screen:has(> .sboard) > .slog-side,
+  .summon-screen:has(> .sboard) > .drag-ghost,
+  .summon-screen:has(> .sboard) > .turn-banner { grid-column: auto; grid-row: auto; }
+  .summon-screen .sboard { max-height: none; }
+  .summon-screen .sbar { padding: 3px 8px; }
+  .summon-screen .stopbar > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .summon-screen .stopbar button { white-space: nowrap; }
+  .summon-screen .sinfo { max-height: 2.6em; font-size: 0.85em; }
+  .summon-screen .sbtns button { padding: 6px 8px; }
+  .shand { --h: clamp(96px, calc(50dvh - 24px), 180px); }
+  .summon-screen .scard .art.emoji span { font-size: clamp(20px, 8vh, 40px); }
+  /* 손패 바꾸기(처음 화면) */
+  .summon-screen:not(:has(> .sboard)) { max-width: 720px; gap: 4px; }
+  .summon-screen:not(:has(> .sboard)) h3 { margin: 2px 0; }
+  .summon-screen:not(:has(> .sboard)) .mull { flex: 1 1 0; min-height: 0; margin: 4px auto; grid-template-columns: repeat(var(--mull-n, 4), minmax(0, 120px)); justify-content: center; }
+  .summon-screen:not(:has(> .sboard)) .mull .scard { height: 100%; width: auto; max-width: 100%; aspect-ratio: 3 / 4; justify-self: center; }
+  .summon-screen > .primary.big { padding: 8px 18px; }
+}
+
+/* ───── 넓은 화면 (PC 웹·태블릿 가로) */
+@media (min-width: 1000px) and (min-height: 601px) {
+  .app { max-width: 1120px; padding-left: 20px; padding-right: 20px; }
+  header { padding: 10px 0 8px; }
+  header nav { max-width: 640px; margin-left: auto; }
+  .grid.six { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 10px; }
+  .fit-screen { max-width: 1040px; }
+  .fit-screen:has(> .fit-grid) { column-gap: 24px; }
+  .fit-screen .fit-grid { gap: 10px; }
+  /* 카드가 세로로 길게 늘어나지 않게 비율을 지켜요 */
+  .fit-screen:has(> .fit-grid) > .fit-grid { height: auto; max-height: 100%; grid-template-rows: none; grid-auto-rows: auto; align-content: start; overflow-y: auto; }
+  .fit-screen:has(> .fit-grid) > .fit-grid .hero { height: auto; aspect-ratio: 3 / 4; }
+  .fit-screen:has(> .fit-grid) > .fit-grid.nine .hero { aspect-ratio: 1 / 1; }
+
+  /* 3인 지휘전 대전 */
+  .battle { max-width: 1080px; padding: 12px 0; }
+  .battle .stage { gap: 10px; }
+  .battle .panel.command { padding: 12px; }
+
+  /* 소환 대전: 판을 더 크게, 기록은 왼쪽에 */
+  .summon-screen { max-width: 760px; }
+  .summon-screen .sboard { max-height: 270px; gap: 8px; }
+  .shand { --h: clamp(120px, 21vh, 190px); }
+  .summon-screen:not(:has(> .sboard)) .mull { max-width: 600px; margin: 10px auto; width: 100%; }
+}
+@media (min-width: 1000px) and (min-height: 601px) and (max-width: 1379px) {
+  /* 기록 패널이 판과 겹치지 않도록, 폭이 좁으면 버튼으로만 열어요 */
+  .slog-side { display: none !important; }
+  .summon-screen .log-btn { display: inline-block !important; }
+}
+@media (min-width: 1380px) and (min-height: 601px) {
+  .slog-side { left: calc(50% - 380px - 280px); }
+}
+
+/* 전체 화면 단계(팀 편집·밴·출전 고르기)에서는 모드 탭도 숨겨 화면 밖으로 밀리지 않게 */
+body.in-battle .mode-tabs { display: none; }
